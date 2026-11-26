@@ -17,6 +17,13 @@ export const BG_OPTIONS: { id: BgId; label: string; note: string }[] = [
   { id: 'grain', label: '5 · Grain + light leak', note: 'Animated film grain with a soft violet and green glow drifting.' },
 ];
 
+/** Purple, blue, green: the dot field's cursor colours. */
+const DOT_RGB: [number, number, number][] = [
+  [178, 107, 255],
+  [110, 139, 255],
+  [125, 255, 179],
+];
+
 const TAPE_WORDS = projects.map((p) => `${p.title.toUpperCase()} ${p.date ? p.date.replace('-', '.') : '----.--'} ${p.status === 'live' ? '▲ LIVE' : '■ ' + p.kind.toUpperCase()}`);
 
 const CODE_LINES = [
@@ -86,6 +93,24 @@ export function BgTexture({ id }: { id: BgId }) {
       speed: 0.008 + ((i * 7) % 5) * 0.004,
     }));
 
+    // Ambient glows (dots mode): soft blooms that fade in and out at random spots,
+    // taking turns purple → blue → green.
+    const GLOW_COLORS = ['178,107,255', '110,139,255', '125,255,179'];
+    type Glow = { x: number; y: number; r: number; color: string; born: number; life: number };
+    const glows: Glow[] = [];
+    let nextGlow = 0;
+    let glowColor = 0;
+    const spawnGlow = (now: number) => {
+      glows.push({
+        x: 0.1 + Math.random() * 0.8,
+        y: 0.1 + Math.random() * 0.8,
+        r: 0.22 + Math.random() * 0.18,
+        color: GLOW_COLORS[glowColor++ % GLOW_COLORS.length],
+        born: now,
+        life: 6 + Math.random() * 3,
+      });
+    };
+
     let raf = 0;
     let frame = 0;
     const t0 = performance.now();
@@ -130,6 +155,29 @@ export function BgTexture({ id }: { id: BgId }) {
       }
 
       if (id === 'dots') {
+        // glows first, so the dots sit on top of them
+        if (t >= nextGlow) {
+          spawnGlow(t);
+          nextGlow = t + 2.6 + Math.random() * 1.6;
+        }
+        for (let i = glows.length - 1; i >= 0; i--) {
+          const g = glows[i];
+          const age = (t - g.born) / g.life;
+          if (age >= 1) {
+            glows.splice(i, 1);
+            continue;
+          }
+          const a = Math.sin(age * Math.PI) * 0.16; // fade in, then out
+          const cx = g.x * w;
+          const cy = g.y * h;
+          const rad = g.r * Math.max(w, h) * (0.9 + age * 0.2);
+          const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+          grad.addColorStop(0, `rgba(${g.color},${a.toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${g.color},0)`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+        }
+
         const gap = 26;
         const ripple = Math.min(1, Math.abs(scrollV) / 60);
         for (let y = gap / 2; y < h; y += gap) {
@@ -142,7 +190,18 @@ export function BgTexture({ id }: { id: BgId }) {
             const px = x + (d ? (dx / d) * k * 10 : 0);
             const py = y + (d ? (dy / d) * k * 10 : 0) + wave;
             const r = 0.9 + k * 2.2;
-            ctx.fillStyle = k > 0.01 ? `rgba(125,255,179,${0.15 + k * 0.75})` : 'rgba(241,240,234,0.12)';
+            if (k > 0.01) {
+              // Colour sweeps around the cursor through purple → blue → green, slowly turning
+              const u = (((Math.atan2(dy, dx) / (Math.PI * 2) + 0.5 + t * 0.08) % 1) + 1) % 1;
+              const seg = u * 3;
+              const a = DOT_RGB[Math.floor(seg) % 3];
+              const b = DOT_RGB[(Math.floor(seg) + 1) % 3];
+              const f = seg - Math.floor(seg);
+              const r = Math.round(a[0] + (b[0] - a[0]) * f);
+              const g = Math.round(a[1] + (b[1] - a[1]) * f);
+              const bl = Math.round(a[2] + (b[2] - a[2]) * f);
+              ctx.fillStyle = `rgba(${r},${g},${bl},${0.15 + k * 0.75})`;
+            } else ctx.fillStyle = 'rgba(241,240,234,0.12)';
             ctx.beginPath();
             ctx.arc(px, py, r, 0, Math.PI * 2);
             ctx.fill();

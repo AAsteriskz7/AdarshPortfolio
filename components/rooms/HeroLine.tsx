@@ -62,7 +62,8 @@ function Typer({ words }: { words: string[] }) {
 }
 
 export function HeroLine({ id }: { id: LineId }) {
-  const base = 'mx-auto mt-6 max-w-[40ch] text-balance text-lg leading-snug text-paper/85 sm:text-xl';
+  // Full-strength text, a size up, with a soft dark halo so it reads over the knot
+  const base = 'mx-auto mt-7 max-w-[40ch] text-balance text-xl font-medium leading-snug text-paper sm:text-2xl [text-shadow:0_0_2px_rgba(8,9,13,0.9),0_2px_28px_rgba(8,9,13,0.95)]';
   switch (id) {
     case 'cycle':
       return (

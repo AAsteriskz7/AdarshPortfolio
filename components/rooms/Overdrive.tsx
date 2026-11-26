@@ -14,6 +14,7 @@ import { byTier, formatMonth, upToTier } from '@/lib/content';
 import s from './Overdrive.module.css';
 import { BgPicker, BgTexture, useBgPreview } from './BgTexture';
 import { HeroLine, LinePicker, useLinePreview } from './HeroLine';
+import { buildRings, readRingsVariant, RingsPicker, type RingsId } from './Rings';
 
 /* ------------------------------------------------------------------ */
 /* Content                                                             */
@@ -183,6 +184,10 @@ export function Overdrive() {
   const multRef = useRef(1); // parallax strength (the 2× "physics" toggle was removed)
   const [bg, setBg] = useBgPreview();
   const [line, setLine] = useLinePreview();
+  const [ringsPreview, setRingsPreview] = useState<RingsId | null>(null);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('rings')) setRingsPreview(readRingsVariant());
+  }, []);
   const [open, setOpen] = useState<Project | null>(null);
   const [drawerIn, setDrawerIn] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
@@ -264,6 +269,7 @@ export function Overdrive() {
     let camera: THREE.PerspectiveCamera | null = null;
     let sculpture: THREE.Mesh | null = null;
     let rings: THREE.Group | null = null;
+    let ringsUpdate: (t: number) => void = () => {};
     const disposables: { dispose: () => void }[] = [];
 
     // Fix: skip WebGL entirely on reduced motion / tiny screens (big battery + GPU saving)
@@ -279,17 +285,17 @@ export function Overdrive() {
 
         // Lighting kept low so the sculpture sits behind the name, not on top of it.
         // (Modern three.js uses physical light units: starter values scaled by π, decay 1.)
-        scene.add(new THREE.AmbientLight(0xffffff, 0.09 * Math.PI));
-        const key = new THREE.DirectionalLight(0xf1f0ea, 0.7 * Math.PI);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.07 * Math.PI));
+        const key = new THREE.DirectionalLight(0xf1f0ea, 0.5 * Math.PI);
         key.position.set(6, 10, 9);
         scene.add(key);
-        const rim = new THREE.PointLight(0x7dffb3, 2.1 * Math.PI, 42, 1);
+        const rim = new THREE.PointLight(0x7dffb3, 1.7 * Math.PI, 42, 1);
         rim.position.set(-8, -4, 7);
         scene.add(rim);
-        const fill = new THREE.PointLight(0x6e8bff, 1.6 * Math.PI, 48, 1);
+        const fill = new THREE.PointLight(0x6e8bff, 1.3 * Math.PI, 48, 1);
         fill.position.set(9, 4, 8);
         scene.add(fill);
-        const back = new THREE.PointLight(0xa78bfa, 1.4 * Math.PI, 40, 1);
+        const back = new THREE.PointLight(0xa78bfa, 1.1 * Math.PI, 40, 1);
         back.position.set(0, 6, -6);
         scene.add(back);
 
@@ -298,31 +304,21 @@ export function Overdrive() {
         const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
         pmrem.dispose();
         scene.environment = envMap;
-        scene.environmentIntensity = 0.2;
+        scene.environmentIntensity = 0.14;
         disposables.push(envMap);
 
         // Cinquefoil (2,5) knot in dark, slightly brushed chrome
         const group = new THREE.Group();
         const knotGeo = new THREE.TorusKnotGeometry(2.9, 0.55, 320, 48, 2, 5);
-        const chrome = new THREE.MeshStandardMaterial({ color: 0x5c5e66, metalness: 1, roughness: 0.26 });
+        const chrome = new THREE.MeshStandardMaterial({ color: 0x4b4d55, metalness: 1, roughness: 0.28 });
         sculpture = new THREE.Mesh(knotGeo, chrome);
         group.add(sculpture);
         disposables.push(knotGeo, chrome);
 
-        rings = new THREE.Group();
-        for (let i = 0; i < 4; i++) {
-          const g = new THREE.TorusGeometry(4.4 + i * 0.95, 0.018, 12, 120);
-          const m = new THREE.MeshBasicMaterial({
-            color: i === 1 ? 0x7dffb3 : i === 3 ? 0x6e8bff : 0xf1f0ea,
-            transparent: true,
-            opacity: i === 1 || i === 3 ? 0.55 : 0.18,
-          });
-          const ring = new THREE.Mesh(g, m);
-          ring.rotation.x = Math.PI * 0.32 + i * 0.35;
-          ring.rotation.y = i * 0.42;
-          rings.add(ring);
-          disposables.push(g, m);
-        }
+        const ringSet = buildRings(readRingsVariant());
+        rings = ringSet.group;
+        ringsUpdate = ringSet.update;
+        disposables.push({ dispose: ringSet.dispose });
         group.add(rings);
         scene.add(group);
         // (The starter's 28 floating slabs were removed for a calmer background.)
@@ -400,12 +396,20 @@ export function Overdrive() {
 
     /* --- input --- */
     const onScroll = () => (st.target = window.scrollY);
+    // Mouse tilt is a reaction, not a resting position: after a moment of stillness
+    // (or when the pointer leaves the window) the hero glides back to centre.
+    let lastMove = 0;
     const onMouse = (e: MouseEvent) => {
       st.rawX = e.clientX;
       st.rawY = e.clientY;
       st.mx = (e.clientX / window.innerWidth) * 2 - 1;
       st.my = (e.clientY / window.innerHeight) * 2 - 1;
+      lastMove = performance.now();
     };
+    const onLeave = () => {
+      lastMove = 0;
+    };
+    document.addEventListener('mouseleave', onLeave);
     const onResize = () => {
       resizeArts();
       if (renderer && camera) {
@@ -441,6 +445,10 @@ export function Overdrive() {
       st.last = st.smooth;
       st.smoothVel += (st.vel - st.smoothVel) * 0.14;
       st.progress = clamp(st.smooth / maxScroll, 0, 1);
+      if (now - lastMove > 1200) {
+        st.mx *= 0.97;
+        st.my *= 0.97;
+      }
       st.smx += (st.mx - st.smx) * 0.075;
       st.smy += (st.my - st.smy) * 0.075;
       const vel = reduced ? 0 : clamp(st.smoothVel, -85, 85);
@@ -606,6 +614,7 @@ export function Overdrive() {
           sculpture.rotation.z = vel * 0.012 * mult;
           rings.rotation.z = -t * 0.14 - st.progress * 4.2;
           rings.rotation.x = Math.sin(t * 0.3) * 0.25 + st.smy * 0.5;
+          ringsUpdate(t);
         }
         renderer.render(scene, camera);
       }
@@ -647,6 +656,7 @@ export function Overdrive() {
       cancelAnimationFrame(raf);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('mousemove', onMouse);
+      document.removeEventListener('mouseleave', onLeave);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('load', start);
       document.removeEventListener('visibilitychange', onVis);
@@ -665,6 +675,7 @@ export function Overdrive() {
       <BgTexture id={bg} />
       {setBg && <BgPicker id={bg} onPick={setBg} />}
       {setLine && <LinePicker id={line} onPick={setLine} />}
+      {ringsPreview && <RingsPicker current={ringsPreview} />}
       <div className={cx(s.grain, 'pointer-events-none fixed inset-0 z-[90] mix-blend-overlay')} aria-hidden />
 
       <div id="cursor-dot" className={cx(s.cursor, 'pointer-events-none fixed left-0 top-0 z-[120] h-2.5 w-2.5 rounded-full bg-acid transition-opacity duration-150')} aria-hidden />
