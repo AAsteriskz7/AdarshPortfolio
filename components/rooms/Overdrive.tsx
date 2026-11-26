@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { awards, profile, projects } from '@/data/profile';
 import type { Project } from '@/data/types';
 import { byTier, formatMonth, upToTier } from '@/lib/content';
@@ -178,8 +179,7 @@ const ArtCanvas = ({ art }: { art: Art }) => <canvas className="art-canvas block
 
 export function Overdrive() {
   const root = useRef<HTMLDivElement>(null);
-  const multRef = useRef(1);
-  const [insane, setInsane] = useState(false);
+  const multRef = useRef(1); // parallax strength (the 2× "physics" toggle was removed)
   const [open, setOpen] = useState<Project | null>(null);
   const [drawerIn, setDrawerIn] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
@@ -198,13 +198,6 @@ export function Overdrive() {
     setDrawerIn(false);
     setTimeout(() => setOpen(null), 300);
   }, []);
-
-  const toggleInsane = () => {
-    const next = !insane;
-    setInsane(next);
-    multRef.current = next ? 1.95 : 1;
-    toast(next ? '2.0× physics engaged' : '1.0× calibrated physics');
-  };
 
   // Cursor label + click for every project card
   const cursor = useRef<{ dot: HTMLElement | null; label: HTMLElement | null }>({ dot: null, label: null });
@@ -282,24 +275,34 @@ export function Overdrive() {
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
 
-        // Modern three.js uses physical light units: scale the starter's values by π, decay 1.
-        scene.add(new THREE.AmbientLight(0xffffff, 0.32 * Math.PI));
-        const key = new THREE.DirectionalLight(0xf1f0ea, 2.2 * Math.PI);
+        // Lighting kept low so the sculpture sits behind the name, not on top of it.
+        // (Modern three.js uses physical light units: starter values scaled by π, decay 1.)
+        scene.add(new THREE.AmbientLight(0xffffff, 0.09 * Math.PI));
+        const key = new THREE.DirectionalLight(0xf1f0ea, 0.7 * Math.PI);
         key.position.set(6, 10, 9);
         scene.add(key);
-        const rim = new THREE.PointLight(0x7dffb3, 4.2 * Math.PI, 42, 1);
+        const rim = new THREE.PointLight(0x7dffb3, 2.1 * Math.PI, 42, 1);
         rim.position.set(-8, -4, 7);
         scene.add(rim);
-        const fill = new THREE.PointLight(0x6e8bff, 3 * Math.PI, 48, 1);
+        const fill = new THREE.PointLight(0x6e8bff, 1.6 * Math.PI, 48, 1);
         fill.position.set(9, 4, 8);
         scene.add(fill);
-        const back = new THREE.PointLight(0xa78bfa, 2.4 * Math.PI, 40, 1);
+        const back = new THREE.PointLight(0xa78bfa, 1.4 * Math.PI, 40, 1);
         back.position.set(0, 6, -6);
         scene.add(back);
 
+        // Studio reflections, dimmed: enough for the chrome to read as metal, not glare
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        pmrem.dispose();
+        scene.environment = envMap;
+        scene.environmentIntensity = 0.2;
+        disposables.push(envMap);
+
+        // Cinquefoil (2,5) knot in dark, slightly brushed chrome
         const group = new THREE.Group();
-        const knotGeo = new THREE.TorusKnotGeometry(2.75, 0.72, 180, 32, 2, 3);
-        const chrome = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.96, roughness: 0.16 });
+        const knotGeo = new THREE.TorusKnotGeometry(2.9, 0.55, 320, 48, 2, 5);
+        const chrome = new THREE.MeshStandardMaterial({ color: 0x5c5e66, metalness: 1, roughness: 0.26 });
         sculpture = new THREE.Mesh(knotGeo, chrome);
         group.add(sculpture);
         disposables.push(knotGeo, chrome);
@@ -702,19 +705,6 @@ export function Overdrive() {
           </nav>
 
           <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
-            <button
-              type="button"
-              onClick={toggleInsane}
-              aria-pressed={insane}
-              title="Double the parallax displacement, tilt and velocity shear"
-              className={cx(
-                'flex items-center gap-2 rounded-full border bg-ink/75 px-3 py-2 font-mono text-[10px] uppercase tracking-widest backdrop-blur-md transition-all hover:border-acid active:scale-95 sm:px-3.5 sm:text-[11px]',
-                insane ? 'border-acid text-acid' : 'border-paper/20 text-paper',
-              )}
-            >
-              <span className={cx('h-1.5 w-1.5 rounded-full', insane ? 'animate-ping bg-acid' : 'bg-paper')} />
-              {insane ? '2.0× Insane' : '1.0× Physics'}
-            </button>
             <a href="#act-7" className="rounded-full bg-paper px-4 py-2 font-mono text-[10px] font-medium uppercase tracking-widest text-ink transition-colors hover:bg-acid sm:text-[11px]">
               Contact
             </a>
@@ -758,20 +748,6 @@ export function Overdrive() {
               <div className="absolute bottom-6 right-6 font-mono text-[10px] uppercase tracking-[0.25em] text-paper/60">84.3880° W</div>
             </div>
 
-            <figure id="hero-plate-left" className={cx(s.gpu, 'absolute left-[5%] top-[22%] z-20 hidden aspect-[3/4] w-[18vw] max-w-[230px] overflow-hidden rounded-xl border border-paper/20 bg-charcoal shadow-2xl md:block xl:left-[7%]')}>
-              <ArtCanvas art="monolith" />
-              <figcaption className="absolute bottom-2.5 left-3 right-3 flex justify-between font-mono text-[9px] uppercase tracking-widest text-paper/80">
-                <span>Fig. 01</span>
-                <span>Shadow</span>
-              </figcaption>
-            </figure>
-            <figure id="hero-plate-right" className={cx(s.gpu, 'absolute bottom-[16%] right-[5%] z-20 hidden aspect-[4/5] w-[19vw] max-w-[245px] overflow-hidden rounded-xl border border-paper/20 bg-charcoal shadow-2xl md:block xl:right-[7%]')}>
-              <ArtCanvas art="moire" />
-              <figcaption className="absolute bottom-2.5 left-3 right-3 flex justify-between font-mono text-[9px] uppercase tracking-widest text-paper/80">
-                <span>Fig. 02</span>
-                <span>Moiré</span>
-              </figcaption>
-            </figure>
 
             <div className="pointer-events-none relative z-30 w-full max-w-[1440px] select-none px-5 text-center sm:px-10">
               <div id="hero-kicker" className={cx(s.gpu, 'mb-5 inline-flex items-center gap-3 rounded-full border border-paper/20 bg-ink/50 px-4 py-1.5 backdrop-blur-md')}>

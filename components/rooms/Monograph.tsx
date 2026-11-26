@@ -8,6 +8,7 @@ import { SplitText } from 'gsap/SplitText';
 import { useGSAP } from '@gsap/react';
 import { awards, experience, profile, projects } from '@/data/profile';
 import { bulletsFor, byTier, formatMonth, upToTier } from '@/lib/content';
+import { DEFAULT_SIMPLE_STYLE, type SimpleStyle } from '@/lib/simpleStyles';
 import { Plate, type PlateVariant } from './Plate';
 import s from './Monograph.module.css';
 
@@ -26,15 +27,16 @@ const VARIANT: Record<string, PlateVariant> = {
   digitaltwin: 'contours',
   wattsthematter: 'contours',
 };
-const P = { bg: '#16141C', fg: '#F1ECE2', accent: '#7B6CF0', accent2: '#5FB98A' };
-const PL = { bg: '#E4DDF7', fg: '#16141C', accent: '#4A3AC8', accent2: '#2F6B4F' };
-
 const works = byTier(upToTier(projects, 1));
 const flagship = projects.find((p) => p.id === 'autotrade-v4')!;
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-export function Monograph() {
+export function Monograph({ look = DEFAULT_SIMPLE_STYLE }: { look?: SimpleStyle }) {
   const root = useRef<HTMLDivElement>(null);
+  // Artwork palettes follow the chosen look: dark plates (ink) and light plates (tint)
+  const P = { bg: look.ink, fg: look.paper, accent: look.accent, accent2: look.accent2 };
+  const PL = { bg: look.tint, fg: look.ink, accent: look.accent, accent2: look.accent2 };
+  const vars = { '--paper': look.paper, '--ink': look.ink, '--iris': look.accent, '--serif': look.display } as React.CSSProperties;
 
   useGSAP(
     () => {
@@ -159,7 +161,7 @@ export function Monograph() {
   );
 
   return (
-    <div ref={root} className={s.root}>
+    <div ref={root} className={s.root} style={vars} data-upright={look.upright ? '' : undefined}>
       <header className={s.nav}>
         <span className={s.brand}>Adarsh Setty</span>
         <nav className={s.links}>

@@ -77,13 +77,34 @@ export function Gate({ phase, mode, recommended, onChoose, onReveal, onDone }: G
       const el = root.current!;
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      if (mode === 'simple' || reduced) {
-        // Simple: no waiting. The paper sheet lifts away.
+      if (reduced) {
         onReveal();
-        gsap
-          .timeline({ onComplete: onDone })
-          .to('[data-loader-in]', { opacity: 1, duration: 0.25 })
-          .to(el, { clipPath: 'inset(0% 0% 100% 0%)', duration: reduced ? 0.01 : 0.8, ease: 'power4.inOut' }, '+=0.25');
+        gsap.to(el, { opacity: 0, duration: 0.2, onComplete: onDone });
+        return;
+      }
+
+      if (mode === 'simple') {
+        // Simple: big name + a quick 0→100, then the paper sheet lifts away.
+        const state = { v: 0 };
+        gsap.from('[data-name-part]', { yPercent: 110, duration: 1, ease: 'power4.out', stagger: 0.08 });
+        gsap.from('[data-loader-in]', { opacity: 0, y: 10, duration: 0.5, stagger: 0.05, ease: 'power2.out' });
+        gsap.to(state, {
+          v: 100,
+          duration: 1.4,
+          delay: 0.1,
+          ease: 'power2.inOut',
+          onUpdate() {
+            if (countRef.current) countRef.current.textContent = String(Math.round(state.v)).padStart(3, '0');
+            if (fillRef.current) fillRef.current.style.transform = `scaleX(${state.v / 100})`;
+          },
+          onComplete() {
+            onReveal();
+            gsap
+              .timeline({ onComplete: onDone })
+              .to('[data-name-part], [data-loader-in]', { yPercent: -30, opacity: 0, duration: 0.45, stagger: 0.03, ease: 'power2.in' }, '+=0.1')
+              .to(el, { clipPath: 'inset(0% 0% 100% 0%)', duration: 0.8, ease: 'power4.inOut' }, '-=0.2');
+          },
+        });
         return;
       }
 
@@ -196,10 +217,27 @@ export function Gate({ phase, mode, recommended, onChoose, onReveal, onDone }: G
       )}
 
       {phase === 'loading' && mode === 'simple' && (
-        <div className={s.paperLoader}>
-          <p data-loader-in className={s.paperName}>
-            Adarsh <em>Setty</em>
+        <div className={s.paperLoader} aria-live="polite">
+          <p data-loader-in className={s.paperKicker}>
+            Simple · Portfolio 2026
           </p>
+          <p className={s.paperName}>
+            <span className={s.mask}>
+              <span data-name-part>Adarsh</span>
+            </span>
+            <span className={s.mask}>
+              <em data-name-part>Setty</em>
+            </span>
+          </p>
+          <div data-loader-in className={s.paperRule}>
+            <i ref={fillRef} />
+          </div>
+          <div data-loader-in className={s.paperCount}>
+            <span ref={countRef}>000</span>
+          </div>
+          <div data-loader-in className={s.paperMeta}>
+            Opening the monograph
+          </div>
         </div>
       )}
     </div>
