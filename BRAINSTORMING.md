@@ -324,7 +324,9 @@ This document captures ideas, visual direction, feature wishlists, animations, s
 *(To be broken down once ideas are set)*
 
 ### Done
+- **Content data model (Nov 2026)** — `data/profile.ts` + `data/types.ts`, built from the master resume + Obsidian vault. Lens-tagged bullets, tiers 1–3. Updated by asking an agent to re-read the resume/vault (no sync script).
 - **Setup gate + loader (v0, Nov 2026)** — `components/experience/`. Three settings (Aesthetic / Motion / Sound), per-world loaders, `?mode=&motion=&sound=` links, site hidden until the gate exits.
 
 ### Revisit later
+- [ ] **Fill content TODOs in `data/profile.ts`** (search `TODO`): per-lens headlines, status pill, third pillar, current reading/exploring, `public/resume.pdf`, store links for OpenGuesser + GiftSpark app, dates/stacks for Project Cassandra + SwiftSearch. Also fix "Anonymized" → "Analyzed" in the LaTeX resume's Policy Analysis bullet.
 - [ ] **Redesign the setup gate + loader once the real Atelier & Overdrive designs exist.** The current look (paper/iris/moss for Atelier, black/acid-green/blue for Overdrive, Instrument Serif + Geist) is a placeholder chosen before the portfolio itself was designed. Its type, colours, motion and copy should be re-derived from the final world designs so the gate reads as the front door of *that* site.
