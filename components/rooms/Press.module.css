@@ -54,7 +54,7 @@
 
 /* ---------- cover ---------- */
 .cover {
-  padding: clamp(24px, 4vh, 48px) var(--pad) clamp(80px, 12vh, 140px);
+  padding: calc(64px + clamp(24px, 4vh, 48px)) var(--pad) clamp(80px, 12vh, 140px);
 }
 .masthead {
   font-family: var(--display);

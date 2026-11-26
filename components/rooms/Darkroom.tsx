@@ -108,14 +108,6 @@ export function Darkroom() {
       <div data-safelight className={s.safelight} aria-hidden />
       <div className={s.grain} aria-hidden />
 
-      <header className={s.nav}>
-        <span className={s.brand}>
-          <i aria-hidden /> Adarsh Setty
-        </span>
-        <span className={s.navMid}>Darkroom · Photographs</span>
-        <span className={s.navRight}>Safelight on</span>
-      </header>
-
       {/* ---------- Hero ---------- */}
       <section data-hero className={s.hero}>
         <p data-hero-in className={s.kicker}>

@@ -105,17 +105,6 @@ export function Press() {
 
   return (
     <div ref={root} className={s.root}>
-      <header className={s.nav}>
-        <span className={s.brand}>
-          <em>A.</em>S.
-        </span>
-        <nav className={s.links}>
-          <a href="#feature">Feature</a>
-          <a href="#briefs">Briefs</a>
-          <a href="#contact">Contact</a>
-        </nav>
-        <span className={s.issue}>Vol. 26 · No. 11</span>
-      </header>
 
       {/* ---------- Cover ---------- */}
       <section className={s.cover}>

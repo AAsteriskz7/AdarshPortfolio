@@ -136,14 +136,6 @@ export function Blueprint() {
         X 0000 Y 00000
       </span>
 
-      <header className={s.nav}>
-        <span>Case study 01 / AutoTrade V4</span>
-        <span className={s.navMid}>Adarsh Setty · Drawing set</span>
-        <a href="/" className={s.navRight}>
-          ← Portfolio
-        </a>
-      </header>
-
       {/* ---------- Sheet 01: title ---------- */}
       <section className={s.hero}>
         {['tl', 'tr', 'bl', 'br'].map((p) => (

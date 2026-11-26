@@ -162,15 +162,6 @@ export function Monograph({ look = DEFAULT_SIMPLE_STYLE }: { look?: SimpleStyle 
 
   return (
     <div ref={root} className={s.root} style={vars} data-upright={look.upright ? '' : undefined}>
-      <header className={s.nav}>
-        <span className={s.brand}>Adarsh Setty</span>
-        <nav className={s.links}>
-          <a href="#practice">Practice</a>
-          <a href="#works">Works</a>
-          <a href="#contact">Contact</a>
-        </nav>
-        <span className={s.navMeta}>Atlanta — Edition 2026</span>
-      </header>
 
       {/* ---------- Hero (pinned stage) ---------- */}
       <section data-hero className={s.heroWrap}>

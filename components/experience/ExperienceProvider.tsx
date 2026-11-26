@@ -13,7 +13,7 @@ import {
 } from '@/lib/experience';
 import { playTone, startAmbient, stopAmbient } from '@/lib/sfx';
 import { Gate } from './Gate';
-import { RoomDock } from './RoomDock';
+import { TopBar } from './TopBar';
 import { SmoothScroll } from './SmoothScroll';
 
 type Phase = 'config' | 'loading' | 'done';
@@ -119,7 +119,7 @@ export function ExperienceProvider({ children }: { children: React.ReactNode }) 
       <noscript>
         <style>{'[role=dialog]{display:none!important}[data-site]{visibility:visible!important}'}</style>
       </noscript>
-      {resolved && !gateUp && <RoomDock />}
+      {resolved && !gateUp && <TopBar />}
       {gateUp && (
         <Gate
           phase={phase === 'loading' ? 'loading' : 'config'}

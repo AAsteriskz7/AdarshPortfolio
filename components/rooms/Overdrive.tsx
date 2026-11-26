@@ -12,6 +12,8 @@ import { awards, profile, projects } from '@/data/profile';
 import type { Project } from '@/data/types';
 import { byTier, formatMonth, upToTier } from '@/lib/content';
 import s from './Overdrive.module.css';
+import { BgPicker, BgTexture, useBgPreview } from './BgTexture';
+import { HeroLine, LinePicker, useLinePreview } from './HeroLine';
 
 /* ------------------------------------------------------------------ */
 /* Content                                                             */
@@ -34,7 +36,6 @@ const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(' ')
 /** Projects with a Blueprint case study at /work/[id]. */
 const CASE_STUDIES = ['autotrade-v4'];
 
-const CHAPTERS = ['I. Aperture', 'II. Practice', 'III. Corridor', 'IV. Counterflow', 'V. Reel', 'VI. Anatomy', 'VII. Contact'];
 
 /* ------------------------------------------------------------------ */
 /* Procedural art (canvas 2D), recoloured to the Overdrive palette     */
@@ -180,6 +181,8 @@ const ArtCanvas = ({ art }: { art: Art }) => <canvas className="art-canvas block
 export function Overdrive() {
   const root = useRef<HTMLDivElement>(null);
   const multRef = useRef(1); // parallax strength (the 2× "physics" toggle was removed)
+  const [bg, setBg] = useBgPreview();
+  const [line, setLine] = useLinePreview();
   const [open, setOpen] = useState<Project | null>(null);
   const [drawerIn, setDrawerIn] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
@@ -261,7 +264,6 @@ export function Overdrive() {
     let camera: THREE.PerspectiveCamera | null = null;
     let sculpture: THREE.Mesh | null = null;
     let rings: THREE.Group | null = null;
-    let slabs: THREE.Group | null = null;
     const disposables: { dispose: () => void }[] = [];
 
     // Fix: skip WebGL entirely on reduced motion / tiny screens (big battery + GPU saving)
@@ -323,22 +325,7 @@ export function Overdrive() {
         }
         group.add(rings);
         scene.add(group);
-
-        slabs = new THREE.Group();
-        const slabGeo = new THREE.BoxGeometry(1, 2.4, 0.14);
-        const slabMat = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.85, roughness: 0.25 });
-        disposables.push(slabGeo, slabMat);
-        for (let i = 0; i < 28; i++) {
-          const slab = new THREE.Mesh(slabGeo, slabMat);
-          const angle = (i / 28) * Math.PI * 2 + Math.random() * 0.4;
-          const radius = 6.5 + Math.random() * 11;
-          slab.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius * 0.85, 6 - i * 3.4);
-          slab.rotation.set(Math.random() * 0.6, Math.random() * 1.4, Math.random() * 0.5);
-          const sc = 0.5 + Math.random() * 1.1;
-          slab.scale.set(sc, sc * 1.4, sc);
-          slabs.add(slab);
-        }
-        scene.add(slabs);
+        // (The starter's 28 floating slabs were removed for a calmer background.)
       } catch (err) {
         console.warn('Three.js unavailable, continuing without it:', err);
         renderer = null;
@@ -620,7 +607,6 @@ export function Overdrive() {
           rings.rotation.z = -t * 0.14 - st.progress * 4.2;
           rings.rotation.x = Math.sin(t * 0.3) * 0.25 + st.smy * 0.5;
         }
-        if (slabs) slabs.rotation.z = st.progress * 1.6 * mult;
         renderer.render(scene, camera);
       }
 
@@ -676,6 +662,9 @@ export function Overdrive() {
   return (
     <div ref={root} className={cx(s.root, 'relative font-sans')}>
       <canvas id="three-canvas" className="pointer-events-none fixed inset-0 z-0 block h-full w-full" aria-hidden />
+      <BgTexture id={bg} />
+      {setBg && <BgPicker id={bg} onPick={setBg} />}
+      {setLine && <LinePicker id={line} onPick={setLine} />}
       <div className={cx(s.grain, 'pointer-events-none fixed inset-0 z-[90] mix-blend-overlay')} aria-hidden />
 
       <div id="cursor-dot" className={cx(s.cursor, 'pointer-events-none fixed left-0 top-0 z-[120] h-2.5 w-2.5 rounded-full bg-acid transition-opacity duration-150')} aria-hidden />
@@ -686,31 +675,6 @@ export function Overdrive() {
       >
         View
       </div>
-
-      {/* ============================ TOP BAR ============================ */}
-      <header className="pointer-events-none fixed left-0 right-0 top-0 z-[70] px-4 py-4 sm:px-8 sm:py-5">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4">
-          <a href="#act-1" className="group pointer-events-auto flex items-center gap-3 text-paper mix-blend-difference">
-            <span className="h-2.5 w-2.5 rounded-full bg-acid transition-transform group-hover:scale-125" />
-            <span className="font-display text-xs font-bold uppercase tracking-[0.2em] sm:text-sm">Adarsh Setty</span>
-            <span className="hidden border-l border-paper/25 pl-3 font-mono text-[10px] uppercase tracking-widest text-silver md:inline">ATL / GT</span>
-          </a>
-
-          <nav className="pointer-events-auto hidden items-center gap-1 rounded-full border border-paper/15 bg-ink/60 px-2 py-1.5 backdrop-blur-md xl:flex">
-            {CHAPTERS.map((c, i) => (
-              <a key={c} href={`#act-${i + 1}`} className="rounded-full px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-paper/75 transition-colors hover:bg-paper/10 hover:text-paper">
-                {c}
-              </a>
-            ))}
-          </nav>
-
-          <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
-            <a href="#act-7" className="rounded-full bg-paper px-4 py-2 font-mono text-[10px] font-medium uppercase tracking-widest text-ink transition-colors hover:bg-acid sm:text-[11px]">
-              Contact
-            </a>
-          </div>
-        </div>
-      </header>
 
       {/* Right-edge scroll meter */}
       <aside className="pointer-events-none fixed right-3 top-1/2 z-[65] hidden -translate-y-1/2 flex-col items-center gap-3 mix-blend-difference sm:right-6 sm:flex">
@@ -750,10 +714,6 @@ export function Overdrive() {
 
 
             <div className="pointer-events-none relative z-30 w-full max-w-[1440px] select-none px-5 text-center sm:px-10">
-              <div id="hero-kicker" className={cx(s.gpu, 'mb-5 inline-flex items-center gap-3 rounded-full border border-paper/20 bg-ink/50 px-4 py-1.5 backdrop-blur-md')}>
-                <span className="h-1.5 w-1.5 rounded-full bg-acid" />
-                <span className="font-mono text-[10px] uppercase tracking-[0.28em] text-paper/90 sm:text-xs">Engineer · Product Builder · AI Safety</span>
-              </div>
               <h1 className="leading-[0.84] tracking-tight">
                 <span id="hero-word-1" className={cx(s.gpu, 'block font-display text-[17vw] font-extrabold uppercase text-paper mix-blend-difference sm:text-[13.5vw] lg:text-[11.2rem]')}>
                   Adarsh
@@ -762,10 +722,13 @@ export function Overdrive() {
                   Setty
                 </span>
               </h1>
+              {/* Line under the name (fades/lifts on scroll via #hero-kicker) */}
+              <div id="hero-kicker" className={s.gpu}>
+                <HeroLine id={line} />
+              </div>
             </div>
 
-            <div id="hero-bottom-meta" className={cx(s.gpu, 'absolute bottom-7 left-0 right-0 z-30 mx-auto flex max-w-[1440px] items-end justify-between gap-6 px-5 sm:px-10')}>
-              <p className="max-w-xs text-xs font-light leading-relaxed text-paper/75 sm:text-sm">{profile.headline.swe} CS at Georgia Tech, Class of 2028.</p>
+            <div id="hero-bottom-meta" className={cx(s.gpu, 'absolute bottom-7 left-0 right-0 z-30 mx-auto flex max-w-[1440px] items-end justify-center px-5 sm:px-10')}>
               <div className="flex shrink-0 items-center gap-3 font-mono text-[10px] uppercase tracking-[0.25em] text-paper/80">
                 <span className="hidden sm:inline">Scroll to enter</span>
                 <span className="flex h-8 w-8 animate-bounce items-center justify-center rounded-full border border-paper/30 text-acid">↓</span>
@@ -1030,6 +993,7 @@ export function Overdrive() {
 
         {/* ============================ ACT VII ============================ */}
         <section id="act-7" className="relative z-20 overflow-hidden bg-paper py-24 text-ink sm:py-36">
+          <span id="contact" className="absolute -top-16" aria-hidden />
           <div className="mx-auto max-w-[1440px] px-5 sm:px-10">
             <div className="mb-16 select-none text-center sm:mb-24">
               <p className="mb-4 font-mono text-[11px] uppercase tracking-[0.35em] text-iris">07 // Contact</p>

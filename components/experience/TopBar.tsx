@@ -1,0 +1,123 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useExperience } from './ExperienceProvider';
+import s from './TopBar.module.css';
+
+/* The shared shell: one top bar in every room. Same layout and links everywhere;
+   colours follow the room (data-tone). Transparent at the top, solid once you scroll. */
+
+const ROOMS = [
+  { href: '/work/autotrade-v4', label: 'Work', match: (p: string) => p.startsWith('/work') },
+  { href: '/writing', label: 'Writing', match: (p: string) => p.startsWith('/writing') },
+  { href: '/photography', label: 'Photography', match: (p: string) => p.startsWith('/photography') },
+];
+
+function toneFor(path: string, mode: string) {
+  if (path === '/') return mode === 'advanced' ? 'overdrive' : 'monograph';
+  if (path.startsWith('/writing')) return 'press';
+  if (path.startsWith('/photography')) return 'darkroom';
+  if (path.startsWith('/work')) return 'blueprint';
+  return 'monograph';
+}
+
+export function TopBar() {
+  const path = usePathname() ?? '/';
+  const { config, setMode, setSound } = useExperience();
+  const [scrolled, setScrolled] = useState(false);
+  const [open, setOpen] = useState(false);
+  const advanced = config.mode === 'advanced';
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Close the phone menu on navigation and on Escape; lock scroll while open
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.documentElement.style.overflow = '';
+    };
+  }, [open]);
+
+  const contactHref = path === '/' ? '#contact' : '/#contact';
+
+  const modeSwitch = (
+    <div className={s.modes} role="radiogroup" aria-label="Experience">
+      {(['simple', 'advanced'] as const).map((m) => (
+        <button key={m} type="button" role="radio" aria-checked={config.mode === m} className={s.mode} onClick={() => setMode(m)}>
+          {m === 'simple' ? 'Simple' : 'Advanced'}
+        </button>
+      ))}
+    </div>
+  );
+
+  const soundButton = advanced && (
+    <button type="button" className={s.sound} aria-pressed={config.sound} onClick={() => setSound(!config.sound)} aria-label={config.sound ? 'Mute music' : 'Play music'} title={config.sound ? 'Mute music' : 'Play music'}>
+      <span className={s.bars} data-on={config.sound ? '' : undefined} aria-hidden>
+        <i />
+        <i />
+        <i />
+      </span>
+    </button>
+  );
+
+  return (
+    <header className={s.bar} data-tone={toneFor(path, config.mode)} data-scrolled={scrolled || open ? '' : undefined}>
+      <Link href="/" className={s.name}>
+        Adarsh Setty
+      </Link>
+
+      <nav className={s.rooms} aria-label="Rooms">
+        {ROOMS.map((r) => (
+          <Link key={r.href} href={r.href} className={s.room} aria-current={r.match(path) ? 'page' : undefined}>
+            {r.label}
+          </Link>
+        ))}
+      </nav>
+
+      <div className={s.right}>
+        {modeSwitch}
+        {soundButton}
+        <a href={contactHref} className={s.contact}>
+          Contact
+        </a>
+        <button type="button" className={s.menuButton} aria-expanded={open} aria-controls="site-menu" onClick={() => setOpen((o) => !o)}>
+          {open ? 'Close' : 'Menu'}
+        </button>
+      </div>
+
+      {open && (
+        <div id="site-menu" className={s.sheet}>
+          <nav aria-label="Rooms" className={s.sheetRooms}>
+            <Link href="/" aria-current={path === '/' ? 'page' : undefined}>
+              Home
+            </Link>
+            {ROOMS.map((r) => (
+              <Link key={r.href} href={r.href} aria-current={r.match(path) ? 'page' : undefined}>
+                {r.label}
+              </Link>
+            ))}
+            <a href={contactHref} onClick={() => setOpen(false)}>
+              Contact
+            </a>
+          </nav>
+          <div className={s.sheetControls}>
+            {modeSwitch}
+            {soundButton}
+          </div>
+        </div>
+      )}
+    </header>
+  );
+}
