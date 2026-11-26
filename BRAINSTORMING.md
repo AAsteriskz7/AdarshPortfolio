@@ -320,6 +320,16 @@ This document captures ideas, visual direction, feature wishlists, animations, s
 
 ---
 
+---
+
+## 🏛️ Direction v2 — Adarsh's decisions (Nov 2026)
+*These override the "Direction v2: Studio & Rooms" decision doc further down where they differ.*
+- **Setup screen stays, with two choices only:** **Simple → Monograph** (no sound) and **Advanced → Overdrive** (ambient music on by default). Links with `?mode=simple|advanced` skip it; other rooms never show it.
+- Rooms: `/work/[slug]` Blueprint · `/writing` Press · `/photography` Darkroom · arcade as a Retro CRT modal · `/archive` + `/resume` with plain home styling.
+- Shared room dock in every room (rooms + Simple/Advanced + music). `/lab` is parked (see Revisit later).
+
+---
+
 ## ✅ Action Items & Execution Plan
 *(To be broken down once ideas are set)*
 
@@ -328,5 +338,225 @@ This document captures ideas, visual direction, feature wishlists, animations, s
 - **Setup gate + loader (v0, Nov 2026)** — `components/experience/`. Three settings (Aesthetic / Motion / Sound), per-world loaders, `?mode=&motion=&sound=` links, site hidden until the gate exits.
 
 ### Revisit later
+- [ ] **`/lab` micro-tools (parked, don't forget).** SEO traffic magnets from the RogerHub section (grade calculator first). Field Notes theme. Pick up after the portfolio is done.
 - [ ] **Fill content TODOs in `data/profile.ts`** (search `TODO`): per-lens headlines, status pill, third pillar, current reading/exploring, `public/resume.pdf`, store links for OpenGuesser + GiftSpark app, dates/stacks for Project Cassandra + SwiftSearch. Also fix "Anonymized" → "Analyzed" in the LaTeX resume's Policy Analysis bullet.
 - [ ] **Redesign the setup gate + loader once the real Atelier & Overdrive designs exist.** The current look (paper/iris/moss for Atelier, black/acid-green/blue for Overdrive, Instrument Serif + Geist) is a placeholder chosen before the portfolio itself was designed. Its type, colours, motion and copy should be re-derived from the final world designs so the gate reads as the front door of *that* site.
+
+---
+
+## Direction v2: Studio & Rooms (Decision Document)
+
+*Status: Proposed & Ready for Adarsh's Approval*  
+*Architecture: "One Studio, Many Rooms"*  
+*Context: Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, GSAP 3.15 + Lenis, Three.js, Vercel.*
+
+---
+
+### 1. Final Room Map, URLs & Themes
+
+Instead of disjointed disconnected pages or jarring theme clashes, the entire portfolio acts as **one cohesive architectural studio** with specialized, purposeful "rooms". Each room serves a distinct medium and purpose while sharing the same persistent global shell and underlying master profile data.
+
+| Room Name | Route / URL | Core Theme & Aesthetic | Primary Purpose |
+| :--- | :--- | :--- | :--- |
+| **The Lobby / Atrium** | `/` (and `/?lens=...`) | **Overdrive** (Dark Kinetic, cyber glass, 3D chrome sculpture) with **Monograph** toggle as the light/zen editorial mode | The front door: high-impact intro, live status, flagship work corridor, lens filter, and role spotlights. |
+| **The Blueprint Room** | `/work/[slug]` *(e.g. `/work/autotrade-v4`)* | **Blueprint** (Technical CAD cyan/blue, dark navy grid `#0a0e17`, live SVG architectural traces, metric callouts) | Deep-dive case studies for flagship engineering and AI safety systems. |
+| **The Press / Reading Room** | `/writing` & `/concepts` | **Press** (Sage-tinted paper `#f2f4ef`, Fraunces serif editorial, ink borders, multi-platform badges) | Thought leadership, syndicated blog links (Substack, Hashnode, Medium, Dev.to), and Obsidian mental models/frameworks. |
+| **The Darkroom** | `/photography` | **Darkroom** (Amber/safelight red `#120607`, film contact sheets, hanging drying lines, EXIF readout metadata) | Curated visual arts showcase. Restrained thumbnail contact sheets (no overwhelming full-bleed imagery) with high-res lightbox on click. |
+| **The Archive & Ledger** | `/archive` & `/resume` | **Studio Ledger** (High-density, searchable table with Monograph/Overdrive styling + `@media print` 1-page paper styling) | Complete searchable repository of all 13 roles, 36 projects, awards, and certs. Interactive resume viewer with 1-click tailored PDF download. |
+| **The Lab / Field Notes** *(Phase 6)* | `/lab` | **Experimental Workbench** (Clean developer utility UI) | Standalone high-utility micro-tools (RogerHub-style traffic magnets: token cost calculator, college grade calculator, prompt playground). |
+
+---
+
+### 2. The Persistent Shell & Shared Design Tokens
+
+The shell remains active across all rooms, anchoring the experience so navigation feels continuous and grounded.
+
+#### A. Shell Components
+1. **Top Header / App Bar (Floating Island):**
+   - **Identity:** Wordmark `ADARSH SETTY` + small mono glyph `AS·07`.
+   - **Current Location Breadcrumb:** e.g., `Studio / Lobby`, `Studio / Blueprint / autotrade-v4`, `Studio / Press`.
+   - **Live Status Pill:** `● Open to Internships (Summer/Fall 2026)` (compact, auto-synced from `profile.ts`).
+   - **Controls Pill:**
+     - Theme Toggle: `Overdrive (Dark)` ↔ `Monograph (Light)`.
+     - Motion Toggle: `Cinematic (GSAP Parallax)` ↔ `Minimal (Fast)`.
+     - Audio: `Mute / Sound On`.
+   - **Command Palette Trigger:** `⌘K` pill (opens Omni-Terminal).
+2. **Bottom Floating Dock / Footer:**
+   - **Quick Room Links:** `Work`, `Writing`, `Photos`, `Archive`, `Resume`.
+   - **Privacy-First Contact Action:** `[ Get in Touch ]` (opens the in-page dispatch modal).
+   - **System Telemetry:** Local time in Atlanta (`EST`), current commit/build hash.
+   - **Secret Coin / Konami Cue:** `[ 🪙 ]` micro-button for the retro arcade easter egg.
+
+#### B. Shared Design Tokens
+- **The Continuous Colour Thread — *Iris Violet* (`#7c66dc` / `#6366f1`):**
+  - Runs through every room to ensure visual cohesion:
+    - In **Overdrive:** Lights up interactive borders, active tabs, and laser scans.
+    - In **Monograph:** Accents subtle paper rules and selection states.
+    - In **Blueprint:** Serves as the active circuit accent against cyan CAD lines.
+    - In **Press:** Colors high-signal pull-quotes and platform badges.
+    - In **Darkroom:** Provides the subtle focus ring against dark red safelight backgrounds.
+- **Typography Scale & Roles:**
+  - *Editorial & Literary Display:* `Instrument Serif` (Monograph) & `Fraunces` (Press).
+  - *Kinetic Headers & System Titles:* `Geist Sans` / `Space Grotesk` (Overdrive & Blueprint).
+  - *Telemetry, Metadata, Code & EXIF:* `Geist Mono` / `JetBrains Mono` across **all** rooms.
+  - *Body Copy:* High-legibility grotesque / system sans.
+- **Spacing & Restraint Principles:**
+  - 4px/8px baseline grid with standard container constraints (`max-w-6xl` desktop).
+  - **Image Restraint Rule:** Visuals and screenshots are strictly framed within compact aspect ratio cards (16:10 or 4:3) with subtle matte borders. No giant jarring full-screen images that crowd out technical copy.
+
+---
+
+### 3. The Setup Gate: Simplify & Redefine
+
+#### A. Why the Current Full-Screen Gate Needs Evolution
+- **The Problem:** The current gate (`components/experience/Gate.tsx`) is a blocking modal overlay with a 0–100 progress counter. For a recruiter scanning 20 candidates an hour, a mandatory 3-second modal gate creates friction and risks immediate bounces.
+- **The Decision:** **Evolve the gate from a blocking modal into a streamlined "Ambient Header Pill + Instant Smart Defaults"**.
+
+#### B. How Defaults & Modes Map Cleanly
+- **Default Load:** The site loads **instantly** into **Overdrive (Cinematic)** on desktop without holding the user hostage in a dialog.
+- **Auto-Detection (Zero Friction):**
+  - If the browser reports `prefers-reduced-motion` OR a low-power / mobile CPU is detected, it automatically boots into **Minimal Motion** and offers **Monograph (Light/Editorial)**.
+- **Mapping Matrix:**
+  - `Dark` + `Cinematic` → **Overdrive** (full kinetic parallax, 3D sculpture, deep depth).
+  - `Light` + `Cinematic` → **Monograph** (warm paper `#f7f4ed`, floating layered editorial parallax).
+  - `Minimal Motion` (either theme) → Strips heavy canvas loops, disables three.js animations, unlocks native momentum scrolling, and shows instant clean layouts.
+- **Direct Query Parameter Access:** Recruiters and visitors can still be sent directly via links (e.g. `/?theme=monograph&motion=minimal&lens=swe`) bypassing all intro transitions.
+
+---
+
+### 4. Lobby Content & Section Architecture (The Front Door)
+
+The Lobby (`/`) is trimmed to be punchy, fast, and recruiter-friendly. It cuts out fluff and places high-signal work within 1 scroll.
+
+#### Section Sequence
+1. **Hero Stage (Compact & Kinetic):**
+   - Wordmark + Location (`Atlanta, GA / Georgia Tech`).
+   - Punchline: Multi-hyphenate positioning — *Software Engineer × AI Safety Researcher × Product Builder*.
+   - Three.js Chrome Sculpture (contained in a disciplined hero frame, not dominating the entire screen).
+   - Live Status Badge + Primary CTAs: `[ Explore Flagships ↓ ]` and `[ Download CV ]`.
+2. **The Sticky Persona Lens Bar:**
+   - Tabs: `[ All ]` `[ 💻 Software Engineering ]` `[ 🛡️ AI Safety & Alignment ]` `[ 📈 Product & Systems ]`.
+   - Activating a lens smoothly highlights relevant project bullets, re-sorts featured work, and updates the resume download link dynamically.
+3. **The Work Corridor (Tier 1 Flagship Case Studies):**
+   - 3–4 high-impact showcase cards (AutoTrade V4, SlatePath.ai, GiftSpark, World Cup Forecaster).
+   - Compact technical anatomy: Architecture highlights, verified metrics, tech stack tags, and `[ View Blueprint → ]` links.
+4. **The Experience Corridor (Tier 1 Roles):**
+   - Curated flagship roles from `data/profile.ts` with the **[ 💻 Engineering Impact ] vs [ 📈 Product Impact ]** bullet toggle.
+   - *Constraint Check:* Adarsh's submitted CoT/ICML workshop paper is **never featured here**; it remains low-key in the secondary profile data.
+5. **The Shipped Products & Extensions Suite:**
+   - Shipped Chrome Extensions and mobile apps with live metrics (e.g. Manifest V3 cart automation, Flutter Gemini app).
+6. **The System Matrix & Archive Link (Tier 2 Projects):**
+   - Dense, filterable 2-column grid of notable projects with live GitHub/demo links.
+   - Prominent link to `/archive` for the full 36+ project catalog.
+7. **The Studio Room Portals (Visual Wayfinding):**
+   - Three elegant portal cards leading to:
+     - 📰 **The Press:** Recent writing & Obsidian mental models.
+     - 🎞️ **The Darkroom:** Curated 35mm / digital photography.
+     - 📄 **The Ledger:** Full interactive resume & career archive.
+8. **Contact & Dispatch (Server-Side Form):**
+   - In-page message dispatch (powered by Next.js server actions / Resend). **Zero raw email exposure.**
+   - 15-min coffee chat scheduling trigger + Social dock (GitHub, LinkedIn, X, Substack).
+
+---
+
+### 5. First Flagships for the Blueprint Room
+
+The **Blueprint** room requires projects with genuine architectural depth, hardware/system integration, or mathematical rigor. Based on `data/profile.ts`, the initial rollout will be:
+
+1. **AutoTrade V4 (First Priority — Already Drafted):**
+   - *Why:* Pure autonomous systems engineering: sub-50ms execution latency, SQLite Write-Ahead Logging (WAL), live WebSocket data streaming, risk safety circuit-breakers.
+   - *Blueprint Visuals:* Interactive animated SVG dataflow diagram showing price ingestion → strategy evaluator → risk engine → execution broker.
+2. **SlatePath.ai (AI Systems & Team Leadership):**
+   - *Why:* Led 7 engineers in a 30-person org; dual-flow RAG pipeline with Supabase (pgvector) and Gemini embeddings; FastAPI microservices with MediaPipe & Deepgram.
+   - *Blueprint Visuals:* Architectural sequence diagram showing multimodal video/audio interview stream → transcription/landmark extraction → vector similarity matching.
+3. **GiftSpark Automation & Mobile Suite:**
+   - *Why:* Real B2B enterprise scale (~$10K initial revenue, 8 accounts); Chrome Extension Manifest V3 cart automation (90% time reduction); Flutter mobile launch with Gemini 2.5 Flash Live API.
+   - *Blueprint Visuals:* Extension automation flow state machine and mobile voice-to-voice streaming pipeline.
+4. **AI Alignment & Adversarial Red-Teaming Benchmark:**
+   - *Why:* Positions Adarsh squarely in technical AI safety. Adversarial red-teaming of Qwen 2.5 1.5B, 15-case benchmark across GCG attacks bypassing RLHF safety constraints.
+   - *Blueprint Visuals:* Attack vector taxonomy diagram and safety boundary evaluation curves.
+
+---
+
+### 6. Room-to-Room Transition Behaviour
+
+Navigating between radically different aesthetic themes requires seamless transitions so the site feels deliberate rather than disjointed:
+
+1. **The Shared Shell Stays Anchored:**
+   - The header, wordmark, breadcrumbs, and floating pill do **not** unmount or flash. Only their text colors and background blurs cross-fade.
+2. **The Iris Violet Accent Wipe / Cross-Fade:**
+   - When moving between themes (e.g. Lobby Overdrive `#0c0c10` → Press Sage `#f2f4ef`):
+     - A quick 250ms background color interpolation bridges the jump, anchored by the shared **Iris Violet** accent.
+     - Page content utilizes Next.js App Router transitions with smooth GSAP opacity/translateY fade-in.
+3. **Scroll & Physics Reset:**
+   - Lenis smooth scroll position cleanly resets to top (`immediate: true`) without jarring momentum artifacts.
+4. **Ambient Audio Cue (If Unmuted):**
+   - Moving into *Press* triggers a soft paper-turn click.
+   - Moving into *Darkroom* triggers a subtle camera shutter tick.
+   - Moving into *Blueprint* triggers a high-frequency drafting pen tap.
+
+---
+
+### 7. Phased Build Order & Definitions of Done (DoD)
+
+```mermaid
+flowchart TD
+    P1["Phase 1: Shell & Tokens"] --> P2["Phase 2: Refined Lobby & Dual Engine"]
+    P2 --> P3["Phase 3: Blueprint Case Studies"]
+    P3 --> P4["Phase 4: Press & Darkroom Rooms"]
+    P4 --> P5["Phase 5: Archive & Interactive Resume"]
+    P5 --> P6["Phase 6: Lab & Easter Eggs"]
+```
+
+#### Phase 1: Shared Studio Shell & Token Unification
+- **Scope:** Build the unified shell layout (`components/studio/Shell.tsx`), floating island header, controls pill (theme/motion/sound), and breadcrumb routing.
+- **Definition of Done (DoD):**
+  - Shell renders persistently across `/`, `/directions/*`, `/work/*`, `/writing`, `/photography`.
+  - Iris Violet token correctly declared and applied across CSS modules.
+  - Controls pill successfully toggles `data-world` and `data-motion` on `document.documentElement` without hydration mismatch.
+
+#### Phase 2: Refined Lobby & Dual Modes (Overdrive ↔ Monograph)
+- **Scope:** Clean up `components/directions/Overdrive.tsx` into the primary `/` Lobby and wire `Monograph.tsx` as the 1-click light/editorial toggle. Integrate the sticky Lens Bar (`swe`, `safety`, `product`). Build the server-side contact form action.
+- **Definition of Done (DoD):**
+  - Homepage renders Overdrive with trimmed, fast section sequence.
+  - Toggling light mode smoothly swaps to Monograph layout without reload.
+  - Lens filter tabs instantly highlight relevant project bullets and re-rank work.
+  - In-page contact form dispatches test message via server action with zero client-side email exposure.
+
+#### Phase 3: Flagship Blueprint Case Studies (`/work/[slug]`)
+- **Scope:** Turn `components/directions/Blueprint.tsx` into a dynamic template for `/work/[slug]`. Complete case studies for AutoTrade V4, SlatePath.ai, and GiftSpark.
+- **Definition of Done (DoD):**
+  - Dynamic routing works for `/work/autotrade-v4`, `/work/slatepath`, `/work/giftspark`.
+  - SVG architectural diagrams draw smoothly on scroll via GSAP DrawSVG / ScrollTrigger.
+  - Metrics and technical challenge callouts verified against `data/profile.ts` with zero invented stats.
+
+#### Phase 4: The Press (Writing & Concepts) & The Darkroom (Photography)
+- **Scope:** Productionize `Press.tsx` at `/writing` (syndication links + Obsidian mental models) and `Darkroom.tsx` at `/photography`.
+- **Definition of Done (DoD):**
+  - `/writing` lists multi-platform cards (Substack, Hashnode, Medium, Dev.to) + curated Obsidian concepts with topic filtering.
+  - `/photography` renders restrained thumbnail contact sheets with EXIF overlays and an accessible full-screen image lightbox.
+
+#### Phase 5: The Career Archive & Interactive Resume (`/archive`, `/resume`)
+- **Scope:** Build the complete searchable/sortable database table of all 13 roles and 36 projects. Build `/resume` with interactive hover inspections and `@media print` 1-page paper styling.
+- **Definition of Done (DoD):**
+  - Search bar on `/archive` provides instant sub-10ms fuzzy filtering across all items and tags.
+  - `/resume` displays interactive bullets with 1-click tailored PDF download matching active lens.
+  - Browser print preview (`Ctrl+P`) renders a pixel-perfect, clean 1-page resume without website headers/footers.
+
+#### Phase 6: The Lab & Easter Eggs (`/lab`, Mini-Games, 404)
+- **Scope:** Implement the custom 404 page with arcade portals, Konami code listener, and the first RogerHub micro-tool in `/lab`.
+- **Definition of Done (DoD):**
+  - Typing `↑ ↑ ↓ ↓ ← → ← → B A` opens the retro CRT arcade modal.
+  - Custom 404 page routes lost visitors back to the lobby or the arcade.
+  - First micro-tool (Token Cost Calculator or Grade Calculator) live and interactive.
+
+---
+
+### 8. Open Questions for Adarsh
+
+1. **Gate Evolution:** Do you approve evolving the blocking setup gate into an ambient, floating header pill with smart auto-detection, ensuring recruiters get an instant, zero-friction view of your work?
+2. **First 3 Blueprint Flagships:** Does the trio of **AutoTrade V4**, **SlatePath.ai**, and **GiftSpark** feel like the strongest technical lineup to launch first in the Blueprint room?
+3. **Live Status Pill Copy:** What exact text would you like on your status badge right now? (e.g. `"● Open to Summer/Fall 2026 SWE & AI Safety Roles"` vs `"● Building in the Lab"`).
+4. **Photography Curation:** For the Darkroom, how many photos do you want to feature initially? (Recommendation: 12–16 high-impact shots arranged in clean 35mm contact strips).
+5. **Obsidian Concepts Selection:** From your `30 - Concepts & Frameworks` vault, what are 2 or 3 specific mental models or concept notes you'd love to publish first in the Press room?
+

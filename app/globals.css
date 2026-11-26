@@ -24,3 +24,17 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Overdrive world tokens (used as Tailwind utilities: bg-ink, text-acid, font-display…) */
+@theme {
+  --color-ink: #08090d;
+  --color-charcoal: #111319;
+  --color-paper: #f1f0ea;
+  --color-stone: #e2e1da;
+  --color-silver: #a1a1aa;
+  --color-acid: #7dffb3;
+  --color-volt: #6e8bff;
+  --color-iris: #3b2fc9;
+  --font-display: var(--font-syne), system-ui, sans-serif;
+  --font-editorial: var(--font-serif), Georgia, serif;
+}

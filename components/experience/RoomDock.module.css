@@ -1,0 +1,130 @@
+.dock {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 24px);
+  padding: 5px;
+  translate: -50% 0;
+  border-radius: 999px;
+  background: rgba(14, 13, 18, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.3);
+  color: #f1eee7;
+  font: 500 11px/1 var(--font-geist-mono), ui-monospace, monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.room,
+.mode,
+.sound {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  padding: 9px 13px;
+  border-radius: 999px;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.room:hover,
+.mode:hover,
+.sound:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.room[aria-current='page'] {
+  background: #f1eee7;
+  color: #111;
+}
+.divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.15);
+}
+.modes {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.mode {
+  padding: 7px 11px;
+  color: rgba(241, 238, 231, 0.6);
+}
+.mode[aria-checked='true'] {
+  color: #0e0d12;
+  background: #7dffb3;
+}
+.mode[aria-checked='true']:first-child {
+  background: #e4ddf7;
+}
+.room:focus-visible,
+.mode:focus-visible,
+.sound:focus-visible {
+  outline: 2px solid #7dffb3;
+  outline-offset: 2px;
+}
+.sound {
+  padding: 9px 12px;
+}
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.bars i {
+  width: 2px;
+  height: 4px;
+  background: currentColor;
+  opacity: 0.5;
+}
+.bars[data-on] i {
+  opacity: 1;
+  animation: eq 0.9s ease-in-out infinite alternate;
+}
+.bars[data-on] i:nth-child(2) {
+  animation-delay: 0.3s;
+}
+.bars[data-on] i:nth-child(3) {
+  animation-delay: 0.6s;
+}
+@keyframes eq {
+  from {
+    height: 3px;
+  }
+  to {
+    height: 12px;
+  }
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+@media (max-width: 640px) {
+  .room {
+    padding: 9px 9px;
+  }
+  .room:nth-child(2) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bars[data-on] i {
+    animation: none;
+    height: 9px;
+  }
+}

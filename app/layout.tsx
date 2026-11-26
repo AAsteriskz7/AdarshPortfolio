@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import { ExperienceProvider } from "@/components/experience/ExperienceProvider";
+import { caveat, fraunces, hanken, syne } from "./fonts";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -21,8 +22,8 @@ const instrumentSerif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-  title: "Adarsh Setty — Creative Developer & Designer",
-  description: "Portfolio of Adarsh Setty, Computer Science student at Georgia Tech. Full-stack developer, AI researcher, and designer.",
+  title: "Adarsh Setty — Engineer, Product Builder, AI Safety",
+  description: "Portfolio of Adarsh Setty, Computer Science at Georgia Tech: trading systems, AI products and technical AI safety.",
 };
 
 export default function RootLayout({
@@ -33,7 +34,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} ${syne.variable} ${fraunces.variable} ${hanken.variable} ${caveat.variable} antialiased`}
       >
         <ExperienceProvider>{children}</ExperienceProvider>
       </body>
