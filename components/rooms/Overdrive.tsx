@@ -15,6 +15,7 @@ import s from './Overdrive.module.css';
 import { BgPicker, BgTexture, useBgPreview } from './BgTexture';
 import { HeroLine, LinePicker, useLinePreview } from './HeroLine';
 import { buildRings, readRingsVariant, RingsPicker, type RingsId } from './Rings';
+import { MeterPicker, ScrollMeter, useMeterPreview } from './ScrollMeter';
 
 /* ------------------------------------------------------------------ */
 /* Content                                                             */
@@ -33,6 +34,9 @@ const ticks = projects.filter((p) => p.date).map((p) => p.date!.replace('-', '.'
 const awardFor = (id: string) => awards.find((a) => a.project === id);
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(' ');
+
+/** Hero principles, revealed one per beat while the statement holds. */
+const PRINCIPLES = ['Automate the tedious.', 'Execute in parallel.', 'Waste zero cycles.'];
 
 /** Projects with a Blueprint case study at /work/[id]. */
 const CASE_STUDIES = ['autotrade-v4'];
@@ -184,6 +188,7 @@ export function Overdrive() {
   const multRef = useRef(1); // parallax strength (the 2× "physics" toggle was removed)
   const [bg, setBg] = useBgPreview();
   const [line, setLine] = useLinePreview();
+  const [meter, meterPreview] = useMeterPreview();
   const [ringsPreview, setRingsPreview] = useState<RingsId | null>(null);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has('rings')) setRingsPreview(readRingsVariant());
@@ -368,6 +373,7 @@ export function Overdrive() {
     const word2 = $('hero-word-2');
     const bottomMeta = $('hero-bottom-meta');
     const reveal = $('hero-reveal-statement');
+    const revealLines = $$('[data-reveal-line]');
     const act3 = $('act-3')!;
     const gates = $$('.corridor-gate');
     const items = $$('.corridor-item');
@@ -479,7 +485,8 @@ export function Overdrive() {
         const sx = p1 * vw * 0.62 * mult;
         const sy = p1 * vh * 0.36 * mult;
         const skew = clamp(vel * 0.14 * mult, -10, 10);
-        const fade = clamp(1 - p1 * 1.55, 0, 1).toFixed(3);
+        // name is fully gone by ~28% so it never overlaps the principles (which start at 30%)
+        const fade = clamp(1 - p1 * 3.6, 0, 1).toFixed(3);
         if (word1) {
           word1.style.transform = `translate3d(${(-sx + st.smx * -22 * mult * m).toFixed(1)}px, ${(-sy + st.smy * -14 * m).toFixed(1)}px, 0) skewX(${(-skew).toFixed(2)}deg) scale(${(1 + p1 * 0.22).toFixed(3)})`;
           word1.style.opacity = fade;
@@ -490,7 +497,7 @@ export function Overdrive() {
         }
         if (kicker) {
           kicker.style.transform = `translate3d(0, ${(-p1 * 220 * mult).toFixed(1)}px, 0)`;
-          kicker.style.opacity = clamp(1 - p1 * 2.4, 0, 1).toFixed(3);
+          kicker.style.opacity = clamp(1 - p1 * 4.5, 0, 1).toFixed(3);
         }
         if (bottomMeta) {
           bottomMeta.style.transform = `translate3d(0, ${(p1 * 160 * mult).toFixed(1)}px, 0)`;
@@ -505,9 +512,19 @@ export function Overdrive() {
           plateR.style.opacity = clamp(1 - p1 * 1.7, 0, 1).toFixed(3);
         }
         if (reveal) {
-          const o = p1 < 0.42 ? 0 : p1 < 0.78 ? (p1 - 0.42) / 0.36 : 1 - (p1 - 0.78) / 0.22;
+          // Statement: fades in 0.30–0.42, HOLDS 0.42–0.86 (over a full screen of scrolling), fades out by 0.97
+          const o = p1 < 0.3 ? 0 : p1 < 0.42 ? (p1 - 0.3) / 0.12 : p1 < 0.86 ? 1 : 1 - (p1 - 0.86) / 0.11;
           reveal.style.opacity = clamp(o, 0, 1).toFixed(3);
-          reveal.style.transform = `translate3d(0, ${((0.72 - p1) * 90).toFixed(1)}px, 0) scale(${(0.88 + clamp((p1 - 0.38) * 0.35, 0, 0.24)).toFixed(3)})`;
+          reveal.style.transform = `translate3d(0, ${((0.64 - p1) * 40).toFixed(1)}px, 0) scale(${(0.94 + clamp((p1 - 0.3) * 0.12, 0, 0.08)).toFixed(3)})`;
+          // each principle arrives on its own beat, then all three hold together
+          revealLines.forEach((ln, i) => {
+            const start = 0.3 + i * 0.1;
+            const lo = p1 < start ? 0 : p1 < start + 0.08 ? (p1 - start) / 0.08 : 1;
+            ln.style.opacity = lo.toFixed(3);
+            ln.style.transform = `translate3d(0, ${((1 - lo) * 28).toFixed(1)}px, 0)`;
+          });
+          // dim the 3D scene behind the statement so it reads cleanly
+          if (renderer) renderer.domElement.style.opacity = (1 - clamp(o, 0, 1) * 0.55).toFixed(3);
         }
       }
 
@@ -686,42 +703,14 @@ export function Overdrive() {
       >
         View
       </div>
-
-      {/* Right-edge scroll meter */}
-      <aside className="pointer-events-none fixed right-3 top-1/2 z-[65] hidden -translate-y-1/2 flex-col items-center gap-3 mix-blend-difference sm:right-6 sm:flex">
-        <span id="edge-act" className="rotate-180 font-mono text-[10px] tracking-widest text-paper/80 [writing-mode:vertical-rl]">
-          ACT 01
-        </span>
-        <div className="relative h-28 w-px overflow-hidden bg-paper/25">
-          <div id="edge-bar" className="absolute left-0 top-0 h-0 w-full bg-acid" />
-        </div>
-        <span id="edge-pct" className="font-mono text-[10px] tracking-widest text-paper/80">
-          000
-        </span>
-      </aside>
+      <ScrollMeter variant={meter} />
+      {meterPreview && <MeterPicker current={meter} />}
 
       <main className="relative z-10 w-full">
         {/* ============================ ACT I ============================ */}
-        <section id="act-1" className="relative h-[245vh] w-full">
+        <section id="act-1" className="relative h-[340vh] w-full">
           <div className="sticky top-0 flex h-screen w-full items-center justify-center overflow-hidden [perspective:1200px]">
             <div id="hero-grid" className={cx(s.gridDark, s.gpu, 'pointer-events-none absolute -inset-24 opacity-70')} />
-            <div id="hero-bg-num" className={cx(s.gpu, 'pointer-events-none absolute inset-0 flex select-none items-center justify-center')} aria-hidden>
-              <span className={cx(s.strokePaper, 'font-editorial text-[46vw] italic leading-none opacity-35')}>26</span>
-            </div>
-
-            <div
-              id="hero-aperture"
-              className={cx(s.gpu, 'pointer-events-none absolute inset-0 z-10 border border-paper/20')}
-              style={{
-                clipPath: 'inset(13% 29% 13% 29% round 16px)',
-                background: `radial-gradient(circle at 50% 48%, rgba(${ACC2},0.1) 0%, rgba(8,9,13,0.18) 55%, rgba(8,9,13,0.68) 100%)`,
-              }}
-            >
-              <div className="absolute left-6 top-6 font-mono text-[10px] uppercase tracking-[0.25em] text-paper/60">Plate 00 // Autonomy</div>
-              <div className="absolute right-6 top-6 font-mono text-[10px] uppercase tracking-[0.25em] text-acid">33.7490° N</div>
-              <div className="absolute bottom-6 left-6 font-mono text-[10px] uppercase tracking-[0.25em] text-paper/60">Overdrive Edition</div>
-              <div className="absolute bottom-6 right-6 font-mono text-[10px] uppercase tracking-[0.25em] text-paper/60">84.3880° W</div>
-            </div>
 
 
             <div className="pointer-events-none relative z-30 w-full max-w-[1440px] select-none px-5 text-center sm:px-10">
@@ -747,19 +736,26 @@ export function Overdrive() {
             </div>
 
             <div id="hero-reveal-statement" className={cx(s.gpu, 'pointer-events-none absolute inset-0 z-[25] flex flex-col items-center justify-center px-6 text-center opacity-0')}>
-              <span className="mb-4 font-mono text-xs uppercase tracking-[0.35em] text-acid">Built to run unattended</span>
-              {/* Draft copy, grounded in AutoTrade's kill switch + multi-agent consensus */}
-              <p className="max-w-4xl font-editorial text-4xl italic leading-[1.05] text-paper sm:text-6xl lg:text-7xl">
-                Every system ships with a kill switch.
-                <br />
-                Every model gets a second opinion.
-              </p>
+              {/* Principles, one line at a time while the statement holds */}
+              <h2 className="sr-only">How I build</h2>
+              <ul className="grid gap-2 sm:gap-3">
+                {PRINCIPLES.map((line, i) => (
+                  <li
+                    key={line}
+                    data-reveal-line
+                    className="font-editorial text-5xl italic leading-[1.05] text-paper opacity-0 [text-shadow:0_2px_30px_rgba(8,9,13,0.9)] sm:text-7xl lg:text-8xl"
+                  >
+                    {line.split(' ').slice(0, -1).join(' ')}{' '}
+                    <span style={{ color: ['#b26bff', '#6e8bff', '#7dffb3'][i % 3] }}>{line.split(' ').slice(-1)}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </section>
 
         {/* ============================ ACT II ============================ */}
-        <section id="act-2" className="relative z-20 overflow-hidden border-t border-paper/10 bg-ink py-32 sm:py-48">
+        <section id="act-2" className="relative z-20 overflow-hidden border-t border-paper/10 py-32 sm:py-48">
           <div className="relative mx-auto max-w-[1480px] px-5 sm:px-10">
             <div className="mb-20 flex items-center justify-between border-b border-paper/15 pb-5 font-mono text-[11px] uppercase tracking-[0.25em] text-silver sm:mb-28">
               <span>02 // Practice</span>
@@ -806,7 +802,7 @@ export function Overdrive() {
         </section>
 
         {/* ============================ ACT III ============================ */}
-        <section id="act-3" className="relative h-[380vh] w-full bg-ink">
+        <section id="act-3" className="relative h-[380vh] w-full">
           <div className="sticky top-0 flex h-screen w-full items-center justify-center overflow-hidden [perspective:1100px]">
             <div className={cx(s.preserve, 'pointer-events-none absolute inset-0 flex items-center justify-center')} aria-hidden>
               {Array.from({ length: 6 }, (_, i) => (

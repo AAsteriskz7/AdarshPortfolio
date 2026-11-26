@@ -5,10 +5,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { projects } from '@/data/profile';
+import { MorphDots } from './MorphDots';
 
-export type BgId = 'none' | 'tape' | 'code' | 'dots' | 'topo' | 'grain';
+export type BgId = 'none' | 'tape' | 'code' | 'dots' | 'topo' | 'grain' | 'morph';
 
 export const BG_OPTIONS: { id: BgId; label: string; note: string }[] = [
+  { id: 'morph', label: '★ Morphing dots (prototype)', note: 'The dot grid re-forms per section: grid → blob → “AS” → grid.' },
   { id: 'none', label: 'None', note: 'Clean black, just the knot.' },
   { id: 'tape', label: '1 · Market tape', note: 'Faint rows of your projects scrolling like a ticker wall.' },
   { id: 'code', label: '2 · Code rain', note: 'Lines of code drifting up; they glow green near the cursor.' },
@@ -47,7 +49,7 @@ export function BgTexture({ id }: { id: BgId }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    if (id === 'none') return;
+    if (id === 'none' || id === 'morph') return;
     const c = canvas.current!;
     const ctx = c.getContext('2d')!;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -276,12 +278,13 @@ export function BgTexture({ id }: { id: BgId }) {
   }, [id]);
 
   if (id === 'none') return null;
+  if (id === 'morph') return <MorphDots />;
   return <canvas ref={canvas} aria-hidden style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', zIndex: 1, pointerEvents: 'none' }} />;
 }
 
 /** The chosen background is the dot field. ?bg=… still shows a preview picker for comparison. */
 export function useBgPreview(): [BgId, ((id: BgId) => void) | null] {
-  const [state, setState] = useState<{ id: BgId; preview: boolean }>({ id: 'dots', preview: false });
+  const [state, setState] = useState<{ id: BgId; preview: boolean }>({ id: 'morph', preview: false });
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('bg') as BgId | null;
     if (q && BG_OPTIONS.some((o) => o.id === q)) setState({ id: q, preview: true });
