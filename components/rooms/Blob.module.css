@@ -51,6 +51,8 @@
   align-items: center;
   justify-content: center;
   gap: 20%;
+  /* only a hint of extra sideways travel, never vertical, so eyes and mouth stay one face */
+  transform: translateX(calc(var(--lx) * 3%));
 }
 
 .eye {
@@ -65,18 +67,18 @@
     height 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
-/* the sparkle, only on excited eyes */
+/* the catch-light: always there, slides toward the cursor; bigger when excited */
 .eye::after {
   content: '';
   position: absolute;
-  left: 22%;
-  top: 16%;
+  left: calc(33% + var(--lx) * 22%);
+  top: calc(22% + var(--ly) * 22%);
   width: 34%;
   aspect-ratio: 1;
   border-radius: 50%;
   background: #fff;
-  opacity: 0;
-  transform: scale(0.4);
+  opacity: 0.85;
+  transform: scale(0.65);
   transition:
     opacity 0.3s,
     transform 0.3s;

@@ -220,16 +220,60 @@ function Blob({ lens }: { lens: PillarLens }) {
       { duration: 600, easing: "cubic-bezier(.3,1.6,.5,1)" },
     );
   }, [lens]);
+
+  // look at the cursor: direction from the blob's own centre, eased, written as --lx/--ly
+  const look = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = look.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return;
+    let tx = 0,
+      ty = 0,
+      lx = 0,
+      ly = 0,
+      raf = 0;
+    const onMove = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2);
+      const dy = e.clientY - (r.top + r.height / 2);
+      const reach = Math.max(260, r.width * 2.2); // full turn once the cursor is this far away
+      tx = Math.max(-1, Math.min(1, dx / reach));
+      ty = Math.max(-1, Math.min(1, dy / reach));
+    };
+    const onLeave = () => (tx = ty = 0);
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      lx += (tx - lx) * 0.12;
+      ly += (ty - ly) * 0.12;
+      el.style.setProperty("--lx", lx.toFixed(4));
+      el.style.setProperty("--ly", ly.toFixed(4));
+    };
+    tick();
+    window.addEventListener("pointermove", onMove, { passive: true });
+    document.addEventListener("mouseleave", onLeave);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", onMove);
+      document.removeEventListener("mouseleave", onLeave);
+    };
+  }, []);
+
   return (
     <div
       aria-hidden
       className="pointer-events-none absolute right-5 top-0 w-[84px] sm:right-10 md:right-[12%] md:top-1/2 md:w-[clamp(140px,13vw,210px)] md:-translate-y-1/2"
     >
       <div
+        ref={look}
         className={b.wrap}
         style={
           {
             "--glow": active ? `${active.color}66` : "rgba(150,120,255,.35)",
+            "--lx": 0,
+            "--ly": 0,
+            // the whole body leans and drifts a little toward the cursor
+            transform:
+              "translate(calc(var(--lx) * 6px), calc(var(--ly) * 5px)) rotate(calc(var(--lx) * 3deg))",
           } as CSSProperties
         }
       >
@@ -259,7 +303,7 @@ function Blob({ lens }: { lens: PillarLens }) {
               className={b.face}
               style={{
                 transform:
-                  "translate(calc(var(--mx) * 9%), calc(var(--my) * 7%))",
+                  "translate(calc(var(--lx) * 14%), calc(var(--ly) * 8%))",
               }}
             >
               <span className={b.eyes}>
