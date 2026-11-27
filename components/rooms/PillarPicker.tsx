@@ -22,7 +22,6 @@ type Pillar = {
   name: string;
   tag: string;
   color: string;
-  proof: string[];
 };
 
 export const PILLARS: Pillar[] = [
@@ -31,33 +30,18 @@ export const PILLARS: Pillar[] = [
     name: "Engineering",
     tag: "Systems that hold up.",
     color: "#6e8bff",
-    proof: [
-      "AutoTrade V4 · live, 9 risk gates, 1,400+ tests",
-      "OpenCal · offline-first AI app on Google Play",
-      "LumaDent · computer vision under 2mm of error",
-    ],
   },
   {
     id: "safety",
     name: "AI Safety",
     tag: "Models you can trust.",
     color: "#b26bff",
-    proof: [
-      "Red-teamed Qwen 2.5 with a 15-case GCG benchmark",
-      "Frontier VLM evals · 2,000+ samples audited",
-      "LLMuminate · checks chatbot claims against PubMed",
-    ],
   },
   {
     id: "product",
     name: "Product",
     tag: "Things people actually use.",
     color: "#7dffb3",
-    proof: [
-      "GiftSpark · ~$10K revenue, 8 enterprise clients",
-      "Classify · grew 150K → 250K+ downloads",
-      "SlatePath · 7-person team, 300 users",
-    ],
   },
 ];
 
@@ -73,6 +57,33 @@ const INK = "#08090d";
 const TORCH =
   "radial-gradient(circle 200px at var(--sx) var(--sy), #000 22%, transparent 72%)";
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+const matrixOf = (n: Element) => {
+  const t = getComputedStyle(n).transform;
+  return t && t !== "none" ? new DOMMatrix(t) : new DOMMatrix();
+};
+
+/** Map a viewport point into the untransformed local space of a torch strip.
+    The strip only translates; its parent band is rotated + skewed around its centre,
+    so a plain bounding-box offset drifts badly along a strip several screens wide. */
+function toLocal(strip: HTMLElement, x: number, y: number) {
+  if (x < -9000) return { x: -9999, y: -9999 };
+  const band = strip.parentElement!;
+  const r = band.getBoundingClientRect(); // its centre is the transformed centre
+  const p = matrixOf(band)
+    .inverse()
+    .transformPoint(
+      new DOMPoint(x - (r.left + r.width / 2), y - (r.top + r.height / 2)),
+    );
+  const inBand = {
+    x: p.x + band.offsetWidth / 2,
+    y: p.y + band.offsetHeight / 2,
+  };
+  return {
+    x: inBand.x - strip.offsetLeft - matrixOf(strip).m41,
+    y: inBand.y - strip.offsetTop,
+  };
+}
 
 function useStage<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -109,8 +120,8 @@ function useStage<T extends HTMLElement>() {
       if (r.bottom < -100 || r.top > h + 100) return;
       mx += (tx - mx) * 0.07;
       if (scx > -9000) {
-        scx += (cx - scx) * 0.22;
-        scy += (cy - scy) * 0.22;
+        scx += (cx - scx) * 0.45;
+        scy += (cy - scy) * 0.45;
       }
       el.style.setProperty(
         "--p",
@@ -118,9 +129,9 @@ function useStage<T extends HTMLElement>() {
       );
       el.style.setProperty("--mx", reduced ? "0" : mx.toFixed(4));
       el.querySelectorAll<HTMLElement>("[data-spot]").forEach((n) => {
-        const b = n.getBoundingClientRect();
-        n.style.setProperty("--sx", `${(scx - b.left).toFixed(1)}px`);
-        n.style.setProperty("--sy", `${(scy - b.top).toFixed(1)}px`);
+        const p = toLocal(n, scx, scy);
+        n.style.setProperty("--sx", `${p.x.toFixed(1)}px`);
+        n.style.setProperty("--sy", `${p.y.toFixed(1)}px`);
       });
     };
     tick();
@@ -133,26 +144,6 @@ function useStage<T extends HTMLElement>() {
     };
   }, []);
   return ref;
-}
-
-function Proof({ p }: { p: Pillar }) {
-  return (
-    <ul className="grid gap-2 md:grid-cols-3 md:gap-8">
-      {p.proof.map((line) => (
-        <li
-          key={line}
-          className="flex items-start gap-3 text-base leading-snug text-paper/85 sm:text-lg"
-        >
-          <span
-            className="mt-[0.55em] h-1.5 w-1.5 shrink-0 rounded-full"
-            style={{ background: p.color, boxShadow: `0 0 10px ${p.color}` }}
-            aria-hidden
-          />
-          {line}
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 function BandRow({
@@ -208,40 +199,25 @@ export function PillarPicker({ lens, onPick }: Props) {
       style={{ "--p": 0.5, "--mx": 0 } as CSSProperties}
       className="pb-28 pt-16 sm:pb-36 sm:pt-24"
     >
-      <div
-        className={`${WRAP} flex flex-col justify-between gap-6 md:flex-row md:items-end`}
-      >
-        <div>
-          <h2 className="font-display text-4xl font-bold leading-[0.95] tracking-tight text-paper sm:text-6xl">
-            What are you hiring for?
-          </h2>
-          <p className="mt-4 max-w-[46ch] text-lg leading-snug text-paper/80">
-            I work across three things. Pick one and the work below re-sorts
-            around it.
-          </p>
-        </div>
-        <p className="min-h-[1.5em] text-base text-paper/70" aria-live="polite">
-          {active ? (
-            <>
-              <span style={{ color: active.color }}>{active.name}</span>{" "}
-              projects now lead the work below ↓
-              <button
-                type="button"
-                onClick={() => onPick("all")}
-                className="ml-3 underline decoration-paper/30 underline-offset-4 hover:text-paper"
-              >
-                Show everything
-              </button>
-            </>
-          ) : (
-            "Showing everything."
-          )}
+      <div className={WRAP}>
+        <h2 className="font-display text-4xl font-bold leading-[0.95] tracking-tight text-paper sm:text-6xl">
+          What brings you here?
+        </h2>
+        <p className="mt-5 max-w-[44ch] text-xl font-medium leading-snug text-paper [text-shadow:0_0_2px_rgba(8,9,13,0.9),0_2px_24px_rgba(8,9,13,0.95)] sm:text-2xl">
+          Engineering, AI safety and product. Pick one and the page re‑sorts
+          around it.
+        </p>
+        {/* screen readers still hear the re-sort; clicking a picked band again resets it */}
+        <p className="sr-only" aria-live="polite">
+          {active
+            ? `${active.name} projects now lead the work below.`
+            : "Showing all work."}
         </p>
       </div>
 
       <div
         role="radiogroup"
-        aria-label="What are you hiring for?"
+        aria-label="What brings you here?"
         className="mt-16 flex flex-col"
       >
         {PILLARS.map((p, i) => {
@@ -269,7 +245,8 @@ export function PillarPicker({ lens, onPick }: Props) {
                 style={
                   {
                     "--sx": "-9999px",
-                    "--sy": "-9999px", // starts on a repeat boundary (the word at the left edge), drifts ±30vw with scroll
+                    "--sy": "-9999px",
+                    // starts on a repeat boundary (the word at the left edge), drifts ±30vw with scroll
                     transform: `translate3d(calc(-100% / 6 + 4vw + (var(--p) - 0.5) * ${dir * 60}vw), 0, 0)`,
                   } as CSSProperties
                 }
@@ -293,32 +270,6 @@ export function PillarPicker({ lens, onPick }: Props) {
             </button>
           );
         })}
-      </div>
-
-      <div className={WRAP}>
-        <div className="mt-16 min-h-[5.5rem]">
-          {active ? (
-            <div key={active.id} className="animate-[fadeUp_.5s_ease-out]">
-              <Proof p={active} />
-            </div>
-          ) : (
-            <p className="text-lg text-paper/60">
-              Sweep the light across a band, click to put that side of my work
-              first.
-            </p>
-          )}
-        </div>
-        <p className="mt-12 text-base leading-relaxed text-paper/70 sm:mt-16 sm:text-lg">
-          Recently at <span className="text-paper">GiftSpark</span>,{" "}
-          <span className="text-paper">SlatePath.ai</span>,{" "}
-          <span className="text-paper">LumaDent</span>,{" "}
-          <span className="text-paper">Georgia Tech OIT</span>,{" "}
-          <span className="text-paper">Handshake AI</span> and the{" "}
-          <span className="text-paper">
-            AI Safety Initiative at Georgia Tech
-          </span>
-          .
-        </p>
       </div>
     </div>
   );

@@ -299,16 +299,21 @@ export function Overdrive() {
     let ringsUpdate: (t: number) => void = () => {};
     const disposables: { dispose: () => void }[] = [];
 
-    // Fix: skip WebGL entirely on reduced motion / tiny screens (big battery + GPU saving)
-    if (!reduced && window.innerWidth >= 640) {
+    // Skip WebGL on reduced motion. Phones get a lighter scene (no AA, ≤1.25× resolution,
+    // a lower-poly knot) instead of none: Simple mode is the light option, Advanced stays full.
+    const phone = window.innerWidth < 640;
+    /** Shrink the knot + orbits on tall screens so they sit behind the name like on desktop. */
+    const fitScale = () => Math.min(1, Math.max(0.5, (window.innerWidth / window.innerHeight) * 1.3));
+    let group: THREE.Group | null = null;
+    if (!reduced) {
       try {
         const canvas = $('three-canvas') as HTMLCanvasElement;
         scene = new THREE.Scene();
         camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 160);
         camera.position.set(0, 0, 14);
-        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: !phone, alpha: true, powerPreference: phone ? 'default' : 'high-performance' });
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, phone ? 1.25 : 1.75));
 
         // Lighting kept low so the sculpture sits behind the name, not on top of it.
         // (Modern three.js uses physical light units: starter values scaled by π, decay 1.)
@@ -335,8 +340,9 @@ export function Overdrive() {
         disposables.push(envMap);
 
         // Cinquefoil (2,5) knot in dark, slightly brushed chrome
-        const group = new THREE.Group();
-        const knotGeo = new THREE.TorusKnotGeometry(2.9, 0.55, 320, 48, 2, 5);
+        group = new THREE.Group();
+        group.scale.setScalar(fitScale());
+        const knotGeo = phone ? new THREE.TorusKnotGeometry(2.9, 0.55, 180, 24, 2, 5) : new THREE.TorusKnotGeometry(2.9, 0.55, 320, 48, 2, 5);
         const chrome = new THREE.MeshStandardMaterial({ color: 0x4b4d55, metalness: 1, roughness: 0.28 });
         sculpture = new THREE.Mesh(knotGeo, chrome);
         group.add(sculpture);
@@ -444,6 +450,7 @@ export function Overdrive() {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
+        group?.scale.setScalar(fitScale());
       }
     };
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -493,6 +500,7 @@ export function Overdrive() {
 
       /* ACT I — aperture hero */
       let heroP = 0;
+      let heroDim = 1;
       {
         const p1 = clamp((st.smooth - tops.a1) / Math.max(act1.offsetHeight - vh, 1), 0, 1);
         heroP = p1;
@@ -549,7 +557,7 @@ export function Overdrive() {
             ln.style.transform = `translate3d(0, ${((1 - lo) * 28).toFixed(1)}px, 0)`;
           });
           // dim the 3D scene behind the statement so it reads cleanly
-          if (renderer) renderer.domElement.style.opacity = (1 - clamp(o, 0, 1) * 0.55).toFixed(3);
+          heroDim = 1 - clamp(o, 0, 1) * 0.55;
         }
       }
 
@@ -641,7 +649,12 @@ export function Overdrive() {
       }
 
       /* Three.js camera flight */
-      if (renderer && scene && camera) {
+      // The whole 3D scene (knot + comet orbits) belongs to the hero: it shrinks and fades
+      // as the last beat ends, and stops rendering for the rest of the page.
+      const gone = clamp((heroP - 0.9) / 0.1, 0, 1);
+      const out = gone * gone * (3 - 2 * gone);
+      if (renderer) renderer.domElement.style.opacity = (heroDim * (1 - out)).toFixed(3);
+      if (renderer && scene && camera && gone < 1) {
         const tx = st.smx * 2.6 * mult + Math.sin(st.progress * Math.PI * 3) * 1.8;
         const ty = -st.smy * 1.8 * mult;
         camera.position.x += (tx - camera.position.x) * 0.06;
@@ -651,11 +664,7 @@ export function Overdrive() {
         camera.updateProjectionMatrix();
         camera.lookAt(camera.position.x * 0.2, camera.position.y * 0.2, camera.position.z - 16);
         if (sculpture && rings) {
-          // the knot belongs to the hero: it shrinks away as the last beat ends, so on short
-          // screens (where the camera hasn't flown past it yet) it never sits behind Act II
-          const gone = clamp((heroP - 0.9) / 0.1, 0, 1);
-          sculpture.scale.setScalar(Math.max(0.001, 1 - gone * gone * (3 - 2 * gone)));
-          sculpture.visible = gone < 1;
+          sculpture.scale.setScalar(Math.max(0.001, 1 - out));
           sculpture.rotation.x = t * 0.22 + st.progress * 6.5 * mult;
           sculpture.rotation.y = t * 0.3 + st.smx * 1.1;
           sculpture.rotation.z = vel * 0.012 * mult;

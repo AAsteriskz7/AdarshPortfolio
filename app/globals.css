@@ -38,15 +38,3 @@ body {
   --font-display: var(--font-syne), system-ui, sans-serif;
   --font-editorial: var(--font-serif), Georgia, serif;
 }
-
-/* Small entrance used by the Overdrive pillar picker */
-@keyframes fadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
