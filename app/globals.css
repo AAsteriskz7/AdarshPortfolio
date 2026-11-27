@@ -38,3 +38,39 @@ body {
   --font-display: var(--font-syne), system-ui, sans-serif;
   --font-editorial: var(--font-serif), Georgia, serif;
 }
+
+/* Hero "Scroll to enter" arrow: one colour per bounce (blue → purple → green), switching
+   as the arrow lands. Tailwind's animate-bounce is 1s and lands at 50%, so 3 bounces = 3s and
+   the switches sit at 0.5s, 1.5s and 2.5s (≈17%, 50%, 83%). */
+@keyframes cueCycle {
+  0%,
+  14%,
+  86%,
+  100% {
+    color: #6e8bff;
+    border-color: #6e8bff;
+    box-shadow: 0 0 22px rgba(110, 139, 255, 0.55);
+  }
+  19%,
+  47% {
+    color: #b26bff;
+    border-color: #b26bff;
+    box-shadow: 0 0 22px rgba(178, 107, 255, 0.55);
+  }
+  52%,
+  81% {
+    color: #7dffb3;
+    border-color: #7dffb3;
+    box-shadow: 0 0 22px rgba(125, 255, 179, 0.55);
+  }
+}
+.cue-cycle {
+  color: #6e8bff;
+  border-color: #6e8bff;
+  animation: cueCycle 3s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cue-cycle {
+    animation: none;
+  }
+}

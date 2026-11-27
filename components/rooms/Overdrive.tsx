@@ -18,6 +18,7 @@ import { buildRings, readRingsVariant, RingsPicker, type RingsId } from './Rings
 import { MeterPicker, ScrollMeter, useMeterPreview } from './ScrollMeter';
 import { PillarPicker, readLens, type PillarLens } from './PillarPicker';
 import { NowSection } from './NowSection';
+import { ScrollCue } from './ScrollCue';
 
 /* ------------------------------------------------------------------ */
 /* Content                                                             */
@@ -768,10 +769,7 @@ export function Overdrive() {
             </div>
 
             <div id="hero-bottom-meta" className={cx(s.gpu, 'absolute bottom-7 left-0 right-0 z-30 mx-auto flex max-w-[1440px] items-end justify-center px-5 sm:px-10')}>
-              <div className="flex shrink-0 items-center gap-3 font-mono text-xs font-medium uppercase tracking-[0.25em] text-paper [text-shadow:0_0_2px_rgba(8,9,13,0.9),0_2px_18px_rgba(8,9,13,0.95)]">
-                <span className="hidden sm:inline">Scroll to enter</span>
-                <span className="flex h-10 w-10 animate-bounce items-center justify-center rounded-full border border-paper/60 bg-ink/50 text-base text-acid shadow-[0_0_20px_rgba(125,255,179,0.35)] backdrop-blur-sm">↓</span>
-              </div>
+              <ScrollCue />
             </div>
 
             <div id="hero-reveal-statement" className={cx(s.gpu, 'pointer-events-none absolute inset-0 z-[25] flex flex-col items-center justify-center px-6 text-center opacity-0')}>
