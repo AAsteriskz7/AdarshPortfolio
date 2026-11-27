@@ -16,7 +16,8 @@ import { BgPicker, BgTexture, useBgPreview } from './BgTexture';
 import { HeroLine, LinePicker, useLinePreview } from './HeroLine';
 import { buildRings, readRingsVariant, RingsPicker, type RingsId } from './Rings';
 import { MeterPicker, ScrollMeter, useMeterPreview } from './ScrollMeter';
-import { PILLARS, PillarPicker, readLens, type PillarLens } from './PillarPicker';
+import { PillarPicker, readLens, type PillarLens } from './PillarPicker';
+import { NowSection } from './NowSection';
 
 /* ------------------------------------------------------------------ */
 /* Content                                                             */
@@ -214,8 +215,7 @@ export function Overdrive() {
     window.history.replaceState(null, '', url);
     window.dispatchEvent(new CustomEvent('lenschange', { detail: l })); // the Act II dot face reacts
   }, []);
-  const { corridor, reel } = useMemo(() => workFor(lens), [lens]);
-  const lensName = PILLARS.find((p) => p.id === lens)?.name;
+  const { reel } = useMemo(() => workFor(lens), [lens]);
   const [open, setOpen] = useState<Project | null>(null);
   const [drawerIn, setDrawerIn] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
@@ -798,46 +798,9 @@ export function Overdrive() {
           <PillarPicker lens={lens} onPick={pickLens} />
         </section>
 
-        {/* ============================ ACT III ============================ */}
-        <section id="act-3" className="relative h-[380vh] w-full">
-          <div className="sticky top-0 flex h-screen w-full items-center justify-center overflow-hidden [perspective:1100px]">
-            <div className={cx(s.preserve, 'pointer-events-none absolute inset-0 flex items-center justify-center')} aria-hidden>
-              {Array.from({ length: 6 }, (_, i) => (
-                <div key={i} className={cx(s.gpu, 'corridor-gate absolute h-[68vh] w-[76vw] max-w-[920px] rounded-lg border border-paper/10')} />
-              ))}
-            </div>
-            <div className="pointer-events-none absolute left-5 top-20 z-30 sm:left-10 sm:top-24">
-              <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-acid">03 // Z-axis corridor</p>
-              <p className="mt-1 font-editorial text-2xl italic text-paper sm:text-3xl">{lensName ? `${lensName} first` : 'Flagship Works'}</p>
-            </div>
-            <div className={cx(s.preserve, 'relative flex h-full w-full items-center justify-center')}>
-              {corridor.map((p, i) => (
-                <article key={i} {...card(p)} data-side={[-1, 1, -1, 1, 0][i]} className={cx(s.gpu, 'corridor-item absolute w-[86vw] cursor-pointer overflow-hidden rounded-2xl border border-paper/20 bg-charcoal/95 shadow-[0_40px_120px_rgba(0,0,0,0.85)] outline-none focus-visible:border-acid sm:w-[520px] md:w-[580px]')}>
-                  <div className="relative aspect-[16/10] w-full overflow-hidden">
-                    <ArtCanvas art={ARTS[i % ARTS.length]} />
-                    <span className="absolute left-4 top-4 rounded-full bg-ink/80 px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-paper backdrop-blur-md">
-                      {pad2(i + 1)} // {p.kind}
-                    </span>
-                  </div>
-                  <div className="flex items-end justify-between gap-4 border-t border-paper/10 p-6">
-                    <div>
-                      <h3 className="font-display text-2xl font-bold text-paper sm:text-3xl">{p.title}</h3>
-                      <p className="mt-1 text-xs text-silver sm:text-sm">{p.summary}</p>
-                    </div>
-                    <span className="shrink-0 font-mono text-xs text-acid">{p.date?.slice(0, 4)} ↗</span>
-                  </div>
-                </article>
-              ))}
-            </div>
-            <div className="absolute bottom-8 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 rounded-full border border-paper/15 bg-ink/75 px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.25em] text-paper/80 backdrop-blur-md">
-              <span>Corridor Z</span>
-              <span id="corridor-z-readout" className="w-16 text-right font-medium text-acid">
-                -0000M
-              </span>
-              <span className="text-paper/25">|</span>
-              <span id="corridor-active-idx">01 / 05</span>
-            </div>
-          </div>
+        {/* ============================ ACT III · NOW ============================ */}
+        <section id="act-3" className="relative z-20 w-full">
+          <NowSection lens={lens} />
         </section>
 
         {/* ============================ ACT IV ============================ */}

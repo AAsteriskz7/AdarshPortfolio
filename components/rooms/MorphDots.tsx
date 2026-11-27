@@ -2,7 +2,7 @@
 
 /* Morphing dot field for Overdrive: the hero's dot grid is one particle system that
    re-forms as you scroll.
-     hero → grid · Act II → a river behind the bands · Act III → "AS" monogram · Act IV → grid
+     hero → grid · Act II → a river behind the bands · Now → a warp starfield down the tunnel · More builds → "AS" · after → grid
    In Act II the dots stream sideways behind the three pillar bands in blue / purple / green
    lanes (same directions the bands drift); the picked lane lights up and the others dim.
    Picking a band (a `lenschange` event) also sends a ring of that colour racing out from
@@ -98,6 +98,13 @@ export function MorphDots() {
     let rx0 = new Float32Array(0);
     let rSpeed = new Float32Array(0);
     let rOff = new Float32Array(0);
+    // warp (inside the Now tunnel): per particle, angle out from the centre, start radius, speed
+    let wAng = new Float32Array(0);
+    let wR0 = new Float32Array(0);
+    let wSpd = new Float32Array(0);
+    let tunnelP = 0; // how far down the Now tunnel we are, 0…1
+    const warpCol: [number, number, number] = [178, 107, 255]; // eased toward the tunnel's current colour
+    const warpTarget: [number, number, number] = [178, 107, 255];
     let lanes: { y: number; hh: number }[] = [];
     const mouse = { x: -9999, y: -9999 };
 
@@ -130,6 +137,9 @@ export function MorphDots() {
       rx0 = new Float32Array(n);
       rSpeed = new Float32Array(n);
       rOff = new Float32Array(n);
+      wAng = new Float32Array(n).map(() => Math.random() * Math.PI * 2);
+      wR0 = new Float32Array(n).map(() => Math.random());
+      wSpd = new Float32Array(n).map(() => 0.6 + Math.random() * 0.8);
       const river = new Float32Array(n * 2);
       for (let i = 0; i < n; i++) {
         lane[i] = i % 3;
@@ -151,7 +161,7 @@ export function MorphDots() {
         mono[p * 2 + 1] = (pts[q * 2 + 1] ?? h / 2) + (k >= m ? (Math.random() - 0.5) * 3 : 0);
       });
 
-      shapes = [new Float32Array(grid), river, mono, new Float32Array(grid)];
+      shapes = [new Float32Array(grid), river, new Float32Array(grid), mono, new Float32Array(grid)]; // [2] is a stand-in: the warp is live
     };
 
     /** Live river target for particle i: streams sideways along its lane, wrapping. */
@@ -163,14 +173,26 @@ export function MorphDots() {
       return [x, y];
     };
 
-    /** 0 = grid, 1 = river, 2 = AS, 3 = grid again, driven by where the sections sit. */
+    /** Live warp target: dots stream out from the tunnel's vanishing point, faster the deeper you fly. */
+    const warpPoint = (i: number, t: number): [number, number] => {
+      const r = (((wR0[i] + tunnelP * 2.4 * wSpd[i] + t * 0.03 * wSpd[i]) % 1) + 1) % 1;
+      const rad = r * r * Math.hypot(w, h) * 0.55;
+      return [w / 2 + Math.cos(wAng[i]) * rad, h / 2 + Math.sin(wAng[i]) * rad];
+    };
+
+    /** 0 = grid, 1 = river (Act II), 2 = warp (inside the Now tunnel), 3 = AS (More builds), 4 = grid. */
     const stage = () => {
       const enter = (id: string) => {
         const el = document.getElementById(id);
         if (!el) return 0;
         return clamp01((h * 0.95 - el.getBoundingClientRect().top) / (h * 0.85));
       };
-      return enter('act-2') + enter('act-3') + enter('act-4');
+      const now = document.getElementById('act-3');
+      if (now) {
+        const r = now.getBoundingClientRect();
+        tunnelP = clamp01(-r.top / Math.max(1, r.height - h));
+      }
+      return enter('act-2') + enter('act-3') + enter('act-5') + enter('act-6');
     };
 
     const onMove = (e: PointerEvent) => {
@@ -185,6 +207,23 @@ export function MorphDots() {
       pick = LENS_RGB[pickId] ?? null;
       // the wave starts where you clicked (or mid-screen if we don't know)
       if (pick) ripples.push({ x: mouse.x > -9000 ? mouse.x : w / 2, y: mouse.y > -9000 ? mouse.y : h / 2, born: (performance.now() - t0) / 1000, color: pick });
+    };
+
+    // other sections can ask for a ripple too (the Now cards do, as each one lands)
+    const onRipple = (e: Event) => {
+      const d = (e as CustomEvent<{ x: number; y: number; color?: string }>).detail;
+      const hex = /^#([0-9a-f]{6})$/i.exec(d.color ?? '');
+      const n = hex ? parseInt(hex[1], 16) : 0xb26bff;
+      ripples.push({ x: d.x, y: d.y, born: (performance.now() - t0) / 1000, color: [(n >> 16) & 255, (n >> 8) & 255, n & 255] });
+    };
+
+    const onTunnelColor = (e: Event) => {
+      const hex = /^#([0-9a-f]{6})$/i.exec((e as CustomEvent<string>).detail ?? '');
+      if (!hex) return;
+      const v = parseInt(hex[1], 16);
+      warpTarget[0] = (v >> 16) & 255;
+      warpTarget[1] = (v >> 8) & 255;
+      warpTarget[2] = v & 255;
     };
 
     // ambient glows
@@ -230,10 +269,12 @@ export function MorphDots() {
       const A = shapes[from];
       const B = shapes[from + 1];
       const river = s <= 1 ? s : Math.max(0, 2 - s); // how much the river is showing
-      const monoAmt = s <= 1 ? 0 : s <= 2 ? s - 1 : Math.max(0, 3 - s);
-      const live = river > 0.01 && (from === 0 || from === 1);
+      const monoAmt = s <= 2 ? 0 : s <= 3 ? s - 2 : Math.max(0, 4 - s);
+      const warp = s <= 1 ? 0 : s <= 2 ? s - 1 : Math.max(0, 3 - s); // how much the warp is showing
+      const live = from <= 2; // shapes 1 (river) and 2 (warp) are computed per frame
 
       tint += ((pick ? 1 : 0) - tint) * 0.03;
+      for (let c = 0; c < 3; c++) warpCol[c] += (warpTarget[c] - warpCol[c]) * 0.05; // glide between stretches
       for (let r = ripples.length - 1; r >= 0; r--) if (t - ripples[r].born > 2.2) ripples.splice(r, 1);
       const pickLane = LENS_LANE[pickId] ?? -1;
 
@@ -245,9 +286,11 @@ export function MorphDots() {
         let bx = B[i * 2];
         let by = B[i * 2 + 1];
         if (live) {
-          const pt = riverPoint(i, t);
-          if (from === 0) [bx, by] = pt;
-          else [ax, ay] = pt;
+          if (from === 0) [bx, by] = riverPoint(i, t);
+          else if (from === 1) {
+            [ax, ay] = riverPoint(i, t);
+            [bx, by] = warpPoint(i, t);
+          } else [ax, ay] = warpPoint(i, t);
         }
         let tx = ax + (bx - ax) * f;
         let ty = ay + (by - ay) * f;
@@ -256,8 +299,11 @@ export function MorphDots() {
           ty += Math.cos(t * 1.1 + seeds[i] * 9) * 2.2 * monoAmt;
         }
         const p = parts[i];
-        // river dots wrap around the screen edge: jump instead of flying back across
-        if (Math.abs(tx - p.x) > w * 0.5) p.x = tx;
+        // river dots wrap at the edge and warp dots restart at the centre: jump, don't fly back
+        if (Math.abs(tx - p.x) > w * 0.5 || Math.abs(ty - p.y) > h * 0.4) {
+          p.x = tx;
+          p.y = ty;
+        }
         p.x += (tx - p.x) * (started ? 0.2 : 1);
         p.y += (ty - p.y) * (started ? 0.2 : 1);
 
@@ -279,6 +325,13 @@ export function MorphDots() {
           alpha += river * (on ? 0.5 : 0.08);
           rad += river * (on ? 0.7 : 0.1);
           col = blend(WHITE, LANE_RGB[lane[i]], river * (on ? 1 : 0.4));
+        } else if (warp > 0.01) {
+          // stars: dim and tiny near the vanishing point, bright and bigger as they rush past
+          const dr = Math.hypot(px - w / 2, py - h / 2) / (Math.hypot(w, h) * 0.55);
+          alpha += warp * (0.05 + dr * 0.75);
+          rad += warp * dr * 1.6;
+          // the stars take the colour of the stretch of tunnel you are in, with a little variety
+          col = blend(WHITE, blend(warpCol, mix3(wAng[i] / (Math.PI * 2)), 0.18), warp * 0.9);
         } else if (monoAmt > 0.01) {
           col = blend(WHITE, mix3(px / w + t * 0.03), monoAmt);
         } else if (pick && tint > 0.01) {
@@ -327,6 +380,8 @@ export function MorphDots() {
     document.addEventListener('mouseleave', onLeave);
     window.addEventListener('resize', onResize);
     window.addEventListener('lenschange', onLens);
+    window.addEventListener('dotripple', onRipple);
+    window.addEventListener('tunnelcolor', onTunnelColor);
     const onVis = () => {
       if (document.hidden) cancelAnimationFrame(raf);
       else draw();
@@ -340,6 +395,8 @@ export function MorphDots() {
       document.removeEventListener('mouseleave', onLeave);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('lenschange', onLens);
+      window.removeEventListener('dotripple', onRipple);
+      window.removeEventListener('tunnelcolor', onTunnelColor);
       document.removeEventListener('visibilitychange', onVis);
     };
   }, []);
