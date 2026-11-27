@@ -212,6 +212,7 @@ export function Overdrive() {
     if (l === 'all') url.searchParams.delete('lens');
     else url.searchParams.set('lens', l);
     window.history.replaceState(null, '', url);
+    window.dispatchEvent(new CustomEvent('lenschange', { detail: l })); // the Act II dot face reacts
   }, []);
   const { corridor, reel } = useMemo(() => workFor(lens), [lens]);
   const lensName = PILLARS.find((p) => p.id === lens)?.name;

@@ -1,9 +1,12 @@
 'use client';
 
 /* Morphing dot field for Overdrive: the hero's dot grid is one particle system that
-   re-forms into a new shape for each section as you scroll.
-     hero → grid · Act II → breathing blob · Act III → "AS" monogram · Act IV → back to the grid
-   Cursor still pushes dots away and tints them purple / blue / green. Glows bloom behind. */
+   re-forms as you scroll.
+     hero → grid · Act II → a river behind the bands · Act III → "AS" monogram · Act IV → grid
+   In Act II the dots stream sideways behind the three pillar bands in blue / purple / green
+   lanes (same directions the bands drift); the picked lane lights up and the others dim.
+   Picking a band (a `lenschange` event) also sends a ring of that colour racing out from
+   where you clicked. Cursor pushes dots away and tints them purple / blue / green. */
 
 import { useEffect, useRef } from 'react';
 
@@ -14,19 +17,34 @@ const RGB: [number, number, number][] = [
   [125, 255, 179],
 ];
 const GLOWS = ['178,107,255', '110,139,255', '125,255,179'];
+// pillar → colour and → band index (top to bottom: Engineering, AI Safety, Product)
+const LENS_RGB: Record<string, [number, number, number]> = {
+  swe: [110, 139, 255],
+  safety: [178, 107, 255],
+  product: [125, 255, 179],
+};
+const LENS_LANE: Record<string, number> = { swe: 0, safety: 1, product: 2 };
+const LANE_RGB: [number, number, number][] = [LENS_RGB.swe, LENS_RGB.safety, LENS_RGB.product];
+const LANE_DIR = [-1, 1, -1]; // same directions the bands drift
+const WHITE: [number, number, number] = [241, 240, 234];
 
 type P = { x: number; y: number }; // live position
 type Shape = Float32Array; // [x0,y0,x1,y1,...] target per particle
+type Ripple = { x: number; y: number; born: number; color: [number, number, number] };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const ease = (v: number) => v * v * (3 - 2 * v);
+const blend = (a: [number, number, number], b: [number, number, number], k: number): [number, number, number] => [
+  a[0] + (b[0] - a[0]) * k,
+  a[1] + (b[1] - a[1]) * k,
+  a[2] + (b[2] - a[2]) * k,
+];
 
 function mix3(u: number): [number, number, number] {
   const seg = (((u % 1) + 1) % 1) * 3;
   const a = RGB[Math.floor(seg) % 3];
   const b = RGB[(Math.floor(seg) + 1) % 3];
-  const f = seg - Math.floor(seg);
-  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  return blend(a, b, seg - Math.floor(seg));
 }
 
 /** Sample filled pixels of text drawn on a canvas, centred on (cx, cy). */
@@ -50,6 +68,18 @@ function textPoints(text: string, cx: number, cy: number, height: number, font: 
   return pts;
 }
 
+/** Vertical centre + half-height of each band while Act II is pinned (viewport coords). */
+function bandLanes(h: number) {
+  const sticky = document.querySelector('#act-2 .sticky');
+  const bands = document.querySelectorAll('#act-2 [role=radio]');
+  if (!sticky || bands.length < 3) return [0.45, 0.6, 0.75].map((f) => ({ y: h * f, hh: h * 0.08 }));
+  const top = sticky.getBoundingClientRect().top;
+  return Array.from(bands).map((b) => {
+    const r = b.getBoundingClientRect();
+    return { y: r.top - top + r.height / 2, hh: r.height / 2 };
+  });
+}
+
 export function MorphDots() {
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -63,7 +93,18 @@ export function MorphDots() {
     let parts: P[] = [];
     let seeds: Float32Array = new Float32Array(0);
     let shapes: Shape[] = [];
+    // river: per particle, lane, start x, speed and offset across the lane
+    let lane = new Uint8Array(0);
+    let rx0 = new Float32Array(0);
+    let rSpeed = new Float32Array(0);
+    let rOff = new Float32Array(0);
+    let lanes: { y: number; hh: number }[] = [];
     const mouse = { x: -9999, y: -9999 };
+
+    let pickId = new URLSearchParams(window.location.search).get('lens') ?? 'all';
+    let pick: [number, number, number] | null = LENS_RGB[pickId] ?? null;
+    let tint = pick ? 1 : 0; // lingering tint of the picked colour after a ripple
+    const ripples: Ripple[] = [];
 
     const build = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -83,17 +124,21 @@ export function MorphDots() {
       // Random pairing makes the dots cross paths as they travel, which reads as "alive"
       const order = Array.from({ length: n }, (_, i) => i).sort(() => Math.random() - 0.5);
 
-      // 2. the blob: a filled disc (sunflower spiral), right of centre so text stays readable
-      const blob = new Float32Array(n * 2);
-      const bx = w * 0.7;
-      const by = h * 0.5;
-      const R = Math.min(w, h) * 0.3;
-      order.forEach((p, k) => {
-        const r = R * Math.sqrt((k + 0.5) / n);
-        const a = k * 2.399963;
-        blob[p * 2] = bx + Math.cos(a) * r;
-        blob[p * 2 + 1] = by + Math.sin(a) * r;
-      });
+      // 2. the river: three lanes behind the bands (live positions computed per frame)
+      lanes = bandLanes(h);
+      lane = new Uint8Array(n);
+      rx0 = new Float32Array(n);
+      rSpeed = new Float32Array(n);
+      rOff = new Float32Array(n);
+      const river = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        lane[i] = i % 3;
+        rx0[i] = Math.random() * (w + 40);
+        rSpeed[i] = 25 + Math.random() * 70;
+        rOff[i] = (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+        river[i * 2] = rx0[i] - 20;
+        river[i * 2 + 1] = lanes[lane[i]].y + rOff[i] * lanes[lane[i]].hh * 0.8;
+      }
 
       // 3. the monogram "AS", sampled from type; extra particles double up on the strokes
       const font = getComputedStyle(document.body).getPropertyValue('--font-syne').trim() || 'sans-serif';
@@ -106,10 +151,19 @@ export function MorphDots() {
         mono[p * 2 + 1] = (pts[q * 2 + 1] ?? h / 2) + (k >= m ? (Math.random() - 0.5) * 3 : 0);
       });
 
-      shapes = [new Float32Array(grid), blob, mono, new Float32Array(grid)];
+      shapes = [new Float32Array(grid), river, mono, new Float32Array(grid)];
     };
 
-    /** 0 = grid, 1 = blob, 2 = AS, 3 = grid again, driven by where the sections sit. */
+    /** Live river target for particle i: streams sideways along its lane, wrapping. */
+    const riverPoint = (i: number, t: number): [number, number] => {
+      const L = lanes[lane[i]];
+      const span = w + 40;
+      const x = ((((rx0[i] + t * rSpeed[i] * LANE_DIR[lane[i]]) % span) + span) % span) - 20;
+      const y = L.y + rOff[i] * L.hh * 0.8 + Math.sin((x / w) * Math.PI * 2 + t * 0.6 + lane[i] * 2) * L.hh * 0.18;
+      return [x, y];
+    };
+
+    /** 0 = grid, 1 = river, 2 = AS, 3 = grid again, driven by where the sections sit. */
     const stage = () => {
       const enter = (id: string) => {
         const el = document.getElementById(id);
@@ -125,6 +179,12 @@ export function MorphDots() {
     };
     const onLeave = () => {
       mouse.x = mouse.y = -9999;
+    };
+    const onLens = (e: Event) => {
+      pickId = (e as CustomEvent<string>).detail;
+      pick = LENS_RGB[pickId] ?? null;
+      // the wave starts where you clicked (or mid-screen if we don't know)
+      if (pick) ripples.push({ x: mouse.x > -9000 ? mouse.x : w / 2, y: mouse.y > -9000 ? mouse.y : h / 2, born: (performance.now() - t0) / 1000, color: pick });
     };
 
     // ambient glows
@@ -169,45 +229,82 @@ export function MorphDots() {
       const frac = s - from;
       const A = shapes[from];
       const B = shapes[from + 1];
-      // how "shaped" the field is (0 on the grid, 1 inside blob / AS): drives size + brightness
-      const shapedness = s <= 1 ? s : s <= 2 ? 1 : Math.max(0, 3 - s);
+      const river = s <= 1 ? s : Math.max(0, 2 - s); // how much the river is showing
+      const monoAmt = s <= 1 ? 0 : s <= 2 ? s - 1 : Math.max(0, 3 - s);
+      const live = river > 0.01 && (from === 0 || from === 1);
+
+      tint += ((pick ? 1 : 0) - tint) * 0.03;
+      for (let r = ripples.length - 1; r >= 0; r--) if (t - ripples[r].born > 2.2) ripples.splice(r, 1);
+      const pickLane = LENS_LANE[pickId] ?? -1;
 
       for (let i = 0; i < n; i++) {
         // staggered per particle so they don't all leave at once
         const f = ease(clamp01((frac - seeds[i] * 0.35) / 0.65));
-        let tx = A[i * 2] + (B[i * 2] - A[i * 2]) * f;
-        let ty = A[i * 2 + 1] + (B[i * 2 + 1] - A[i * 2 + 1]) * f;
-        // the blob breathes; formed shapes shimmer slightly
-        if (shapedness > 0.01) {
-          tx += Math.sin(t * 1.3 + seeds[i] * 12) * 2.2 * shapedness;
-          ty += Math.cos(t * 1.1 + seeds[i] * 9) * 2.2 * shapedness;
+        let ax = A[i * 2];
+        let ay = A[i * 2 + 1];
+        let bx = B[i * 2];
+        let by = B[i * 2 + 1];
+        if (live) {
+          const pt = riverPoint(i, t);
+          if (from === 0) [bx, by] = pt;
+          else [ax, ay] = pt;
+        }
+        let tx = ax + (bx - ax) * f;
+        let ty = ay + (by - ay) * f;
+        if (monoAmt > 0.01) {
+          tx += Math.sin(t * 1.3 + seeds[i] * 12) * 2.2 * monoAmt;
+          ty += Math.cos(t * 1.1 + seeds[i] * 9) * 2.2 * monoAmt;
         }
         const p = parts[i];
-        // ease toward target (gives the travel a soft follow)
-        p.x += (tx - p.x) * (started ? 0.16 : 1);
-        p.y += (ty - p.y) * (started ? 0.16 : 1);
+        // river dots wrap around the screen edge: jump instead of flying back across
+        if (Math.abs(tx - p.x) > w * 0.5) p.x = tx;
+        p.x += (tx - p.x) * (started ? 0.2 : 1);
+        p.y += (ty - p.y) * (started ? 0.2 : 1);
 
         // cursor push
         const dx = p.x - mouse.x;
         const dy = p.y - mouse.y;
         const d = Math.hypot(dx, dy);
         const k = Math.max(0, 1 - d / 170);
-        const px = p.x + (d ? (dx / d) * k * 12 : 0);
-        const py = p.y + (d ? (dy / d) * k * 12 : 0);
+        let px = p.x + (d ? (dx / d) * k * 12 : 0);
+        let py = p.y + (d ? (dy / d) * k * 12 : 0);
 
-        // colour: shapes take a purple→blue→green sweep across the screen; cursor tints too
-        let alpha = 0.12 + shapedness * 0.38 + k * 0.6;
-        let col: [number, number, number] = [241, 240, 234];
-        if (k > 0.01) col = mix3(Math.atan2(dy, dx) / (Math.PI * 2) + 0.5 + t * 0.08);
-        else if (shapedness > 0.01) {
-          const c2 = mix3(px / w + t * 0.03);
-          col = [241 + (c2[0] - 241) * shapedness, 240 + (c2[1] - 240) * shapedness, 234 + (c2[2] - 234) * shapedness];
+        let alpha = 0.12 + monoAmt * 0.38 + k * 0.6;
+        let rad = 0.9 + monoAmt * 0.6 + k * 2;
+        let col: [number, number, number] = WHITE;
+
+        if (river > 0.01) {
+          // lanes in their pillar colours; the picked lane bright, the others dim
+          const on = pickLane < 0 || pickLane === lane[i];
+          alpha += river * (on ? 0.5 : 0.08);
+          rad += river * (on ? 0.7 : 0.1);
+          col = blend(WHITE, LANE_RGB[lane[i]], river * (on ? 1 : 0.4));
+        } else if (monoAmt > 0.01) {
+          col = blend(WHITE, mix3(px / w + t * 0.03), monoAmt);
+        } else if (pick && tint > 0.01) {
+          col = blend(WHITE, pick, tint * 0.25); // a faint memory of the last pick
         }
-        alpha = Math.min(1, alpha);
+
+        // ripple waves: a ring of colour racing out from the click
+        for (const r of ripples) {
+          const age = t - r.born;
+          const rdx = p.x - r.x;
+          const rdy = p.y - r.y;
+          const rd = Math.hypot(rdx, rdy) || 1;
+          const g = Math.exp(-(((rd - age * 750) / 80) ** 2)) * Math.max(0, 1 - age / 2.2);
+          if (g < 0.01) continue;
+          px += (rdx / rd) * g * 18;
+          py += (rdy / rd) * g * 18;
+          alpha += g * 0.85;
+          rad += g * 1.8;
+          col = blend(col, r.color, Math.min(1, g * 1.2));
+        }
+
+        if (k > 0.01) col = blend(col, mix3(Math.atan2(dy, dx) / (Math.PI * 2) + 0.5 + t * 0.08), Math.min(1, k * 1.5));
+        alpha = Math.max(0.04, Math.min(1, alpha));
         ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${alpha.toFixed(3)})`;
-        const r = 0.9 + shapedness * 0.6 + k * 2;
         ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
         ctx.fill();
       }
       started = true;
@@ -229,6 +326,7 @@ export function MorphDots() {
     window.addEventListener('pointermove', onMove);
     document.addEventListener('mouseleave', onLeave);
     window.addEventListener('resize', onResize);
+    window.addEventListener('lenschange', onLens);
     const onVis = () => {
       if (document.hidden) cancelAnimationFrame(raf);
       else draw();
@@ -241,6 +339,7 @@ export function MorphDots() {
       window.removeEventListener('pointermove', onMove);
       document.removeEventListener('mouseleave', onLeave);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('lenschange', onLens);
       document.removeEventListener('visibilitychange', onVis);
     };
   }, []);
