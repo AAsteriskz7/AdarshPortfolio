@@ -34,6 +34,7 @@ function textPoints(text: string, cx: number, cy: number, height: number, font: 
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d')!;
   const size = Math.round(height);
+  if (size < 4) return []; // window not laid out yet (e.g. loaded in a hidden tab)
   ctx.font = `800 ${size}px ${font}`;
   const tw = Math.ceil(ctx.measureText(text).width);
   c.width = tw + 20;

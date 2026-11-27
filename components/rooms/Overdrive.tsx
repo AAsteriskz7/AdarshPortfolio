@@ -4,18 +4,19 @@
    Three.js chrome sculpture, procedural canvases, one rAF choreography loop)
    with real content, the purple/blue/green palette, and fixes noted inline. */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { awards, profile, projects } from '@/data/profile';
 import type { Project } from '@/data/types';
-import { byTier, formatMonth, upToTier } from '@/lib/content';
+import { byTier, forLens, formatMonth, upToTier } from '@/lib/content';
 import s from './Overdrive.module.css';
 import { BgPicker, BgTexture, useBgPreview } from './BgTexture';
 import { HeroLine, LinePicker, useLinePreview } from './HeroLine';
 import { buildRings, readRingsVariant, RingsPicker, type RingsId } from './Rings';
 import { MeterPicker, ScrollMeter, useMeterPreview } from './ScrollMeter';
+import { PILLARS, PillarPicker, readLens, type PillarLens } from './PillarPicker';
 
 /* ------------------------------------------------------------------ */
 /* Content                                                             */
@@ -28,8 +29,17 @@ const ACC2 = '110,139,255'; // electric blue
 const ACC3 = '167,139,250'; // violet
 
 const flagships = byTier(upToTier(projects, 1));
-const corridor = flagships.slice(0, 5);
-const reel = byTier(projects.filter((p) => p.tier === 2)).slice(0, 5);
+
+/** Corridor (5 flagships) + reel (5 more builds), with the picked pillar's projects first.
+    Lens matches lead, then the usual flagships / tier-2 builds fill the rest. */
+function workFor(lens: PillarLens) {
+  const uniq = (list: Project[]) => list.filter((p, i) => list.indexOf(p) === i);
+  const matches = byTier(forLens(upToTier(projects, 2), lens));
+  const corridor = uniq([...(lens === 'all' ? [] : matches), ...flagships]).slice(0, 5);
+  const tier2 = byTier(projects.filter((p) => p.tier === 2));
+  const reel = uniq([...(lens === 'all' ? [] : matches), ...tier2]).filter((p) => !corridor.includes(p)).slice(0, 5);
+  return { corridor, reel };
+}
 const ticks = projects.filter((p) => p.date).map((p) => p.date!.replace('-', '.'));
 const awardFor = (id: string) => awards.find((a) => a.project === id);
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -193,6 +203,18 @@ export function Overdrive() {
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has('rings')) setRingsPreview(readRingsVariant());
   }, []);
+  // Act II pillar lens: re-sorts the corridor + reel. Kept in ?lens= so a link can preselect it.
+  // (Overdrive only mounts in the browser, after the experience mode resolves)
+  const [lens, setLens] = useState<PillarLens>(() => (typeof window === 'undefined' ? 'all' : readLens()));
+  const pickLens = useCallback((l: PillarLens) => {
+    setLens(l);
+    const url = new URL(window.location.href);
+    if (l === 'all') url.searchParams.delete('lens');
+    else url.searchParams.set('lens', l);
+    window.history.replaceState(null, '', url);
+  }, []);
+  const { corridor, reel } = useMemo(() => workFor(lens), [lens]);
+  const lensName = PILLARS.find((p) => p.id === lens)?.name;
   const [open, setOpen] = useState<Project | null>(null);
   const [drawerIn, setDrawerIn] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
@@ -470,8 +492,10 @@ export function Overdrive() {
       }
 
       /* ACT I — aperture hero */
+      let heroP = 0;
       {
         const p1 = clamp((st.smooth - tops.a1) / Math.max(act1.offsetHeight - vh, 1), 0, 1);
+        heroP = p1;
         const e = 1 - Math.pow(1 - p1, 2.2);
         if (heroAperture) {
           const k = Math.max(0, 1 - e * 1.45);
@@ -512,8 +536,9 @@ export function Overdrive() {
           plateR.style.opacity = clamp(1 - p1 * 1.7, 0, 1).toFixed(3);
         }
         if (reveal) {
-          // Statement: fades in 0.30–0.42, HOLDS 0.42–0.86 (over a full screen of scrolling), fades out by 0.97
-          const o = p1 < 0.3 ? 0 : p1 < 0.42 ? (p1 - 0.3) / 0.12 : p1 < 0.86 ? 1 : 1 - (p1 - 0.86) / 0.11;
+          // Statement: fades in 0.30–0.42, then HOLDS to the end and scrolls away with the pinned
+          // screen, so there is no empty stretch between the hero and Act II
+          const o = p1 < 0.3 ? 0 : p1 < 0.42 ? (p1 - 0.3) / 0.12 : 1;
           reveal.style.opacity = clamp(o, 0, 1).toFixed(3);
           reveal.style.transform = `translate3d(0, ${((0.64 - p1) * 40).toFixed(1)}px, 0) scale(${(0.94 + clamp((p1 - 0.3) * 0.12, 0, 0.08)).toFixed(3)})`;
           // each principle arrives on its own beat, then all three hold together
@@ -626,6 +651,11 @@ export function Overdrive() {
         camera.updateProjectionMatrix();
         camera.lookAt(camera.position.x * 0.2, camera.position.y * 0.2, camera.position.z - 16);
         if (sculpture && rings) {
+          // the knot belongs to the hero: it shrinks away as the last beat ends, so on short
+          // screens (where the camera hasn't flown past it yet) it never sits behind Act II
+          const gone = clamp((heroP - 0.9) / 0.1, 0, 1);
+          sculpture.scale.setScalar(Math.max(0.001, 1 - gone * gone * (3 - 2 * gone)));
+          sculpture.visible = gone < 1;
           sculpture.rotation.x = t * 0.22 + st.progress * 6.5 * mult;
           sculpture.rotation.y = t * 0.3 + st.smx * 1.1;
           sculpture.rotation.z = vel * 0.012 * mult;
@@ -705,7 +735,6 @@ export function Overdrive() {
       </div>
       <ScrollMeter variant={meter} />
       {meterPreview && <MeterPicker current={meter} />}
-
       <main className="relative z-10 w-full">
         {/* ============================ ACT I ============================ */}
         <section id="act-1" className="relative h-[340vh] w-full">
@@ -755,50 +784,8 @@ export function Overdrive() {
         </section>
 
         {/* ============================ ACT II ============================ */}
-        <section id="act-2" className="relative z-20 overflow-hidden border-t border-paper/10 py-32 sm:py-48">
-          <div className="relative mx-auto max-w-[1480px] px-5 sm:px-10">
-            <div className="mb-20 flex items-center justify-between border-b border-paper/15 pb-5 font-mono text-[11px] uppercase tracking-[0.25em] text-silver sm:mb-28">
-              <span>02 // Practice</span>
-              <span className="hidden sm:inline">Systems · Products · Safety</span>
-            </div>
-
-            <div className="relative flex select-none flex-col gap-6 py-12 sm:gap-10 sm:py-24">
-              <div className={cx(s.gpu, 'absolute right-[10%] top-[2%] z-10 hidden aspect-[4/3] w-[24vw] max-w-[330px] overflow-hidden rounded-xl border border-paper/20 shadow-2xl md:block')} data-p-y="-0.38" data-p-x="0.08" data-p-rot="0.025" data-p-skew="0.5">
-                <ArtCanvas art="contours" />
-              </div>
-              <div className={cx(s.gpu, 'relative z-20 whitespace-nowrap font-display text-[11.5vw] font-bold uppercase leading-[0.9] tracking-tight text-paper sm:text-[8.8vw] lg:text-[7.5rem]')} data-p-x="-0.32" data-p-skew="0.9">
-                Shipping <span className="font-editorial font-normal lowercase italic text-acid">systems</span>
-              </div>
-              <div className={cx(s.gpu, 'relative z-20 whitespace-nowrap text-right font-editorial text-[12vw] italic leading-[0.9] text-paper/90 sm:text-[9.5vw] lg:text-[8.2rem]')} data-p-x="0.34" data-p-skew="-0.9">
-                that run <span className={cx(s.strokePaper, 'font-display text-[0.78em] font-bold uppercase not-italic')}>24/7</span>
-              </div>
-              <div className={cx(s.gpu, 'relative z-30 my-6 aspect-[16/10] w-full max-w-[360px] overflow-hidden rounded-xl border border-acid/60 shadow-[0_30px_90px_rgba(0,0,0,0.85)] md:absolute md:left-[14%] md:top-[36%] md:my-0 md:w-[26vw]')} data-p-y="-0.58" data-p-rot="-0.03" data-p-skew="-0.4">
-                <ArtCanvas art="mercury" />
-                <div className="absolute inset-x-0 bottom-0 flex justify-between bg-gradient-to-t from-ink/90 to-transparent p-3 font-mono text-[10px] uppercase tracking-widest text-paper">
-                  <span>Plate 04 // Mercury</span>
-                  <span className="text-acid">Z+30</span>
-                </div>
-              </div>
-              <div className={cx(s.gpu, 'relative z-20 whitespace-nowrap font-display text-[11vw] font-bold uppercase leading-[0.9] tracking-tight text-paper sm:text-[8.6vw] lg:text-[7.3rem]')} data-p-x="-0.26" data-p-skew="0.8">
-                No <span className={s.strokePaper}>baby</span>sitting.
-              </div>
-              <div className={cx(s.gpu, 'absolute bottom-[4%] right-[18%] z-10 hidden aspect-[3/4] w-[20vw] max-w-[270px] overflow-hidden rounded-xl border border-paper/20 shadow-2xl md:block')} data-p-y="0.28" data-p-x="-0.06" data-p-rot="0.03">
-                <ArtCanvas art="prism" />
-              </div>
-            </div>
-
-            <div className="mt-20 grid grid-cols-1 items-start gap-8 border-t border-paper/15 pt-10 sm:mt-32 md:grid-cols-12">
-              <div className="font-mono text-xs uppercase tracking-[0.2em] text-acid md:col-span-4">Practice // 2022–2026</div>
-              <div className={cx(s.gpu, 'text-sm font-light leading-relaxed text-paper/80 sm:text-base md:col-span-4')} data-p-y="-0.08">
-                {/* Draft copy */}
-                I build software the way I’d want to inherit it: automated, observable and safe to leave running. Trading engines with circuit breakers, AI pipelines with second opinions, and products people actually use.
-              </div>
-              <div className={cx(s.gpu, 'text-sm font-light leading-relaxed text-paper/70 sm:text-base md:col-span-4')} data-p-y="-0.16">
-                Recently at <span className="font-medium text-paper">GiftSpark</span>, <span className="font-medium text-paper">SlatePath.ai</span>, <span className="font-medium text-paper">LumaDent</span>,{' '}
-                <span className="font-medium text-paper">Georgia Tech OIT</span> and the <span className="font-medium text-paper">AI Safety Initiative at Georgia Tech</span>.
-              </div>
-            </div>
-          </div>
+        <section id="act-2" className="relative z-20 overflow-x-clip border-t border-paper/10">
+          <PillarPicker lens={lens} onPick={pickLens} />
         </section>
 
         {/* ============================ ACT III ============================ */}
@@ -811,11 +798,11 @@ export function Overdrive() {
             </div>
             <div className="pointer-events-none absolute left-5 top-20 z-30 sm:left-10 sm:top-24">
               <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-acid">03 // Z-axis corridor</p>
-              <p className="mt-1 font-editorial text-2xl italic text-paper sm:text-3xl">Flagship Works</p>
+              <p className="mt-1 font-editorial text-2xl italic text-paper sm:text-3xl">{lensName ? `${lensName} first` : 'Flagship Works'}</p>
             </div>
             <div className={cx(s.preserve, 'relative flex h-full w-full items-center justify-center')}>
               {corridor.map((p, i) => (
-                <article key={p.id} {...card(p)} data-side={[-1, 1, -1, 1, 0][i]} className={cx(s.gpu, 'corridor-item absolute w-[86vw] cursor-pointer overflow-hidden rounded-2xl border border-paper/20 bg-charcoal/95 shadow-[0_40px_120px_rgba(0,0,0,0.85)] outline-none focus-visible:border-acid sm:w-[520px] md:w-[580px]')}>
+                <article key={i} {...card(p)} data-side={[-1, 1, -1, 1, 0][i]} className={cx(s.gpu, 'corridor-item absolute w-[86vw] cursor-pointer overflow-hidden rounded-2xl border border-paper/20 bg-charcoal/95 shadow-[0_40px_120px_rgba(0,0,0,0.85)] outline-none focus-visible:border-acid sm:w-[520px] md:w-[580px]')}>
                   <div className="relative aspect-[16/10] w-full overflow-hidden">
                     <ArtCanvas art={ARTS[i % ARTS.length]} />
                     <span className="absolute left-4 top-4 rounded-full bg-ink/80 px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-paper backdrop-blur-md">
@@ -901,7 +888,7 @@ export function Overdrive() {
             <div className="relative z-20 flex w-full flex-1 items-center [perspective:1400px]">
               <div id="reel-track" className={cx(s.gpu, 'flex items-center gap-7 px-[8vw] sm:gap-12')}>
                 {reel.map((p, i) => (
-                  <article key={p.id} {...card(p)} className={cx(s.gpu, 'reel-card w-[82vw] shrink-0 cursor-pointer outline-none sm:w-[480px] lg:w-[560px]')}>
+                  <article key={i} {...card(p)} className={cx(s.gpu, 'reel-card w-[82vw] shrink-0 cursor-pointer outline-none sm:w-[480px] lg:w-[560px]')}>
                     <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border border-paper/20 bg-charcoal shadow-2xl">
                       <div className={cx(s.gpu, 'reel-inner-art absolute -inset-x-16 inset-y-0')}>
                         <ArtCanvas art={ARTS[(i + 2) % ARTS.length]} />
