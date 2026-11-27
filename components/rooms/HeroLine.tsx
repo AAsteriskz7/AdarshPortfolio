@@ -53,10 +53,14 @@ function Typer({ words }: { words: string[] }) {
     return () => clearTimeout(id);
   }, [i, n, del, words]);
   const word = words[i];
+  // each phrase gets its own colour, cycling green → blue → purple
+  const color = ['#7dffb3', '#6e8bff', '#b26bff'][i % 3];
   return (
     <span>
-      <span className="text-acid">{word.slice(0, Math.min(n, word.length))}</span>
-      <span className="ml-0.5 inline-block w-[2px] animate-pulse bg-acid align-[-0.15em]" style={{ height: '1em' }} aria-hidden />
+      <span style={{ color }}>
+        {word.slice(0, Math.min(n, word.length))}
+      </span>
+      <span className="ml-0.5 inline-block w-[2px] animate-pulse align-[-0.15em]" style={{ height: '1em', background: color }} aria-hidden />
     </span>
   );
 }

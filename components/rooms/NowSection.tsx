@@ -7,7 +7,7 @@
    CONTENT IS PROVISIONAL: the AISI ops role and the lab project are placeholders until
    Adarsh sends the details; they are labelled as such on the page. */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import type { PillarLens } from './PillarPicker';
 
 /* ------------------------------------------------------------------ */
@@ -146,6 +146,14 @@ function showDetail(host: HTMLElement | null, active: number) {
   });
 }
 
+/** Text filled with a repeating gradient (background-clip: text). */
+const gradientFill = (stops: string[]): CSSProperties => ({
+  backgroundImage: `repeating-linear-gradient(90deg, ${[...stops, stops[0]].map((c, i, arr) => `${c} ${Math.round((i / (arr.length - 1)) * 900)}px`).join(', ')})`,
+  WebkitBackgroundClip: 'text',
+  backgroundClip: 'text',
+  color: 'transparent',
+});
+
 /* ------------------------------------------------------------------ */
 /* The tunnel: fly down a 3D tube whose walls are made of type          */
 /* ------------------------------------------------------------------ */
@@ -157,7 +165,7 @@ export function NowSection({ lens }: { lens: PillarLens }) {
   const details = useRef<HTMLDivElement | null>(null);
   const intro = useRef<HTMLDivElement>(null);
   const lastSeg = useRef(-1);
-  const colors = tunnelColors(items, lens);
+  const colors = tunnelColors(items, lens); // the colour each stretch "is" (walls, doorways, warp stars)
   const SEG = 1800; // px of tunnel per item
   const L = SEG * items.length;
   const INTRO = 700; // px of flight it takes to pass through the "Now" title
@@ -186,6 +194,13 @@ export function NowSection({ lens }: { lens: PillarLens }) {
     [items.length, lens],
   );
 
+  /** Filled rows: the stretch's colour, lit with a soft gradient (light tint → colour → a touch of the next). */
+  const wallFill = (r: number, role: boolean, c: string): CSSProperties => {
+    if (!(r % 3 === 0 || !role)) return {}; // outlined rows keep their solid stroke
+    const next = CYCLE[(CYCLE.indexOf(c) + 1) % CYCLE.length] ?? c;
+    return gradientFill([`color-mix(in srgb, ${c} 60%, #fff)`, c, `color-mix(in srgb, ${c} 65%, ${next})`]);
+  };
+
   // one wall: `along` rows of text running down its length, one segment per item
   const wall = (side: 'floor' | 'ceil' | 'left' | 'right') => {
     const horizontal = side === 'floor' || side === 'ceil'; // length runs down the element's height
@@ -210,7 +225,19 @@ export function NowSection({ lens }: { lens: PillarLens }) {
           // roles: bold block caps; projects: italic serif, so the two read differently at speed
           const text = role ? `Role · ${it.short} · ${it.line} · ` : `Project — ${it.name} — ${it.line} — `;
           return (
-            <div key={it.id} style={{ flex: `0 0 ${SEG}px`, display: 'flex', flexDirection: 'column', justifyContent: 'space-around', overflow: 'hidden' }}>
+            <div
+              key={it.id}
+              style={{
+                flex: `0 0 ${SEG}px`,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-around',
+                overflow: 'hidden',
+                // each stretch fades out at both ends, so there's a dark breath between colours
+                WebkitMaskImage: `linear-gradient(to ${horizontal ? 'bottom' : 'right'}, transparent, #000 16%, #000 84%, transparent)`,
+                maskImage: `linear-gradient(to ${horizontal ? 'bottom' : 'right'}, transparent, #000 16%, #000 84%, transparent)`,
+              }}
+            >
               {Array.from({ length: horizontal ? 14 : 8 }, (_, r) => (
                 <span
                   key={r}
@@ -219,6 +246,7 @@ export function NowSection({ lens }: { lens: PillarLens }) {
                     fontSize: (horizontal ? 64 : 72) * (role ? 1 : 1.15),
                     color: r % 3 === 0 || !role ? c : 'transparent',
                     WebkitTextStroke: r % 3 === 0 || !role ? '0' : `1px ${c}88`,
+                    ...wallFill(r, role, c),
                     opacity: role ? 0.75 : r % 2 ? 0.45 : 0.8,
                     transform: side === 'floor' ? 'scaleY(-1)' : side === 'right' ? 'scaleX(-1)' : undefined, // read the right way from inside the tube
                   }}
@@ -238,6 +266,23 @@ export function NowSection({ lens }: { lens: PillarLens }) {
       <div className="sticky top-0 h-screen overflow-hidden [perspective:420px]">
         <div ref={tube} className="absolute left-1/2 top-1/2 will-change-transform" style={{ transformStyle: 'preserve-3d' }}>
           {(['floor', 'ceil', 'left', 'right'] as const).map(wall)}
+          {/* a glowing doorway at each boundary, in the colour of the stretch you're entering */}
+          {items.slice(1).map((it, k) => (
+            <span
+              key={it.id}
+              aria-hidden
+              className="absolute"
+              style={{
+                left: '-50vw',
+                top: '-50vh',
+                width: '100vw',
+                height: '100vh',
+                transform: `translateZ(${-(k + 1) * SEG}px)`,
+                border: `3px solid ${colors[k + 1]}`,
+                boxShadow: `0 0 40px ${colors[k + 1]}, inset 0 0 40px ${colors[k + 1]}`,
+              }}
+            />
+          ))}
         </div>
         {/* the far end fades to black, so the tube reads as deep */}
         <span aria-hidden className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(circle at 50% 50%, #08090d 0 9%, rgba(8,9,13,.6) 18%, transparent 38%)' }} />

@@ -768,9 +768,9 @@ export function Overdrive() {
             </div>
 
             <div id="hero-bottom-meta" className={cx(s.gpu, 'absolute bottom-7 left-0 right-0 z-30 mx-auto flex max-w-[1440px] items-end justify-center px-5 sm:px-10')}>
-              <div className="flex shrink-0 items-center gap-3 font-mono text-[10px] uppercase tracking-[0.25em] text-paper/80">
+              <div className="flex shrink-0 items-center gap-3 font-mono text-xs font-medium uppercase tracking-[0.25em] text-paper [text-shadow:0_0_2px_rgba(8,9,13,0.9),0_2px_18px_rgba(8,9,13,0.95)]">
                 <span className="hidden sm:inline">Scroll to enter</span>
-                <span className="flex h-8 w-8 animate-bounce items-center justify-center rounded-full border border-paper/30 text-acid">↓</span>
+                <span className="flex h-10 w-10 animate-bounce items-center justify-center rounded-full border border-paper/60 bg-ink/50 text-base text-acid shadow-[0_0_20px_rgba(125,255,179,0.35)] backdrop-blur-sm">↓</span>
               </div>
             </div>
 
