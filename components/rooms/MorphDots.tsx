@@ -161,7 +161,7 @@ export function MorphDots() {
         mono[p * 2 + 1] = (pts[q * 2 + 1] ?? h / 2) + (k >= m ? (Math.random() - 0.5) * 3 : 0);
       });
 
-      shapes = [new Float32Array(grid), river, new Float32Array(grid), mono, new Float32Array(grid)]; // [2] is a stand-in: the warp is live
+      shapes = [new Float32Array(grid), river, new Float32Array(grid), new Float32Array(grid), mono, new Float32Array(grid)]; // [2] is a stand-in: the warp is live
     };
 
     /** Live river target for particle i: streams sideways along its lane, wrapping. */
@@ -180,7 +180,7 @@ export function MorphDots() {
       return [w / 2 + Math.cos(wAng[i]) * rad, h / 2 + Math.sin(wAng[i]) * rad];
     };
 
-    /** 0 = grid, 1 = river (Act II), 2 = warp (inside the Now tunnel), 3 = AS (More builds), 4 = grid. */
+    /** 0 = grid, 1 = river (Act II), 2 = warp (Now tunnel), 3 = calm grid (Experience), 4 = AS (More builds), 5 = grid. */
     const stage = () => {
       const enter = (id: string) => {
         const el = document.getElementById(id);
@@ -192,7 +192,7 @@ export function MorphDots() {
         const r = now.getBoundingClientRect();
         tunnelP = clamp01(-r.top / Math.max(1, r.height - h));
       }
-      return enter('act-2') + enter('act-3') + enter('act-5') + enter('act-6');
+      return enter('act-2') + enter('act-3') + enter('act-exp') + enter('act-5') + enter('act-7');
     };
 
     const onMove = (e: PointerEvent) => {
@@ -269,7 +269,7 @@ export function MorphDots() {
       const A = shapes[from];
       const B = shapes[from + 1];
       const river = s <= 1 ? s : Math.max(0, 2 - s); // how much the river is showing
-      const monoAmt = s <= 2 ? 0 : s <= 3 ? s - 2 : Math.max(0, 4 - s);
+      const monoAmt = s <= 3 ? 0 : s <= 4 ? s - 3 : Math.max(0, 5 - s);
       const warp = s <= 1 ? 0 : s <= 2 ? s - 1 : Math.max(0, 3 - s); // how much the warp is showing
       const live = from <= 2; // shapes 1 (river) and 2 (warp) are computed per frame
 

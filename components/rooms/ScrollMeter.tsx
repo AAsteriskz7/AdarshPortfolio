@@ -15,7 +15,17 @@ export const METER_OPTIONS: { id: MeterId; label: string; note: string }[] = [
   { id: 'ring', label: '5 · Progress ring (chosen)', note: 'The active dot becomes a ring that fills as you read that section.' },
 ];
 
-const SECTIONS = ['Intro', 'Practice', 'Flagship work', 'Numbers', 'More builds', 'Anatomy', 'Contact'];
+// [element id, label] in page order
+const SECTION_IDS: [string, string][] = [
+  ['act-1', 'Intro'],
+  ['act-2', 'What brings you here'],
+  ['act-3', 'Now'],
+  ['act-exp', 'Experience'],
+  ['act-4', 'Numbers'],
+  ['act-5', 'More builds'],
+  ['act-7', 'Contact'],
+];
+const SECTIONS = SECTION_IDS.map(([, name]) => name);
 const ACCENTS = ['#b26bff', '#6e8bff', '#7dffb3'];
 const MUTED = 'rgba(241,240,234,.3)';
 
@@ -35,7 +45,7 @@ function useScrollState() {
       let active = 0;
       let local = 0;
       for (let i = 0; i < SECTIONS.length; i++) {
-        const el = document.getElementById(`act-${i + 1}`);
+        const el = document.getElementById(SECTION_IDS[i][0]);
         if (!el) continue;
         const r = el.getBoundingClientRect();
         if (r.top <= window.innerHeight * 0.4) {
@@ -60,7 +70,7 @@ function useScrollState() {
   return state;
 }
 
-const jump = (i: number) => document.getElementById(`act-${i + 1}`)?.scrollIntoView({ behavior: 'smooth' });
+const jump = (i: number) => document.getElementById(SECTION_IDS[i][0])?.scrollIntoView({ behavior: 'smooth' });
 
 /** Shared shell: a column of buttons with hover labels. */
 function Marks({ active, gap = 12, children }: { active: number; gap?: number; children: (i: number, on: boolean) => React.ReactNode }) {

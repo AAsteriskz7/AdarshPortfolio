@@ -74,3 +74,16 @@ body {
     animation: none;
   }
 }
+
+/* Custom cursor: colours drift green → green-blue → blue → blue-purple → purple → purple-green */
+@keyframes curFill {
+  0%, 100% { background-color: #7dffb3; }
+  16.7% { background-color: #75c5d9; }
+  33.3% { background-color: #6e8bff; }
+  50% { background-color: #907bff; }
+  66.7% { background-color: #b26bff; }
+  83.3% { background-color: #98b5d9; }
+}
+.cur-fill {
+  animation: curFill 6s linear infinite;
+}

@@ -19,6 +19,8 @@ import { MeterPicker, ScrollMeter, useMeterPreview } from './ScrollMeter';
 import { PillarPicker, readLens, type PillarLens } from './PillarPicker';
 import { NowSection } from './NowSection';
 import { ScrollCue } from './ScrollCue';
+import { CustomCursor } from './CustomCursor';
+import { ExperienceSection } from './ExperienceSection';
 
 /* ------------------------------------------------------------------ */
 /* Content                                                             */
@@ -421,7 +423,7 @@ export function Overdrive() {
     const reelCards = $$('.reel-card');
     const reelProgress = $('reel-progress');
     const reelCount = $('reel-count');
-    const act6 = $('act-6')!;
+    const act6 = $('act-6'); // the Anatomy section was removed; kept optional
     const iso = $('iso-assembly');
     const isoPlanes = $$('.iso-plane');
     const isoSteps = $$('.iso-step');
@@ -462,7 +464,7 @@ export function Overdrive() {
     // Fix: offsetTop is relative to the nearest positioned ancestor, not the page.
     const pageTop = (n: HTMLElement) => n.getBoundingClientRect().top + window.scrollY;
     let tops = { a1: 0, a3: 0, a5: 0, a6: 0 };
-    const measure = () => (tops = { a1: pageTop(act1), a3: pageTop(act3), a5: pageTop(act5), a6: pageTop(act6) });
+    const measure = () => (tops = { a1: pageTop(act1), a3: pageTop(act3), a5: pageTop(act5), a6: act6 ? pageTop(act6) : 0 });
 
     /* --- loop --- */
     let raf = 0;
@@ -642,7 +644,7 @@ export function Overdrive() {
 
       /* ACT VI — exploded isometric stack */
       if (iso) {
-        const ip = clamp((st.smooth - tops.a6) / Math.max(act6.offsetHeight - vh, 1), 0, 1);
+        const ip = clamp((st.smooth - tops.a6) / Math.max((act6?.offsetHeight ?? vh) - vh, 1), 0, 1);
         iso.style.transform = `translate3d(0, ${(ip * 36).toFixed(1)}px, 0) rotateX(${(ip * 56 + st.smy * -10 * mult * m).toFixed(2)}deg) rotateZ(${(ip * -36 + st.smx * 14 * mult * m).toFixed(2)}deg)`;
         const sep = (desktop ? 74 : 48) * ip * (0.85 + 0.25 * mult);
         isoPlanes.forEach((p, i) => (p.style.transform = `translate3d(0, 0, ${(i * sep).toFixed(1)}px)`));
@@ -736,7 +738,7 @@ export function Overdrive() {
       {ringsPreview && <RingsPicker current={ringsPreview} />}
       <div className={cx(s.grain, 'pointer-events-none fixed inset-0 z-[90] mix-blend-overlay')} aria-hidden />
 
-      <div id="cursor-dot" className={cx(s.cursor, 'pointer-events-none fixed left-0 top-0 z-[120] h-2.5 w-2.5 rounded-full bg-acid transition-opacity duration-150')} aria-hidden />
+      <div id="cursor-dot" className="hidden" aria-hidden /> {/* replaced by <CustomCursor/> */}
       <div
         id="cursor-label"
         className={cx(s.cursor, 'pointer-events-none fixed left-0 top-0 z-[120] rounded-full bg-paper px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-ink opacity-0 shadow-lg transition-opacity duration-200')}
@@ -746,6 +748,7 @@ export function Overdrive() {
       </div>
       <ScrollMeter variant={meter} />
       {meterPreview && <MeterPicker current={meter} />}
+      <CustomCursor />
       <main className="relative z-10 w-full">
         {/* ============================ ACT I ============================ */}
         <section id="act-1" className="relative h-[340vh] w-full">
@@ -799,6 +802,11 @@ export function Overdrive() {
         {/* ============================ ACT III · NOW ============================ */}
         <section id="act-3" className="relative z-20 w-full">
           <NowSection lens={lens} />
+        </section>
+
+        {/* ============================ EXPERIENCE ============================ */}
+        <section id="act-exp" className="relative z-20 w-full">
+          <ExperienceSection lens={lens} />
         </section>
 
         {/* ============================ ACT IV ============================ */}
@@ -887,75 +895,6 @@ export function Overdrive() {
           </div>
         </section>
 
-        {/* ============================ ACT VI ============================ */}
-        <section id="act-6" className="relative isolate z-10 h-[250vh] w-full border-t border-paper/10 bg-charcoal">
-          <div className="sticky top-0 flex h-screen w-full items-center justify-center overflow-hidden px-5 sm:px-10">
-            <div className="grid w-full max-w-[1380px] grid-cols-1 items-center gap-10 lg:grid-cols-12">
-              <div className="z-20 lg:col-span-5">
-                <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.3em] text-acid">06 // System anatomy · AutoTrade V4</p>
-                <h2 className="mb-6 font-editorial text-4xl italic leading-[0.95] text-paper sm:text-6xl">
-                  Four layers of <span className="mt-1 block font-display text-[0.78em] font-bold uppercase not-italic">Autonomy</span>
-                </h2>
-                <ul className="space-y-2.5">
-                  {[
-                    ['L01 // Execution', 'Z: 000PX', 'Broker bracket orders and a T+1 settled-cash ledger.'],
-                    ['L02 // Risk core', 'Z: +070PX', '9 synchronous pre-trade gates with Quarter-Kelly CVaR sizing.'],
-                    ['L03 // Agent council', 'Z: +140PX', 'Multi-agent LLM consensus before any live order.'],
-                    ['L04 // Interface', 'Z: +210PX', 'Live SSE dashboard behind WebAuthn passkeys.'],
-                  ].map(([a, z, d]) => (
-                    <li key={a} className="iso-step group rounded-xl border border-paper/10 bg-ink/50 px-4 py-3 opacity-50 transition-all duration-300 data-[active=true]:border-acid/60 data-[active=true]:bg-ink data-[active=true]:opacity-100" data-active="false">
-                      <div className="flex items-center justify-between font-mono text-xs">
-                        <span className="text-paper group-data-[active=true]:text-acid">{a}</span>
-                        <span className="text-silver">{z}</span>
-                      </div>
-                      <p className="mt-1 text-xs text-paper/75">{d}</p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className={cx(s.isoStage, 'flex h-[42vh] items-center justify-center sm:h-[58vh] lg:col-span-7')}>
-                <div id="iso-assembly" className={cx(s.preserve, s.gpu, 'relative aspect-[4/3] w-[68vw] max-w-[390px]')}>
-                  <div className={cx(s.gridDark, s.gpu, 'iso-plane absolute inset-0 flex flex-col justify-between rounded-2xl border border-paper/25 bg-ink/90 p-5 shadow-2xl')}>
-                    <span className="font-mono text-[10px] uppercase tracking-widest text-silver">01 // Execution</span>
-                    <div className="grid h-16 grid-cols-4 gap-2">
-                      <div className="rounded border border-paper/15" />
-                      <div className="rounded border border-paper/15" />
-                      <div className="rounded border border-paper/15" />
-                      <div className="rounded border border-acid/40 bg-acid/10" />
-                    </div>
-                  </div>
-                  <div className={cx(s.gpu, 'iso-plane absolute inset-0 flex flex-col justify-between rounded-2xl border border-paper/30 bg-ink/60 p-5 shadow-2xl backdrop-blur-md')}>
-                    <span className="font-mono text-[10px] uppercase tracking-widest text-paper">02 // Risk core</span>
-                    <svg viewBox="0 0 300 90" className="h-20 w-full" aria-hidden>
-                      <path d="M0,45 Q75,5 150,45 T300,45" fill="none" stroke="#F1F0EA" strokeWidth="1.5" strokeOpacity="0.7" />
-                      <path d="M0,55 Q75,15 150,55 T300,55" fill="none" stroke="#7DFFB3" strokeWidth="1.5" />
-                      <path d="M0,65 Q75,25 150,65 T300,65" fill="none" stroke="#6E8BFF" strokeWidth="1" strokeOpacity="0.7" />
-                    </svg>
-                  </div>
-                  <div className={cx(s.gpu, 'iso-plane absolute inset-0 flex flex-col justify-between rounded-2xl border border-acid/50 bg-acid/10 p-5 shadow-2xl backdrop-blur-sm')}>
-                    <span className="font-mono text-[10px] uppercase tracking-widest text-acid">03 // Agent council</span>
-                    <div className="flex items-center justify-between font-mono text-xs text-paper">
-                      <span>Signal</span>
-                      <span>→→→</span>
-                      <span>Consensus</span>
-                    </div>
-                  </div>
-                  <div className={cx(s.gpu, 'iso-plane absolute inset-0 flex flex-col justify-between rounded-2xl border border-paper/45 bg-paper/10 p-6 shadow-2xl backdrop-blur-md')}>
-                    <div className="flex justify-between font-mono text-[10px] uppercase tracking-widest text-paper">
-                      <span>04 // Interface</span>
-                      <span className="text-acid">• Live</span>
-                    </div>
-                    <p className="font-editorial text-4xl italic leading-none text-paper sm:text-5xl">AutoTrade V4</p>
-                  </div>
-                </div>
-              </div>
-              <Link href="/work/autotrade-v4" className="z-20 w-fit rounded-full border border-acid/60 px-5 py-3 font-mono text-[11px] uppercase tracking-widest text-acid transition-colors hover:bg-acid hover:text-ink lg:col-span-5">
-                Open the blueprint →
-              </Link>
-            </div>
-          </div>
-        </section>
-
         {/* ============================ ACT VII ============================ */}
         <section id="act-7" className="relative z-20 overflow-hidden bg-paper py-24 text-ink sm:py-36">
           <span id="contact" className="absolute -top-16" aria-hidden />
@@ -1025,7 +964,7 @@ export function Overdrive() {
             <footer className="mt-20 flex flex-col items-center justify-between gap-4 border-t border-ink/15 pt-8 pb-16 font-mono text-[11px] text-ink/60 sm:flex-row">
               <span>© 2026 Adarsh Setty</span>
               <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="rounded-full border border-ink/20 px-5 py-2 uppercase tracking-widest transition-colors hover:bg-ink hover:text-paper">
-                Return to Act I ↑
+                Back to top ↑
               </button>
             </footer>
           </div>
