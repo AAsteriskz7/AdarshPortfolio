@@ -67,7 +67,11 @@ const BY_NEWEST = [...ROLES].sort((a, b) => month(b.start) - month(a.start));
 function RoleCard({ e, lens, full = false, className = '', style }: { e: Experience; lens: PillarLens; full?: boolean; className?: string; style?: CSSProperties }) {
   const c = colorOf(e, lens);
   return (
-    <article className={`flex flex-col justify-between rounded-3xl border bg-[#0d0e15] p-6 shadow-[0_30px_80px_rgba(0,0,0,.7)] sm:p-7 ${className}`} style={{ borderColor: `${c}66`, ...style }}>
+    <article
+      className={`flex flex-col justify-between rounded-3xl border bg-[#0d0e15] p-6 sm:p-7 ${className}`}
+      // a brighter border with the faintest glow around the edge, in the role's colour
+      style={{ borderColor: `${c}b3`, boxShadow: `0 0 10px ${c}38, 0 30px 80px rgba(0,0,0,.7)`, ...style }}
+    >
       <span aria-hidden className="pointer-events-none absolute inset-0 rounded-3xl" style={{ background: `radial-gradient(90% 70% at 100% 0%, ${c}33, transparent 65%)` }} />
       <div className="relative">
         <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-paper/60">{dates(e)}</p>

@@ -355,6 +355,12 @@ export function MorphDots() {
 
         if (k > 0.01) col = blend(col, mix3(Math.atan2(dy, dx) / (Math.PI * 2) + 0.5 + t * 0.08), Math.min(1, k * 1.5));
         alpha = Math.max(0.04, Math.min(1, alpha));
+        // thinner fields: ~45% of the dots fade out in the Now tunnel, ~40% in the river behind the bands
+        const thin = seeds[i] > 0.55 ? warp : seeds[i] > 0.6 ? river : 0;
+        if (thin > 0.01) {
+          alpha *= 1 - thin;
+          if (alpha < 0.02) continue;
+        }
         ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${alpha.toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(px, py, rad, 0, Math.PI * 2);
