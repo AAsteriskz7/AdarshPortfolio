@@ -9,7 +9,8 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { experience, profile, projects } from '@/data/profile';
 import type { Project } from '@/data/types';
 import { INK, tricolour } from './SimpleHero';
-import { CertMarquee, ExpYears, NowTickets, ProjShelf } from './SimpleOptions';
+import { CertMarquee, NowTickets, ProjShelf } from './SimpleOptions';
+import { ExpPile } from './SimpleExperience';
 import { SkillSwatches } from './SimpleOptions2';
 import { CARD, Head, PERF, PILLARS, Reveal, SERIF, Section, Tape, tint, type Lane, type Lens } from './SimpleKit';
 
@@ -226,7 +227,7 @@ export function SimpleSections({ onSend }: { onSend: () => void }) {
     <>
       <Picker lens={lens} setLens={setLens} />
       <NowTickets lens={lens} />
-      <ExpYears lens={lens} />
+      <ExpPile lens={lens} />
       <ProjShelf lens={lens} />
       <CertMarquee />
       <SkillSwatches lens={lens} />

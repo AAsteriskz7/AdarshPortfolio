@@ -7,9 +7,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { certifications, experience, projects } from '@/data/profile';
+import { certifications, projects } from '@/data/profile';
 import type { Project } from '@/data/types';
-import { formatMonth } from '@/lib/content';
 import { ITEMS as NOW } from './NowSection';
 import { tricolour } from './SimpleHero';
 import { AWARD, CARD, Dot, Head, ISSUER_INK, PALETTE, Reveal, SERIF, Section, on, proof, tint, when, type Lens } from './SimpleKit';
@@ -20,8 +19,6 @@ const PAPER = '#fbf8f1';
 /* Now items keep one colour each wherever they appear, from their place in the list */
 const NOW_COL = new Map(NOW.map((it, i) => [it.id, PALETTE[[0, 1, 2, 4, 6, 7][i % 6]]]));
 const sortedNow = (lens: Lens) => [...NOW].sort((a, b) => Number(on(b.lenses, lens)) - Number(on(a.lenses, lens)));
-const roles = () => experience.filter((e) => e.tier <= 2).sort((a, b) => b.start.localeCompare(a.start));
-const ROLE_COL = new Map(roles().map((e, i) => [e.id, PALETTE[i % PALETTE.length]]));
 const linkOf = (p: Project) => p.links?.demo ?? p.links?.site ?? p.links?.store ?? p.links?.repo;
 const byIssuer = () => {
   const m = new Map<string, typeof certifications>();
@@ -66,17 +63,27 @@ function SideScroller({ id, head, count, children, height = 'h-[min(560px,66vh)]
       t.style.transform = '';
       return;
     }
-    const st = ScrollTrigger.create({
-      trigger: z,
-      // start sliding as soon as the cards come into view, not once the section has stuck
-      start: 'top 92%',
-      end: 'bottom bottom',
-      onUpdate: (s) => {
-        t.style.transform = `translate3d(${-dist * s.progress}px, 0, 0)`;
-        if (bar.current) bar.current.style.transform = `scaleX(${s.progress})`;
-        setAt(Math.min(count - 1, Math.round(s.progress * (count - 1))));
-      },
-    });
+    // Two phases. While the section scrolls up into view, the cards glide in from the right and
+    // card 01 settles at the left edge just as the section sticks. Then, while it's stuck, scrolling
+    // slides through the rest. So the shelf moves the whole time, but you never miss the first cards.
+    const update = () => {
+      const vh = window.innerHeight;
+      const top = z.getBoundingClientRect().top;
+      let x: number;
+      let p = 0;
+      if (top > 0) {
+        const k = Math.max(0, Math.min(1, 1 - top / vh)); // 0 as it enters, 1 once it sticks
+        x = window.innerWidth * 0.45 * (1 - k) ** 2;
+      } else {
+        p = Math.max(0, Math.min(1, -top / Math.max(1, z.offsetHeight - vh)));
+        x = -dist * p;
+      }
+      t.style.transform = `translate3d(${x}px, 0, 0)`;
+      if (bar.current) bar.current.style.transform = `scaleX(${p})`;
+      setAt(Math.min(count - 1, Math.round(p * (count - 1))));
+    };
+    update();
+    const st = ScrollTrigger.create({ trigger: z, start: 'top bottom', end: 'bottom bottom', onUpdate: update, onRefresh: update });
     ScrollTrigger.refresh();
     return () => st.kill();
   }, [dist, count]);
@@ -174,52 +181,6 @@ export function NowTickets({ lens }: { lens: Lens }) {
 
 
 
-
-/** Experience: pick a year; see everything that was going on in it. */
-export function ExpYears({ lens }: { lens: Lens }) {
-  const list = useMemo(() => roles(), []);
-  const thisYear = new Date().getFullYear();
-  const years = useMemo(() => {
-    const first = Math.min(...list.map((e) => Number(e.start.slice(0, 4))));
-    const ys: number[] = [];
-    for (let y = first; y <= thisYear; y++) ys.push(y);
-    return ys;
-  }, [list, thisYear]);
-  const [year, setYear] = useState(thisYear);
-  const live = list.filter((e) => Number(e.start.slice(0, 4)) <= year && (e.end === 'present' || Number(e.end.slice(0, 4)) >= year));
-  return (
-    <Section id="s-exp">
-      <Head n="03" title="Experience" line="Pick a year and see everything I had going on in it." />
-      <Reveal className="flex flex-wrap items-baseline gap-x-[clamp(16px,3vw,48px)] gap-y-2">
-        {years.map((y) => (
-          <button key={y} type="button" onClick={() => setYear(y)} onMouseEnter={() => setYear(y)} className={`${SERIF} text-[clamp(56px,8vw,140px)] leading-[0.9] tracking-[-0.03em] transition-all duration-300`} style={y === year ? tricolour : { color: 'transparent', WebkitTextStroke: '1.5px var(--ink)' }}>
-            {y}
-          </button>
-        ))}
-      </Reveal>
-      <p className="mt-6 font-mono text-[13px] uppercase tracking-[0.16em] text-[var(--ink)]">
-        {live.length} {live.length === 1 ? 'thing' : 'things'} going on in {year}
-      </p>
-      <div key={year} className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {live.map((e, i) => {
-          const { bg, fg } = ROLE_COL.get(e.id)!;
-          return (
-            <article key={e.id} className="flex min-h-[230px] flex-col justify-between rounded-[12px] p-6 shadow-[0_14px_30px_rgba(20,19,26,.12)] [animation:rise_.5s_ease-out_both]" style={{ background: bg, color: fg, animationDelay: `${i * 60}ms`, opacity: on(e.lenses, lens) ? 1 : 0.45 }}>
-              <p className="font-mono text-[11px] uppercase tracking-[0.16em] opacity-80">
-                {formatMonth(e.start)} – {formatMonth(e.end)}
-              </p>
-              <div>
-                <h3 className={`${SERIF} text-[34px] leading-[0.92]`}>{e.org}</h3>
-                <p className="mt-1.5 text-[15px] italic opacity-90">{e.role}</p>
-                <p className="mt-3 line-clamp-3 text-[15px] leading-snug opacity-90">{e.summary}</p>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    </Section>
-  );
-}
 
 /* ================================================================== */
 /* PROJECTS: the shelf. Each card its own colour; scroll slides it.    */
