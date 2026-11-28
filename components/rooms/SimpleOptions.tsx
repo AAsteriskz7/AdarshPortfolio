@@ -278,7 +278,7 @@ export function ProjShelf({ lens }: { lens: Lens }) {
           </div>
         );
       })}
-      <Link href="/work" className="group flex h-full w-[min(400px,80vw)] shrink-0 snap-start flex-col justify-between rounded-[14px] border-2 border-dashed border-[var(--ink)] p-8 text-[var(--ink)]">
+      <Link href="/archive" className="group flex h-full w-[min(400px,80vw)] shrink-0 snap-start flex-col justify-between rounded-[14px] border-2 border-dashed border-[var(--ink)] p-8 text-[var(--ink)]">
         <span className="font-mono text-[12px] uppercase tracking-[0.16em]">+ {projects.length - list.length} more</span>
         <span className={`${SERIF} text-[clamp(44px,4vw,64px)] leading-[0.9]`}>
           Everything else, in the archive

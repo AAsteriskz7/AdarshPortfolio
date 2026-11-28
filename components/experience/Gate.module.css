@@ -147,7 +147,7 @@
   white-space: nowrap;
 }
 .desc {
-  max-width: 30ch;
+  max-width: 40ch;
   font-size: clamp(16px, 1.3vw, 19px);
   line-height: 1.45;
   opacity: 0.8;
@@ -513,14 +513,17 @@
 .mask {
   display: block;
   overflow: hidden;
-  padding-bottom: 0.16em;
-  margin-bottom: -0.11em;
+  /* room for the italic's tail and the y's descender inside the reveal mask */
+  padding: 0 0.3em 0.32em 0;
+  margin-bottom: -0.26em;
 }
 .mask > * {
   display: inline-block;
 }
 .paperName em {
-  padding: 0 0.16em 0.1em 0.2em;
+  /* the gradient only paints inside this box, so it must cover the whole glyph */
+  padding: 0.04em 0.24em 0.3em 0.2em;
+  margin-bottom: -0.3em;
   background-image: linear-gradient(100deg, #7a3fe0, #3f5fe0, #1f9a63, #7a3fe0);
   background-size: 300% 100%;
   -webkit-background-clip: text;

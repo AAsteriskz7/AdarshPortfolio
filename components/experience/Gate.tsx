@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import type { Mode } from '@/lib/experience';
+import { awards, certifications, experience, projects, skills } from '@/data/profile';
 import s from './Gate.module.css';
 
 gsap.registerPlugin(useGSAP);
@@ -25,13 +26,19 @@ const KNOT = (() => {
 
 const BOOT_LINES: [number, string][] = [
   [2, 'handshake · edge node'],
-  [18, 'mounting rooms — work / writing / photography'],
-  [36, 'indexing 36 projects'],
-  [54, 'warming shaders'],
-  [72, 'tuning ambient audio'],
-  [88, 'calibrating parallax'],
+  [10, 'mounting rooms: work / writing / photography'],
+  [18, `indexing ${projects.length} projects`],
+  [26, `filing ${experience.length} roles and ${awards.length} awards`],
+  [34, 'polishing the chrome knot'],
+  [42, 'scattering particles'],
+  [50, 'lighting the now tunnel'],
+  [58, 'spinning up the projects sphere'],
+  [66, `loading the receipt printer · ${certifications.length} certificates`],
+  [74, `shelving ${skills.length} skills`],
+  [82, 'tuning ambient audio'],
+  [90, 'calibrating parallax'],
   [98, 'all systems nominal'],
-];
+]
 
 interface GateProps {
   phase: 'config' | 'loading';
@@ -191,7 +198,7 @@ export function Gate({ phase, mode, recommended, onChoose, onReveal, onDone }: G
                 Simple
               </span>
               <span data-in id="gate-simple-desc" className={s.desc}>
-                Warm paper, tape and colour. Light, fast on any device, no sound.
+                Paper, tape and colour. Pick a side of me, then flip through tickets, a sliding shelf of projects and a postcard to write to me. Fast anywhere, no sound.
               </span>
               <span data-in className={s.cta}>
                 Enter <i aria-hidden>→</i>
@@ -229,7 +236,7 @@ export function Gate({ phase, mode, recommended, onChoose, onReveal, onDone }: G
                 Advanced
               </span>
               <span data-in id="gate-advanced-desc" className={s.desc}>
-                Dark, kinetic and 3D: a chrome sculpture, particles and sound. Best on a laptop.
+                Dark, kinetic and 3D: a chrome sculpture, a tunnel through what I’m doing now, a sphere of projects and a printer of certificates. Best on a laptop, sound on.
               </span>
               <span data-in className={s.cta}>
                 Enter <i aria-hidden>→</i>
@@ -273,7 +280,7 @@ export function Gate({ phase, mode, recommended, onChoose, onReveal, onDone }: G
       {phase === 'loading' && mode === 'simple' && (
         <div className={s.paperLoader} aria-live="polite">
           <p data-loader-in className={s.paperKicker}>
-            Simple · Portfolio 2026
+            Simple · Portfolio
           </p>
           <p className={s.paperName}>
             <span className={s.mask}>

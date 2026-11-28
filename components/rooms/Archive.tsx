@@ -1,6 +1,6 @@
 'use client';
 
-/* The archive (/work): everything in one place. Every project, role, award and certificate from
+/* The archive (/archive): everything in one place. Every project, role, award and certificate from
    data/profile.ts, grouped by year, newest first. Filter by type (the big numbers up top), by
    pillar, or search; click a row to open it. Filters live in the URL so a view can be shared. */
 
