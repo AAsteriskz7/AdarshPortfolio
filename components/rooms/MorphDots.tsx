@@ -288,7 +288,10 @@ export function MorphDots() {
       const certs = document.getElementById('act-certs');
       const asOn = certs?.dataset.dots === 'as';
       if (shapes.length) shapes[4] = asOn ? split : calm;
-      const asAmt = asOn ? clamp01(1 - Math.abs(s - 4)) : 0;
+      // ...and lets them go again as Skills comes up
+      const sk = document.getElementById('act-skills');
+      const leave = asOn && sk ? clamp01((h * 0.95 - sk.getBoundingClientRect().top) / (h * 0.85)) : 0;
+      const asAmt = asOn ? clamp01(1 - Math.abs(s - 4)) * (1 - leave) : 0;
       const printed = Number(certs?.dataset.print ?? 0);
       const from = Math.min(Math.floor(s), shapes.length - 2);
       const frac = s - from;
@@ -320,6 +323,10 @@ export function MorphDots() {
         }
         let tx = ax + (bx - ax) * f;
         let ty = ay + (by - ay) * f;
+        if (leave > 0 && calm.length) {
+          tx += (calm[i * 2] - tx) * leave;
+          ty += (calm[i * 2 + 1] - ty) * leave;
+        }
         if (monoAmt > 0.01 || asAmt > 0.01) {
           const wob = Math.max(monoAmt, asAmt);
           tx += Math.sin(t * 1.3 + seeds[i] * 12) * 2.2 * wob;

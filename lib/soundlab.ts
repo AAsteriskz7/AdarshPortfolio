@@ -412,7 +412,7 @@ function listen() {
   // a pick in Act II gets a small release of its own
   window.addEventListener('lenschange', () => layers.pointer && live() && releaseVoice(0.45));
   // crossing into a new section
-  const ids = ['act-1', 'act-2', 'act-3', 'act-exp', 'act-projects', 'act-certs', 'act-7'];
+  const ids = ['act-1', 'act-2', 'act-3', 'act-exp', 'act-projects', 'act-certs', 'act-skills', 'act-7'];
   let current = -1;
   const io = new IntersectionObserver(
     (entries) => {

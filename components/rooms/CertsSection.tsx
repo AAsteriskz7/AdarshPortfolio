@@ -5,7 +5,7 @@
    Either side of the receipt, the background dots gather into an A and an S (MorphDots), which
    fill in as the receipt prints; this section tells the dot field how far it has printed. */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { certifications } from '@/data/profile';
 import type { Certification } from '@/data/types';
 import type { PillarLens } from './PillarPicker';
@@ -16,7 +16,6 @@ import type { PillarLens } from './PillarPicker';
 /* ------------------------------------------------------------------ */
 
 type Lane = 'safety' | 'swe' | 'product';
-const COLOR: Record<Lane, string> = { safety: '#b26bff', swe: '#6e8bff', product: '#7dffb3' };
 /** Which pillar a certificate belongs to, from its issuer and subject. */
 function laneOf(c: Certification): Lane {
   if (c.issuer === 'BlueDot Impact' || /capabilities|safety/i.test(c.title)) return 'safety';
@@ -80,35 +79,175 @@ function Heading({ className = '' }: { className?: string }) {
 /* The printer                                                         */
 /* ------------------------------------------------------------------ */
 
-/** A thermal receipt printer: smoked lid over the paper roll, status light, feed button, and a
-    serrated cutter at the slot the paper comes out of. */
-function Printer({ width, statusRef, bodyRef }: { width: string; statusRef: React.RefObject<HTMLSpanElement | null>; bodyRef: React.RefObject<HTMLDivElement | null> }) {
+export type PrinterStyle = 'classic' | 'retro' | 'alu' | 'clear' | 'neon';
+const PRINTERS: { id: PrinterStyle; label: string; note: string }[] = [
+  { id: 'classic', label: '1 · Current', note: 'Dark body, smoked lid, feed button.' },
+  { id: 'retro', label: '2 · Retro till', note: 'A chunky beige 80s receipt printer with a green LCD counting the lines.' },
+  { id: 'alu', label: '3 · Aluminium', note: 'One brushed-metal block and a light strip that pulses while it prints.' },
+  { id: 'clear', label: '4 · See-through', note: 'Clear acrylic: watch the roll unwind, gears turn and the print head glow.' },
+  { id: 'neon', label: '5 · Neon', note: 'Glossy black with a light bar in your pillar colours that surges as it prints.' },
+];
+
+/** Status text + light, shared by the printers that show one. */
+function Status({ statusRef, tone = 'dark' }: { statusRef: React.RefObject<HTMLSpanElement | null>; tone?: 'dark' | 'light' }) {
   return (
-    <div ref={bodyRef} className="relative z-20 mx-auto" style={{ width }}>
+    <span className={`flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.18em] ${tone === 'dark' ? 'text-paper/60' : 'text-ink/60'}`}>
+      <span ref={statusRef} data-state="ready">
+        Ready
+      </span>
+      <span aria-hidden className="h-2 w-2 rounded-full bg-[#7dffb3] shadow-[0_0_10px_#7dffb3]" />
+    </span>
+  );
+}
+function Slot({ teeth = '#8a8d99' }: { teeth?: string }) {
+  return (
+    <>
+      <span aria-hidden className="absolute bottom-3 left-[5%] right-[5%] h-[9px] rounded-full bg-black shadow-[inset_0_2px_4px_rgba(0,0,0,.9)]" />
+      <span aria-hidden className="absolute bottom-[7px] left-[6%] right-[6%] h-[6px]" style={{ background: `linear-gradient(135deg, ${teeth} 25%, transparent 25%) -3px 0 / 8px 6px, linear-gradient(225deg, ${teeth} 25%, transparent 25%) -3px 0 / 8px 6px` }} />
+    </>
+  );
+}
+
+/** The printer, in one of five designs. Moving parts carry data-* hooks the receipt animates:
+    data-roll (paper roll texture), data-gear (gears), data-head (print head glow), data-lcd, data-bar. */
+function Printer({ kind, width, statusRef, bodyRef }: { kind: PrinterStyle; width: string; statusRef: React.RefObject<HTMLSpanElement | null>; bodyRef: React.RefObject<HTMLDivElement | null> }) {
+  let body: React.ReactNode;
+  if (kind === 'retro') {
+    body = (
+      <div className="relative h-[120px] rounded-[18px] border-b-[6px] border-[#b9ae94] shadow-[0_30px_70px_rgba(0,0,0,.7)]" style={{ background: 'linear-gradient(180deg, #efe8d6 0%, #ddd4bd 60%, #cfc5ab 100%)' }}>
+        <span aria-hidden className="absolute inset-x-4 top-3 h-[5px] rounded-full" style={{ background: 'repeating-linear-gradient(90deg, #b8ad92 0 6px, transparent 6px 10px)' }} />
+        <div className="absolute left-5 top-6 flex h-[46px] w-[44%] items-center rounded-md border-2 border-[#8f866f] bg-[#9fbf8f] px-3 shadow-[inset_0_2px_6px_rgba(0,0,0,.35)]">
+          <span data-lcd className="font-mono text-[13px] font-bold tracking-[0.12em] text-[#1f2b17]">
+            READY
+          </span>
+        </div>
+        <div className="absolute right-5 top-6 grid grid-cols-3 gap-1.5">
+          {['7', '8', '9', '4', '5', '6'].map((k) => (
+            <span key={k} className="grid h-[20px] w-[26px] place-items-center rounded-[4px] border-b-2 border-[#9c937b] bg-[#f7f2e4] font-mono text-[10px] text-[#5a5444]">
+              {k}
+            </span>
+          ))}
+        </div>
+        <span className="absolute bottom-[28px] left-5 font-display text-[11px] font-extrabold uppercase tracking-[0.25em] text-[#8f866f]">AS-26 · certificates</span>
+        <span className="absolute bottom-[28px] right-5">
+          <Status statusRef={statusRef} tone="light" />
+        </span>
+        <Slot teeth="#6f6857" />
+      </div>
+    );
+  } else if (kind === 'alu') {
+    body = (
+      <div className="relative h-[96px] rounded-[22px] border border-white/40 shadow-[0_30px_70px_rgba(0,0,0,.7),inset_0_1px_0_#fff]" style={{ background: 'repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 1px, transparent 1px 3px), linear-gradient(180deg, #eceef2 0%, #c4c7ce 55%, #a7abb3 100%)' }}>
+        <span aria-hidden className="absolute left-1/2 top-5 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-[#2a2b31] shadow-[inset_0_1px_2px_rgba(0,0,0,.8)]" />
+        <span className="absolute left-1/2 top-11 -translate-x-1/2 font-display text-[11px] font-bold tracking-[0.4em] text-[#6c7079]">AS</span>
+        <span className="absolute right-5 top-4">
+          <Status statusRef={statusRef} tone="light" />
+        </span>
+        <span aria-hidden className="absolute bottom-3 left-[5%] right-[5%] h-[8px] rounded-full bg-[#15161a] shadow-[inset_0_2px_4px_rgba(0,0,0,.9)]" />
+        <span aria-hidden data-bar className="absolute bottom-[1px] left-[12%] right-[12%] h-[2px] rounded-full bg-[#7dffb3] shadow-[0_0_12px_#7dffb3]" style={{ opacity: 0.25 }} />
+      </div>
+    );
+  } else if (kind === 'clear') {
+    const gears: [string, number, number][] = [
+      ['6%', 30, 1],
+      ['84%', 26, -1],
+    ];
+    body = (
+      <div className="relative h-[124px] overflow-hidden rounded-[24px] border border-white/25 shadow-[0_30px_70px_rgba(0,0,0,.6),inset_0_0_30px_rgba(125,211,255,.12)] backdrop-blur-sm" style={{ background: 'linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.02))' }}>
+        <span aria-hidden className="absolute inset-0" style={{ background: 'linear-gradient(115deg, rgba(255,255,255,.14) 0 14%, transparent 26%)' }} />
+        {/* the paper roll, unwinding */}
+        <span aria-hidden data-roll className="absolute left-[18%] right-[18%] top-4 h-[54px] rounded-full border border-black/20" style={{ background: 'repeating-linear-gradient(180deg, #f1f0ea 0 3px, #dcdad2 3px 5px)', boxShadow: 'inset 0 -10px 16px rgba(0,0,0,.35), inset 0 8px 10px rgba(255,255,255,.5)' }} />
+        {/* gears */}
+        {gears.map(([left, size, dir], i) => (
+          <span key={i} aria-hidden data-gear data-dir={dir} className="absolute top-6 rounded-full" style={{ left, width: size, height: size, background: 'repeating-conic-gradient(#9aa0ad 0 15deg, transparent 15deg 30deg)', WebkitMaskImage: 'radial-gradient(circle, transparent 28%, #000 30%)', maskImage: 'radial-gradient(circle, transparent 28%, #000 30%)' }} />
+        ))}
+        {/* the print head: glows while it burns the lines in */}
+        <span aria-hidden data-head className="absolute bottom-[26px] left-[8%] right-[8%] h-[5px] rounded-full" style={{ background: 'linear-gradient(90deg, transparent, #ff8a5b, #ffd36b, #ff8a5b, transparent)', boxShadow: '0 0 14px #ff8a5b', opacity: 0.15 }} />
+        <span className="absolute right-4 top-3">
+          <Status statusRef={statusRef} />
+        </span>
+        <Slot />
+      </div>
+    );
+  } else if (kind === 'neon') {
+    body = (
+      <div className="relative h-[100px] overflow-hidden rounded-[24px] border border-white/10 shadow-[0_30px_70px_rgba(0,0,0,.7)]" style={{ background: 'linear-gradient(180deg, #17181e, #07080a)' }}>
+        <span aria-hidden className="absolute inset-0" style={{ background: 'linear-gradient(170deg, rgba(255,255,255,.12) 0 22%, transparent 34%)' }} />
+        <span aria-hidden data-bar className="absolute left-6 right-6 top-5 h-[6px] rounded-full" style={{ background: 'linear-gradient(90deg, #b26bff, #6e8bff, #7dffb3, #b26bff) 0 0 / 200% 100%', boxShadow: '0 0 18px #6e8bff, 0 0 40px #b26bff88', opacity: 0.35 }} />
+        <span className="absolute left-6 top-9 font-display text-[11px] font-bold uppercase tracking-[0.35em] text-paper/40">Adarsh · certs</span>
+        <span className="absolute right-6 top-9">
+          <Status statusRef={statusRef} />
+        </span>
+        <Slot teeth="#6e8bff" />
+      </div>
+    );
+  } else {
+    body = (
       <div className="relative h-[104px] rounded-[26px] border border-white/10 shadow-[0_30px_70px_rgba(0,0,0,.7),inset_0_1px_0_rgba(255,255,255,.12)]" style={{ background: 'linear-gradient(180deg, #2b2c35 0%, #1b1c23 55%, #121318 100%)' }}>
-        {/* the smoked lid, with the paper roll showing through */}
         <div className="absolute left-4 right-[96px] top-3 h-[52px] overflow-hidden rounded-[16px] border border-white/10" style={{ background: 'linear-gradient(180deg, rgba(10,11,15,.9), rgba(20,22,30,.75))', boxShadow: 'inset 0 6px 14px rgba(0,0,0,.6)' }}>
           <span aria-hidden className="absolute inset-x-6 top-2 h-9 rounded-full" style={{ background: 'linear-gradient(180deg, #d9d7cf, #f1f0ea 45%, #b9b7ae)', opacity: 0.35 }} />
           <span aria-hidden className="absolute inset-0" style={{ background: 'linear-gradient(115deg, rgba(255,255,255,.12) 0 20%, transparent 32%)' }} />
         </div>
-        {/* status and feed button */}
         <div className="absolute right-4 top-3 flex w-[68px] flex-col items-end gap-2">
-          <span className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.18em] text-paper/60">
-            <span ref={statusRef} data-state="ready">
-              Ready
-            </span>
-            <span aria-hidden className="h-2 w-2 rounded-full bg-[#7dffb3] shadow-[0_0_10px_#7dffb3]" />
-          </span>
+          <Status statusRef={statusRef} />
           <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full border border-white/15 shadow-[0_3px_0_#0a0a0e,inset_0_1px_0_rgba(255,255,255,.15)]" style={{ background: 'radial-gradient(circle at 40% 35%, #3a3b45, #1c1d24)' }}>
             <span className="font-mono text-[8px] text-paper/60">FEED</span>
           </span>
         </div>
         <span className="absolute bottom-[26px] left-5 font-mono text-[9px] uppercase tracking-[0.3em] text-paper/35">AS · TP-26 thermal</span>
-        {/* the slot, and the cutter's teeth along it */}
-        <span aria-hidden className="absolute bottom-3 left-[5%] right-[5%] h-[9px] rounded-full bg-black shadow-[inset_0_2px_4px_rgba(0,0,0,.9)]" />
-        <span aria-hidden className="absolute bottom-[7px] left-[6%] right-[6%] h-[6px]" style={{ background: 'linear-gradient(135deg, #8a8d99 25%, transparent 25%) -3px 0 / 8px 6px, linear-gradient(225deg, #8a8d99 25%, transparent 25%) -3px 0 / 8px 6px' }} />
+        <Slot />
       </div>
+    );
+  }
+  return (
+    <div ref={bodyRef} className="relative z-20 mx-auto" style={{ width }}>
+      {body}
     </div>
+  );
+}
+
+export function usePrinterStyle() {
+  const [k, setK] = useState<PrinterStyle>(() => {
+    if (typeof window === 'undefined') return 'clear';
+    const q = new URLSearchParams(window.location.search).get('printer') as PrinterStyle | null;
+    return q && PRINTERS.some((x) => x.id === q) ? q : 'clear';
+  });
+  const set = (next: PrinterStyle) => {
+    setK(next);
+    const u = new URL(window.location.href);
+    u.searchParams.set('printer', next);
+    window.history.replaceState(null, '', u);
+  };
+  return [k, set] as const;
+}
+
+/** A floating menu that shows while the Certifications section is on screen. */
+export function PrinterMenu({ current, onPick }: { current: PrinterStyle; onPick: (k: PrinterStyle) => void }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const el = document.getElementById('act-certs');
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setShow(e.isIntersecting), { threshold: 0.05 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  if (!show) return null;
+  return (
+    <nav aria-label="Printer designs" className="fixed bottom-4 left-4 z-[250] grid w-[270px] gap-1.5 rounded-2xl border border-paper/10 bg-[#0e0d12]/95 p-3 text-[13px] text-paper">
+      <b className="text-sm">Printer: pick a design</b>
+      {PRINTERS.map((x) => (
+        <button
+          key={x.id}
+          type="button"
+          onClick={() => onPick(x.id)}
+          className="rounded-lg px-2.5 py-1.5 text-left outline outline-1"
+          style={{ background: current === x.id ? 'rgba(125,255,179,.14)' : 'rgba(255,255,255,.04)', outlineColor: current === x.id ? 'rgba(125,255,179,.55)' : 'rgba(255,255,255,.07)' }}
+        >
+          <b className="block">{x.label}</b>
+          <span className="text-xs text-paper/65">{x.note}</span>
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -119,7 +258,7 @@ function Printer({ width, statusRef, bodyRef }: { width: string; statusRef: Reac
 const ZIGZAG =
   'linear-gradient(-45deg, transparent 7px, #000 7px) bottom left / 14px 14px repeat-x, linear-gradient(45deg, transparent 7px, #000 7px) bottom left / 14px 14px repeat-x, linear-gradient(#000, #000) top / 100% calc(100% - 13px) no-repeat';
 
-function Receipt({ lens }: { lens: PillarLens }) {
+function Receipt({ lens, printerKind }: { lens: PillarLens; printerKind: PrinterStyle }) {
   const groups = useMemo(() => byIssuer(sorted(lens)), [lens]);
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const sec = useRef<HTMLDivElement>(null);
@@ -157,7 +296,24 @@ function Receipt({ lens }: { lens: PillarLens }) {
         status.current.dataset.state = state;
         status.current.textContent = state === 'on' ? 'Printing' : state === 'done' ? 'Done' : 'Ready';
       }
-      if (printer.current) printer.current.style.transform = moving ? `translateX(${((Math.random() - 0.5) * 1.2).toFixed(2)}px)` : 'none';
+      const pb = printer.current;
+      if (pb) {
+        pb.style.transform = moving ? `translateX(${((Math.random() - 0.5) * 1.2).toFixed(2)}px)` : 'none';
+        // moving parts: the roll unwinds, gears turn, the head and light bars glow while printing
+        const roll = pb.querySelector<HTMLElement>('[data-roll]');
+        if (roll) roll.style.backgroundPosition = `0 ${(-printed * 0.6).toFixed(1)}px`;
+        pb.querySelectorAll<HTMLElement>('[data-gear]').forEach((g) => (g.style.transform = `rotate(${(printed * 1.4 * Number(g.dataset.dir)).toFixed(1)}deg)`));
+        pb.querySelectorAll<HTMLElement>('[data-head], [data-bar]').forEach((g) => {
+          g.style.opacity = moving ? '1' : '0.3';
+          g.style.backgroundPosition = `${((printed * 0.5) % 200).toFixed(1)}% 0`;
+        });
+        const lcd = pb.querySelector<HTMLElement>('[data-lcd]');
+        if (lcd) {
+          const pct = Math.round(clamp01(printed / h) * 100);
+          const text = state === 'done' ? `TOTAL ${total} CERTS` : moving ? `PRINTING ${pct}%` : 'READY';
+          if (lcd.textContent !== text) lcd.textContent = text;
+        }
+      }
 
     },
     [lens],
@@ -170,7 +326,7 @@ function Receipt({ lens }: { lens: PillarLens }) {
 
         {/* the printer and the paper coming out of it */}
         <div className="absolute inset-x-0 top-[33vh]">
-          <Printer width={W} statusRef={status} bodyRef={printer} />
+          <Printer kind={printerKind} width={W} statusRef={status} bodyRef={printer} />
         </div>
         <div className="absolute left-1/2 top-[calc(33vh+96px)] z-10 h-[calc(67vh-96px)] -translate-x-1/2 overflow-hidden" style={{ width: `calc(${W} - 44px)` }}>
           <div
@@ -216,6 +372,6 @@ function Receipt({ lens }: { lens: PillarLens }) {
   );
 }
 
-export function CertsSection({ lens }: { lens: PillarLens }) {
-  return <Receipt lens={lens} />;
+export function CertsSection({ lens, printer = 'clear' }: { lens: PillarLens; printer?: PrinterStyle }) {
+  return <Receipt lens={lens} printerKind={printer} />;
 }

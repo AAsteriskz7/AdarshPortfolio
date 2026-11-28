@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { awards, profile } from '@/data/profile';
+import { awards } from '@/data/profile';
 import type { Project } from '@/data/types';
 import { formatMonth } from '@/lib/content';
 import s from './Overdrive.module.css';
@@ -21,7 +21,9 @@ import { NowSection } from './NowSection';
 import { ScrollCue } from './ScrollCue';
 import { CustomCursor } from './CustomCursor';
 import { SonarPlay } from './SonarPlay';
-import { CertsSection } from './CertsSection';
+import { CertsSection, PrinterMenu, usePrinterStyle } from './CertsSection';
+import { SkillsSection } from './SkillsSection';
+import { ContactSection } from './ContactSection';
 import { useExperience } from '@/components/experience/ExperienceProvider';
 import { ExperienceSection } from './ExperienceSection';
 import { ProjectsSection } from './ProjectsSection';
@@ -200,6 +202,7 @@ export function Overdrive() {
   // Act II pillar lens: re-sorts the corridor + reel. Kept in ?lens= so a link can preselect it.
   // (Overdrive only mounts in the browser, after the experience mode resolves)
   const { config: experience } = useExperience();
+  const [printerKind, setPrinterKind] = usePrinterStyle();
   const [lens, setLens] = useState<PillarLens>(() => (typeof window === 'undefined' ? 'all' : readLens()));
   const pickLens = useCallback((l: PillarLens) => {
     setLens(l);
@@ -717,6 +720,7 @@ export function Overdrive() {
       {meterPreview && <MeterPicker current={meter} />}
       <CustomCursor />
       <SonarPlay on={experience.sound} />
+      <PrinterMenu current={printerKind} onPick={setPrinterKind} />
       <main className="relative z-10 w-full">
         {/* ============================ ACT I ============================ */}
         <section id="act-1" className="relative h-[340vh] w-full">
@@ -784,82 +788,19 @@ export function Overdrive() {
 
         {/* ========================= CERTIFICATIONS ========================= */}
         <section id="act-certs" className="relative z-20 w-full">
-          <CertsSection lens={lens} />
+          <CertsSection lens={lens} printer={printerKind} />
         </section>
 
-        {/* ============================ ACT VII ============================ */}
-        <section id="act-7" className="relative z-20 overflow-hidden bg-paper py-24 text-ink sm:py-36">
+        {/* ============================= SKILLS ============================= */}
+        <section id="act-skills" className="relative z-20 mt-[18vh] w-full">
+          <SkillsSection lens={lens} />
+        </section>
+
+        {/* ============================= CONTACT ============================ */}
+        {/* dark, so the AS monogram in the background dots shows behind it */}
+        <section id="act-7" className="relative z-20 w-full">
           <span id="contact" className="absolute -top-16" aria-hidden />
-          <div className="mx-auto max-w-[1440px] px-5 sm:px-10">
-            <div className="mb-16 select-none text-center sm:mb-24">
-              <p className="mb-4 font-mono text-[11px] uppercase tracking-[0.35em] text-iris">07 // Contact</p>
-              <h2 className="leading-[0.88] tracking-tight">
-                <span className={cx(s.gpu, 'block font-display text-[13vw] font-extrabold uppercase text-ink sm:text-[9.5vw] lg:text-[8.5rem]')} data-p-x="-0.22">
-                  Start a
-                </span>
-                <span className={cx(s.gpu, 'block font-editorial text-[14vw] italic text-ink sm:text-[10.5vw] lg:text-[9.2rem]')} data-p-x="0.22">
-                  Conversation.
-                </span>
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 gap-10 border-t border-ink/15 pt-12 lg:grid-cols-12">
-              <div className="flex flex-col justify-between gap-8 lg:col-span-5">
-                <div>
-                  <p className="max-w-md text-base leading-relaxed text-ink/80 sm:text-lg">Open to internships and research roles across software engineering, AI safety and product.</p>
-                  {/* Fix: no raw email on the page — socials + a form that will go through a server route */}
-                  <div className="mt-8 divide-y divide-ink/10 rounded-2xl border border-ink/10 bg-stone/70">
-                    {profile.socials.map((x) => (
-                      <a key={x.label} href={x.url} target="_blank" rel="noreferrer" className="flex items-center justify-between px-5 py-4 font-mono text-sm transition-colors hover:text-iris">
-                        <span className="uppercase tracking-widest">{x.label}</span>
-                        <span>Open ↗</span>
-                      </a>
-                    ))}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4 border-t border-ink/10 pt-6 font-mono text-xs text-ink/70">
-                  <div>
-                    <p className="text-[10px] uppercase text-ink/40">Atlanta</p>
-                    <p className="mt-1">Georgia Tech, Class of 2028</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] uppercase text-ink/40">Remote</p>
-                    <p className="mt-1">Anywhere, any timezone</p>
-                  </div>
-                </div>
-              </div>
-
-              <form
-                className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:col-span-7"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  toast('Preview only: the form isn’t connected yet');
-                }}
-              >
-                <Field id="od-name" label="Name" placeholder="Your name" />
-                <Field id="od-email" label="Email" type="email" placeholder="you@company.com" />
-                <div className="sm:col-span-2">
-                  <label htmlFor="od-note" className="mb-2 block font-mono text-[10px] uppercase tracking-widest text-ink/60">
-                    Message
-                  </label>
-                  <textarea id="od-note" rows={4} required placeholder="Role, project, or just hello…" className="w-full resize-none rounded-xl border border-ink/15 bg-stone/60 px-4 py-3.5 text-sm text-ink outline-none transition-colors placeholder:text-ink/35 focus:border-iris" />
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-4 pt-2 sm:col-span-2">
-                  <span className="font-mono text-[11px] text-ink/55">Your message goes straight to my inbox.</span>
-                  <button type="submit" className="rounded-full bg-ink px-8 py-4 font-mono text-xs uppercase tracking-[0.2em] text-paper transition-colors hover:bg-iris active:scale-95">
-                    Send →
-                  </button>
-                </div>
-              </form>
-            </div>
-
-            <footer className="mt-20 flex flex-col items-center justify-between gap-4 border-t border-ink/15 pt-8 pb-16 font-mono text-[11px] text-ink/60 sm:flex-row">
-              <span>© 2026 Adarsh Setty</span>
-              <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="rounded-full border border-ink/20 px-5 py-2 uppercase tracking-widest transition-colors hover:bg-ink hover:text-paper">
-                Back to top ↑
-              </button>
-            </footer>
-          </div>
+          <ContactSection onSend={() => toast('Preview only: the form isn’t connected yet')} />
         </section>
       </main>
 
@@ -947,13 +888,3 @@ export function Overdrive() {
 /* Small pieces                                                        */
 /* ------------------------------------------------------------------ */
 
-function Field({ id, label, type = 'text', placeholder }: { id: string; label: string; type?: string; placeholder: string }) {
-  return (
-    <div>
-      <label htmlFor={id} className="mb-2 block font-mono text-[10px] uppercase tracking-widest text-ink/60">
-        {label}
-      </label>
-      <input id={id} type={type} required placeholder={placeholder} className="w-full rounded-xl border border-ink/15 bg-stone/60 px-4 py-3.5 text-sm text-ink outline-none transition-colors placeholder:text-ink/35 focus:border-iris" />
-    </div>
-  );
-}

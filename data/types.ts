@@ -105,6 +105,8 @@ export interface Skill {
   name: string;
   group: 'language' | 'frontend' | 'backend' | 'data' | 'ai' | 'devops' | 'product' | 'design';
   lenses: Lens[];
+  /** Hand-set strength; drives how big the skill shows on the site. */
+  level: 'core' | 'strong' | 'working';
 }
 
 export interface Writing {
