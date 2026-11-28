@@ -261,7 +261,7 @@ function Blob({ lens }: { lens: PillarLens }) {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute right-5 top-0 w-[84px] sm:right-10 md:right-[12%] md:top-1/2 md:w-[clamp(140px,13vw,210px)] md:-translate-y-1/2"
+      className="pointer-events-none relative mb-4 w-[76px] sm:w-[96px] lg:absolute lg:right-[12%] lg:top-1/2 lg:mb-0 lg:w-[clamp(140px,13vw,210px)] lg:-translate-y-1/2"
     >
       <div
         ref={look}

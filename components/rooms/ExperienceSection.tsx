@@ -136,8 +136,8 @@ function Helix({ lens }: { lens: PillarLens }) {
   return (
     <div ref={sec} className="relative" style={{ height: `${roles.length * 45 + 80}vh` }}>
       <div className="sticky top-0 h-screen overflow-hidden [perspective:1500px]">
-        <Heading className="absolute left-5 top-24 z-30 sm:left-10" />
-        <div className="absolute left-1/2 top-[56%]" style={{ transformStyle: 'preserve-3d' }}>
+        <Heading className="absolute inset-x-0 top-0 z-30 px-5 pb-12 pt-24 max-md:bg-[linear-gradient(180deg,#08090d_72%,transparent)] sm:px-10" />
+        <div className="absolute left-1/2 top-[62%] md:top-[56%]" style={{ transformStyle: 'preserve-3d' }}>
           <div ref={spiral} className="will-change-transform" style={{ transformStyle: 'preserve-3d' }}>
             {roles.map((e, i) => {
               const c = colorOf(e, lens);
@@ -170,7 +170,7 @@ function Helix({ lens }: { lens: PillarLens }) {
                     style={{ transform: `translate(-50%, calc(${y}px - 50%)) rotateY(${a}deg) translateZ(${R})`, opacity: 0.3 }}
                   >
                     <div style={{ opacity: matches(e, lens) ? 1 : 0.45 }}>
-                      <RoleCard e={e} lens={lens} className="relative min-h-[220px] w-[min(70vw,320px)]" />
+                      <RoleCard e={e} lens={lens} className="relative min-h-[200px] w-[min(64vw,320px)] md:min-h-[220px]" />
                     </div>
                   </div>
                 </div>

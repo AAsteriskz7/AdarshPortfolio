@@ -64,7 +64,7 @@ function Postcard({ onSend }: { onSend: Send }) {
   const line = 'w-full border-b border-ink/25 bg-transparent py-1.5 font-serif text-base text-ink outline-none placeholder:text-ink/35 focus:border-ink';
   return (
     <div className="mx-auto w-full max-w-[860px] [perspective:1600px]">
-      <div ref={card} className="relative aspect-[1.55] w-full transition-transform duration-[1200ms] [transform-style:preserve-3d]" style={{ transform: flipped ? 'rotateY(180deg)' : 'none' }}>
+      <div ref={card} className="relative aspect-[3/4] w-full transition-transform sm:aspect-[1.55] duration-[1200ms] [transform-style:preserve-3d]" style={{ transform: flipped ? 'rotateY(180deg)' : 'none' }}>
         {/* the picture side */}
         <div className="absolute inset-0 overflow-hidden rounded-md [backface-visibility:hidden]" style={{ background: 'radial-gradient(circle at 70% 30%, #b26bff66, transparent 50%), radial-gradient(circle at 20% 80%, #6e8bff66, transparent 55%), radial-gradient(circle at 50% 50%, #7dffb333, transparent 60%), #0d0e14' }}>
           <p className="absolute bottom-6 left-8 font-display text-[9vw] font-black uppercase leading-[0.85] tracking-tight text-paper sm:text-7xl">
@@ -75,8 +75,8 @@ function Postcard({ onSend }: { onSend: Send }) {
           <span className="absolute right-6 top-6 font-mono text-[11px] uppercase tracking-[0.25em] text-paper/60">Adarsh Setty · {new Date().getFullYear()}</span>
         </div>
         {/* the writing side */}
-        <form onSubmit={send()} className="absolute inset-0 grid grid-cols-2 gap-6 rounded-md bg-[#f4f1e8] p-6 text-ink [backface-visibility:hidden] [transform:rotateY(180deg)] sm:p-8">
-          <div className="flex flex-col border-r border-ink/20 pr-6">
+        <form onSubmit={send()} className="absolute inset-0 grid grid-rows-[1fr_auto] gap-4 rounded-md bg-[#f4f1e8] p-5 text-ink [backface-visibility:hidden] [transform:rotateY(180deg)] sm:grid-cols-2 sm:grid-rows-1 sm:gap-6 sm:p-8">
+          <div className="flex min-h-0 flex-col border-b border-ink/20 pb-3 sm:border-b-0 sm:border-r sm:pb-0 sm:pr-6">
             <textarea
               value={d.message}
               onChange={set('message')}
@@ -88,8 +88,8 @@ function Postcard({ onSend }: { onSend: Send }) {
             <span className="mt-2 font-mono text-[11px] text-[#c0392b]">{err}</span>
           </div>
           <div className="relative flex flex-col justify-end gap-3">
-            <span aria-hidden className="absolute right-0 top-0 grid h-20 w-16 place-items-center border-2 border-dashed border-[#6e8bff] font-display text-2xl font-black text-[#6e8bff]">AS</span>
-            <span aria-hidden className="absolute right-12 top-10 h-20 w-20 rounded-full border-2 border-[#b26bff]/60" />
+            <span aria-hidden className="absolute right-0 top-0 hidden h-20 w-16 place-items-center border-2 border-dashed border-[#6e8bff] font-display text-2xl font-black text-[#6e8bff] sm:grid">AS</span>
+            <span aria-hidden className="absolute right-12 top-10 hidden h-20 w-20 rounded-full border-2 border-[#b26bff]/60 sm:block" />
             <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/50">To</p>
             <p className="font-serif text-xl">Adarsh Setty, Atlanta GA</p>
             <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.2em] text-ink/50">From</p>
@@ -121,10 +121,10 @@ export function ContactSection({ onSend }: { onSend: Send }) {
       </div>
       <Postcard onSend={onSend} />
       <Socials className="mx-auto mt-12 grid max-w-[860px] sm:grid-cols-3 sm:gap-x-8" />
-      <div className="mx-auto mt-20 flex max-w-[1200px] flex-col gap-4 border-t border-paper/10 pt-8 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mx-auto mt-20 flex max-w-[1200px] flex-col gap-4 border-t border-paper/10 pt-8 lg:flex-row lg:items-center lg:justify-between">
         <Where />
         <span className="font-mono text-[11px] text-paper/45">© {new Date().getFullYear()} Adarsh Setty</span>
-        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="self-start rounded-full border border-paper/20 px-5 py-2 font-mono text-[11px] uppercase tracking-widest text-paper/70 transition-colors hover:bg-paper hover:text-ink sm:self-auto">
+        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="self-start whitespace-nowrap rounded-full border border-paper/20 px-5 py-2 font-mono text-[11px] uppercase tracking-widest text-paper/70 transition-colors hover:bg-paper hover:text-ink lg:self-auto">
           Back to top ↑
         </button>
       </div>

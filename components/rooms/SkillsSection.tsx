@@ -89,7 +89,7 @@ function Heading({ className = '' }: { className?: string }) {
 
 /** The evidence for the book in hand. */
 function Proof({ r }: { r: Row | null }) {
-  if (!r) return <p className="pt-4 text-sm text-paper/45">Hover a book to see what backs it up.</p>;
+  if (!r) return <p className="pt-4 text-sm text-paper/45">Hover or tap a book to see what backs it up.</p>;
   const bits = [
     r.uses.length
       ? `${r.uses.length} project${r.uses.length > 1 ? 's' : ''} (${r.uses
@@ -207,22 +207,25 @@ function sortBooks(rows: Row[], key: SortKey) {
 const bookW = (r: Row) => SIZE[r.level].w + 3;
 
 type ShelfLine = { key: string; books: Row[] };
-/** Two shelves of one continuous run, split at the midpoint by width. */
-function twoRuns(books: Row[]): ShelfLine[] {
+/** Split one run of books into as few shelves as fit `maxW`, each about the same width. */
+function toShelves(books: Row[], maxW: number): ShelfLine[] {
   const total = books.reduce((n, r) => n + bookW(r), 0);
-  let used = 0;
-  let cut = books.length;
-  for (let i = 0; i < books.length; i++) {
-    used += bookW(books[i]);
-    if (used >= total / 2) {
-      cut = i + 1;
-      break;
+  const count = Math.max(2, Math.ceil(total / Math.max(200, maxW)));
+  const target = total / count;
+  const out: ShelfLine[] = [];
+  let cur: Row[] = [];
+  let w = 0;
+  books.forEach((r) => {
+    if (w + bookW(r) / 2 > target && cur.length && out.length < count - 1) {
+      out.push({ key: `s${out.length}`, books: cur });
+      cur = [];
+      w = 0;
     }
-  }
-  return [
-    { key: 'a', books: books.slice(0, cut) },
-    { key: 'b', books: books.slice(cut) },
-  ];
+    cur.push(r);
+    w += bookW(r);
+  });
+  if (cur.length) out.push({ key: `s${out.length}`, books: cur });
+  return out;
 }
 /* ------------------------------------------------------------------ */
 /* The bookcase                                                        */
@@ -236,7 +239,16 @@ export function SkillsSection({ lens }: { lens: PillarLens }) {
   const [hover, setHover] = useState<Row | null>(null);
   const [sort, setSort] = useState<SortKey>('area');
   const wrap = useRef<HTMLDivElement>(null);
-  const shelves = useMemo(() => twoRuns(sortBooks(rows, sort)), [rows, sort]);
+  // how wide the case is, so the shelves wrap to fit (more, shorter shelves on narrow screens)
+  const [caseW, setCaseW] = useState(1200);
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setCaseW(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const shelves = useMemo(() => toShelves(sortBooks(rows, sort), caseW - 48), [rows, sort, caseW]);
 
   // re-shelving: every book slides from where it was to where it's going (FLIP)
   const last = useRef(new Map<string, DOMRect>());

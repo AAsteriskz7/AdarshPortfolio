@@ -201,7 +201,7 @@ function Receipt({ lens }: { lens: PillarLens }) {
         <div className="absolute left-1/2 top-[calc(33vh+96px)] z-10 h-[calc(67vh-96px)] -translate-x-1/2 overflow-hidden" style={{ width: `calc(${W} - 44px)` }}>
           <div
             ref={paper}
-            className="px-7 pb-12 pt-6 font-mono text-[15px] leading-relaxed text-ink shadow-[0_10px_30px_rgba(0,0,0,.5)]"
+            className="px-4 pb-12 pt-6 font-mono text-[12px] leading-relaxed text-ink shadow-[0_10px_30px_rgba(0,0,0,.5)] sm:px-7 sm:text-[15px]"
             style={{
               background: 'repeating-linear-gradient(0deg, rgba(0,0,0,.018) 0 1px, transparent 1px 3px), linear-gradient(90deg, #e9e7df, #f4f3ee 12%, #f4f3ee 88%, #e5e3da)',
               WebkitMaskImage: ZIGZAG,
