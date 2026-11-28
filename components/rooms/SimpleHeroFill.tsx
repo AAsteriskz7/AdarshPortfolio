@@ -34,10 +34,10 @@ export function Numbers({ className = '' }: { className?: string }) {
     <div className={`flex gap-[clamp(20px,3vw,48px)] ${className}`}>
       {stats.map((s) => (
         <div key={s.label}>
-          <p className="font-[family-name:var(--serif)] text-[clamp(36px,4vw,64px)] leading-none" style={{ color: s.color }}>
+          <p className="font-[family-name:var(--serif)] text-[clamp(40px,5.8vw,96px)] leading-none" style={{ color: s.color }}>
             {s.n}
           </p>
-          <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--ink)] opacity-60">{s.label}</p>
+          <p className="mt-1 font-mono text-[11px] uppercase md:mt-2 md:text-[13px] tracking-[0.18em] text-[var(--ink)] opacity-75">{s.label}</p>
         </div>
       ))}
     </div>

@@ -1,43 +1,23 @@
 'use client';
 
 import { useRef } from 'react';
-import Link from 'next/link';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import { useGSAP } from '@gsap/react';
-import { awards, experience, profile, projects } from '@/data/profile';
-import { bulletsFor, byTier, formatMonth, upToTier } from '@/lib/content';
 import { DEFAULT_SIMPLE_STYLE, type SimpleStyle } from '@/lib/simpleStyles';
-import { Plate, type PlateVariant } from './Plate';
 import s from './Monograph.module.css';
 import { HeroPhoto, INK, LiveLine, tricolour } from './SimpleHero';
 import { Numbers } from './SimpleHeroFill';
+import { SimpleSections } from './SimpleSections';
 
 gsap.registerPlugin(ScrollTrigger, SplitText, useGSAP);
 
-/* Atelier · Gallery Monograph — exhibition catalogue on warm paper, rebuilt with
-   deep multi-layer parallax: every section has 3–5 planes moving at different
-   speeds, the pointer tilts the hero planes, and scroll velocity shears the type.
-   Images kept deliberately small. */
-
-const VARIANT: Record<string, PlateVariant> = {
-  'autotrade-v4': 'candles',
-  opencal: 'rings',
-  'wc26-monte-carlo': 'grid',
-  buzzsort: 'bars',
-  digitaltwin: 'contours',
-  wattsthematter: 'contours',
-};
-const works = byTier(upToTier(projects, 1));
-const flagship = projects.find((p) => p.id === 'autotrade-v4')!;
-const pad2 = (n: number) => String(n).padStart(2, '0');
+/* Simple mode: warm paper and calm type. The hero (name, live line, taped photo, numbers), the
+   three principles, then the same sections as Advanced (see SimpleSections). */
 
 export function Monograph({ look = DEFAULT_SIMPLE_STYLE }: { look?: SimpleStyle }) {
   const root = useRef<HTMLDivElement>(null);
-  // Artwork palettes follow the chosen look: dark plates (ink) and light plates (tint)
-  const P = { bg: look.ink, fg: look.paper, accent: look.accent, accent2: look.accent2 };
-  const PL = { bg: look.tint, fg: look.ink, accent: look.accent, accent2: look.accent2 };
   const vars = { '--paper': look.paper, '--ink': look.ink, '--iris': look.accent, '--serif': look.display } as React.CSSProperties;
 
   useGSAP(
@@ -64,59 +44,53 @@ export function Monograph({ look = DEFAULT_SIMPLE_STYLE }: { look?: SimpleStyle 
           const hero = { trigger: '[data-hero]', start: 'top top', end: 'bottom bottom', scrub: true };
           gsap.to('[data-hero-grid]', { yPercent: 18 * depth, ease: 'none', scrollTrigger: hero });
           gsap.fromTo('[data-hero-num]', { scale: 0.9, opacity: 0.9 }, { scale: 1.9, yPercent: 30 * depth, opacity: 0, ease: 'none', scrollTrigger: hero });
-          gsap.to('[data-line="1"]', { xPercent: -34 * depth, yPercent: -40 * depth, ease: 'none', scrollTrigger: hero });
-          gsap.to('[data-line="2"]', { xPercent: 26 * depth, yPercent: 30 * depth, ease: 'none', scrollTrigger: hero });
+          // the name lifts gently as you scroll (no sideways split)
+          // the name floats up with the rest, so no gap opens beneath it
+          gsap.to('[data-line="1"]', { y: () => -window.innerHeight * 0.32 * depth, ease: 'none', scrollTrigger: { ...hero, invalidateOnRefresh: true } });
+          gsap.to('[data-line="2"]', { y: () => -window.innerHeight * 0.3 * depth, ease: 'none', scrollTrigger: { ...hero, invalidateOnRefresh: true } });
+          // everything else drifts at its own speed, so the page feels layered
+          // the photo doesn't drift: it fades away as you start scrolling
+          gsap.to('.hero-photo', { opacity: 0, scale: 0.94, ease: 'none', scrollTrigger: { ...hero, end: 'top -25%' } });
+          gsap.to('.hero-liveline', { y: () => -window.innerHeight * 0.3 * depth, ease: 'none', scrollTrigger: { ...hero, invalidateOnRefresh: true } });
+          gsap.to('.hero-nums', { y: () => -window.innerHeight * 0.34 * depth, ease: 'none', scrollTrigger: { ...hero, invalidateOnRefresh: true } });
+          // and they arrive on load: the photo is placed and taped, the line and numbers rise in
+          gsap.from('.hero-photo', { y: -90, rotate: -10, opacity: 0, duration: 1.1, delay: 0.35, ease: 'back.out(1.6)' });
+          gsap.from('.hero-liveline', { x: -30, opacity: 0, duration: 0.9, delay: 0.55, ease: 'power3.out' });
+          gsap.from('.hero-nums > *', { y: 40, opacity: 0, duration: 0.8, delay: 0.75, stagger: 0.12, ease: 'power3.out' });
           gsap.to('[data-hero-meta]', { opacity: 0, y: -60, ease: 'none', scrollTrigger: { ...hero, end: 'top -30%' } });
           // Name clears out before the statement arrives so the two never overlap
-          gsap.to('[data-line]', { opacity: 0, ease: 'none', scrollTrigger: { ...hero, start: 'top -18%', end: 'top -42%' } });
+          // (no fade-out: the hero scrolls away into the principles, so there's no empty stretch)
           // Statement fades in once the name has split apart (hero scrolls ~90vh while pinned)
-          gsap.fromTo('[data-hero-statement]', { opacity: 0, y: 80, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, ease: 'none', scrollTrigger: { ...hero, start: 'top -35%', end: 'top -75%' } });
+          /* ---------- principles: each line comes in on its own as you scroll ---------- */
+          const pr = { trigger: '[data-principles]', scrub: true };
+          const pinLen = () => {
+            const el = document.querySelector<HTMLElement>('[data-principles]');
+            return el ? el.offsetHeight - window.innerHeight : 0;
+          };
+          gsap.utils.toArray<HTMLElement>('[data-principle]').forEach((el, i) => {
+            const from = [-90, 0, 90][i] ?? 0;
+            gsap.fromTo(
+              el,
+              { opacity: 0, x: from, y: i === 1 ? 70 : 30, filter: 'blur(8px)' },
+              {
+                opacity: 1,
+                x: 0,
+                y: 0,
+                filter: 'blur(0px)',
+                ease: 'power2.out',
+                // all three land within the first ~60% of the pinned stretch, then it holds so you can read them
+                // line 1 arrives as the section scrolls in; 2 and 3 follow inside the pin; then a short hold
+                scrollTrigger:
+                  i === 0
+                    ? { ...pr, start: 'top 98%', end: 'top 35%' }
+                    : { ...pr, start: () => `top+=${pinLen() * (i === 1 ? 0 : 0.42)} top`, end: () => `top+=${pinLen() * (i === 1 ? 0.4 : 0.85)} top`, invalidateOnRefresh: true },
+              },
+            );
+          });
           gsap.utils.toArray<HTMLElement>('[data-hero-plate]').forEach((el) => {
             const sp = Number(el.dataset.speed);
             gsap.to(el, { y: () => -sp * window.innerHeight * depth, rotate: Number(el.dataset.rot), ease: 'none', scrollTrigger: hero });
           });
-
-          /* ---------- generic vertical parallax: [data-speed] ---------- */
-          gsap.utils.toArray<HTMLElement>('[data-speed]:not([data-hero-plate])').forEach((el) => {
-            const sp = Number(el.dataset.speed) * depth;
-            gsap.fromTo(
-              el,
-              { y: () => sp * 220 },
-              { y: () => -sp * 220, rotate: Number(el.dataset.rot || 0), ease: 'none', scrollTrigger: { trigger: el, start: 'top bottom', end: 'bottom top', scrub: true, invalidateOnRefresh: true } },
-            );
-          });
-
-          /* ---------- horizontal drift: [data-hspeed] ---------- */
-          gsap.utils.toArray<HTMLElement>('[data-hspeed]').forEach((el) => {
-            const sp = Number(el.dataset.hspeed);
-            gsap.fromTo(el, { xPercent: sp * 20 }, { xPercent: -sp * 20, ease: 'none', scrollTrigger: { trigger: el, start: 'top bottom', end: 'bottom top', scrub: true } });
-          });
-
-          /* ---------- statement: words ink in ---------- */
-          const split = SplitText.create('[data-statement]', { type: 'words' });
-          gsap.from(split.words, { opacity: 0.12, stagger: 0.1, ease: 'none', scrollTrigger: { trigger: '[data-statement]', start: 'top 80%', end: 'bottom 50%', scrub: true } });
-
-          /* ---------- facts count up ---------- */
-          gsap.utils.toArray<HTMLElement>('[data-count]').forEach((el) => {
-            const to = Number(el.dataset.count);
-            const o = { v: 0 };
-            gsap.to(o, { v: to, duration: 1.6, ease: 'power3.out', scrollTrigger: { trigger: el, start: 'top 85%' }, onUpdate: () => (el.textContent = pad2(Math.round(o.v))) });
-          });
-
-          /* ---------- case study ---------- */
-          gsap.fromTo('[data-flag-plate]', { clipPath: 'inset(22% 22% 22% 22%)' }, { clipPath: 'inset(0% 0% 0% 0%)', ease: 'none', scrollTrigger: { trigger: '[data-flag]', start: 'top 85%', end: 'top 15%', scrub: true } });
-          gsap.fromTo('[data-flag-plate] svg', { scale: 1.35, yPercent: 10 }, { scale: 1, yPercent: -10, ease: 'none', scrollTrigger: { trigger: '[data-flag]', start: 'top bottom', end: 'bottom top', scrub: true } });
-          gsap.fromTo('[data-flag-word="1"]', { xPercent: -30 * depth }, { xPercent: 0, ease: 'none', scrollTrigger: { trigger: '[data-flag]', start: 'top bottom', end: 'top 30%', scrub: true } });
-          gsap.fromTo('[data-flag-word="2"]', { xPercent: 60 * depth }, { xPercent: 0, ease: 'none', scrollTrigger: { trigger: '[data-flag]', start: 'top bottom', end: 'top 30%', scrub: true } });
-          gsap.from('[data-flag-item]', { opacity: 0, y: 30, stagger: 0.08, duration: 0.9, ease: 'power3.out', scrollTrigger: { trigger: '[data-flag-body]', start: 'top 70%' } });
-
-          /* ---------- footer: two lines converge ---------- */
-          gsap.fromTo('[data-foot="1"]', { xPercent: -40 * depth }, { xPercent: 0, ease: 'none', scrollTrigger: { trigger: '[data-foot-wrap]', start: 'top bottom', end: 'bottom 80%', scrub: true } });
-          gsap.fromTo('[data-foot="2"]', { xPercent: 40 * depth }, { xPercent: 0, ease: 'none', scrollTrigger: { trigger: '[data-foot-wrap]', start: 'top bottom', end: 'bottom 80%', scrub: true } });
-
-          /* ---------- scroll velocity shears the big type ---------- */
-          const skewTo = gsap.quickTo('[data-skew]', 'skewY', { duration: 0.6, ease: 'power3' });
-          ScrollTrigger.create({ onUpdate: (self) => skewTo(gsap.utils.clamp(-3, 3, self.getVelocity() / -500)) });
 
           /* ---------- pointer: hero planes tilt by depth ---------- */
           if (fine && desktop) {
@@ -139,25 +113,6 @@ export function Monograph({ look = DEFAULT_SIMPLE_STYLE }: { look?: SimpleStyle 
         },
       );
 
-      /* ---------- desktop: pinned horizontal gallery with its own depth ---------- */
-      mm.add('(min-width: 900px) and (prefers-reduced-motion: no-preference)', () => {
-        const track = root.current!.querySelector<HTMLElement>('[data-track]')!;
-        const distance = () => track.scrollWidth - window.innerWidth;
-        const scroll = gsap.to(track, {
-          x: () => -distance(),
-          ease: 'none',
-          scrollTrigger: { trigger: '[data-gallery]', start: 'top top', end: () => `+=${distance()}`, pin: true, scrub: 1, invalidateOnRefresh: true },
-        });
-        gsap.to('[data-gallery-progress]', { scaleX: 1, ease: 'none', scrollTrigger: { trigger: '[data-gallery]', start: 'top top', end: () => `+=${distance()}`, scrub: true } });
-        // Background word runs slower than the cards
-        gsap.to('[data-gallery-bg]', { xPercent: -30, ease: 'none', scrollTrigger: { trigger: '[data-gallery]', start: 'top top', end: () => `+=${distance()}`, scrub: true } });
-        // Cards bob on alternating vertical lanes; artwork pans inside each frame
-        gsap.utils.toArray<HTMLElement>('[data-card]').forEach((card, i) => {
-          gsap.fromTo(card, { y: i % 2 ? 70 : -40 }, { y: i % 2 ? -50 : 60, ease: 'none', scrollTrigger: { trigger: card, containerAnimation: scroll, start: 'left right', end: 'right left', scrub: true } });
-          const art = card.querySelector('svg');
-          if (art) gsap.fromTo(art, { xPercent: -10, scale: 1.2 }, { xPercent: 10, scale: 1.2, ease: 'none', scrollTrigger: { trigger: card, containerAnimation: scroll, start: 'left right', end: 'right left', scrub: true } });
-        });
-      });
     },
     { scope: root },
   );
@@ -186,21 +141,11 @@ export function Monograph({ look = DEFAULT_SIMPLE_STYLE }: { look?: SimpleStyle 
           </h1>
           {/* the line, photo and numbers leave with the name, so the principles get the stage */}
           <div data-line="extras" className="pointer-events-none absolute inset-0 z-10 [&>*]:pointer-events-auto">
-            <LiveLine className="absolute left-[clamp(20px,3.6vw,48px)] top-[22%] z-10 max-w-[80vw] font-mono text-[15px] text-[var(--ink)] sm:text-xl" />
-            <HeroPhoto className={`absolute right-[7%] top-[24%] z-10 hidden rotate-[2deg] text-[var(--ink)] md:block w-[clamp(200px,24vw,360px)]`} />
-            <Numbers className="absolute bottom-[12%] right-[7%] z-10 hidden md:flex" />
+            <LiveLine className="hero-liveline absolute left-[clamp(20px,3.6vw,48px)] top-[22%] z-10 max-w-[80vw] font-mono text-[15px] text-[var(--ink)] sm:text-xl" />
+            <HeroPhoto className={`hero-photo absolute right-[7%] top-[31%] z-10 w-[40vw] rotate-[2deg] text-[var(--ink)] md:top-[24%] md:w-[clamp(230px,27vw,400px)]`} />
+            <Numbers className="hero-nums absolute left-[clamp(20px,3.6vw,48px)] top-[32%] z-10 !flex-col !gap-3 md:bottom-[12%] md:left-auto md:right-[7%] md:top-auto md:!flex-row md:!gap-[clamp(20px,3vw,48px)]" />
           </div>
 
-          <p data-hero-statement className={s.heroStatement}>
-            {/* the same three principles as the Advanced hero, one per pillar colour */}
-            <span className={s.statementText}>
-              {(['Automate the tedious.', 'Execute in parallel.', 'Waste zero cycles.'] as const).map((line, i) => (
-                <span key={line} className="block" style={{ color: [INK.swe, INK.safety, INK.product][i] }}>
-                  {i === 1 ? <em>{line}</em> : line}
-                </span>
-              ))}
-            </span>
-          </p>
 
           <div data-hero-meta className={s.heroFoot}>
             <span aria-hidden />
@@ -211,129 +156,38 @@ export function Monograph({ look = DEFAULT_SIMPLE_STYLE }: { look?: SimpleStyle 
         </div>
       </section>
 
-      {/* ---------- Practice ---------- */}
-      <section id="practice" className={s.practice}>
-        <div data-hspeed="1.2" className={s.ghostWord} aria-hidden>
-          Practice — Practice — Practice
-        </div>
-        <div data-speed="1.3" data-rot="8" className={`${s.drift} ${s.d1}`} aria-hidden>
-          <Plate seed="p1" variant="bars" {...P} />
-        </div>
-        <div data-speed="-0.8" data-rot="-6" className={`${s.drift} ${s.d2}`} aria-hidden>
-          <Plate seed="p2" variant="rings" {...PL} />
-        </div>
+      {/* ---------- Principles: their own section, each line arriving as you scroll ---------- */}
+      <section data-principles className="relative" style={{ height: '175vh' }}>
+        <div className="sticky top-0 flex h-screen items-center justify-center overflow-hidden px-[var(--pad)] font-[family-name:var(--serif)] tracking-[-0.015em]">
 
-        <span className={s.sectionNo}>01 — Practice</span>
-        {/* Draft copy */}
-        <p data-statement data-skew className={s.statement}>
-          I build systems that run unattended: trading engines, AI pipelines, and the products people use around them.
-        </p>
-        <dl className={s.facts}>
-          <div data-speed="0.15">
-            <dt>Roles</dt>
-            <dd data-count={experience.length}>{pad2(experience.length)}</dd>
-          </div>
-          <div data-speed="0.35">
-            <dt>Projects</dt>
-            <dd data-count={projects.length}>{pad2(projects.length)}</dd>
-          </div>
-          <div data-speed="0.55">
-            <dt>Awards</dt>
-            <dd data-count={awards.length}>{pad2(awards.length)}</dd>
-          </div>
-          <div data-speed="0.75">
-            <dt>Based in</dt>
-            <dd className={s.ddSmall}>Atlanta</dd>
-          </div>
-        </dl>
+            {/* the same three principles as the Advanced hero, one per pillar colour, staggered
+                across the full width so they fill the stage */}
+            <span className="block text-left" style={{ fontSize: 'clamp(52px, 8.6vw, 168px)', width: 'min(1500px, 84vw)' }}>
+              {(
+                [
+                  ['Automate the tedious.', 'If a script can do it, a script should.', 'justify-start'],
+                  ['Execute in parallel.', 'Many things moving at once, none of them waiting.', 'justify-center'],
+                  ['Waste zero cycles.', 'Lean systems, nothing idling, nothing wasted.', 'justify-end'],
+                ] as const
+              ).map(([line, gloss, align], i) => (
+                <span key={line} data-principle className={`flex ${align} py-[0.04em]`}>
+                  <span className="relative">
+                    <span className="absolute -left-[1.7em] top-[0.42em] font-mono font-semibold tracking-[0.12em] max-md:hidden" style={{ fontSize: 20, color: [INK.swe, INK.safety, INK.product][i] }}>
+                      0{i + 1}
+                    </span>
+                    <span className="block leading-[0.95]" style={{ color: [INK.swe, INK.safety, INK.product][i] }}>
+                      {i === 1 ? <em>{line}</em> : line}
+                    </span>
+                    <span className="mt-3 block font-sans text-[clamp(17px,1.55vw,24px)] font-medium not-italic leading-snug tracking-normal text-[var(--ink)] opacity-80">{gloss}</span>
+                  </span>
+                </span>
+              ))}
+            </span>
+                  </div>
       </section>
 
-      {/* ---------- Gallery ---------- */}
-      <section id="works" data-gallery className={s.gallery}>
-        <div data-gallery-bg className={s.galleryBg} aria-hidden>
-          Selected Works — Selected Works — Selected Works
-        </div>
-        <div className={s.galleryHead}>
-          <span className={s.sectionNo}>02 — Selected Works</span>
-          <span className={s.count}>({pad2(works.length)})</span>
-        </div>
-        <div data-track className={s.track}>
-          {works.map((p, i) => (
-            <article data-card className={s.card} key={p.id}>
-              <div className={s.cardPlate}>
-                <Plate seed={p.id} variant={VARIANT[p.id] ?? 'contours'} {...(i % 2 ? PL : P)} />
-              </div>
-              <div className={s.cardMeta}>
-                <span>No. {pad2(i + 1)}</span>
-                <span>{p.date ? formatMonth(p.date) : ''}</span>
-              </div>
-              <h3 className={s.cardTitle}>{p.title}</h3>
-              <p className={s.cardSummary}>{p.summary}</p>
-              <p className={s.stack}>{p.stack.slice(0, 4).join(' · ')}</p>
-            </article>
-          ))}
-        </div>
-        <div className={s.progress} aria-hidden>
-          <i data-gallery-progress />
-        </div>
-      </section>
-
-      {/* ---------- Case study ---------- */}
-      <section data-flag className={s.flag}>
-        <div className={s.flagMedia}>
-          <div className={s.flagPlate} data-flag-plate>
-            <Plate seed="flag" variant="candles" {...P} />
-          </div>
-          <div data-speed="1.4" data-rot="-8" className={`${s.satellite} ${s.s1}`} aria-hidden>
-            <Plate seed="sat1" variant="grid" {...PL} />
-          </div>
-          <div data-speed="-0.9" data-rot="10" className={`${s.satellite} ${s.s2}`} aria-hidden>
-            <Plate seed="sat2" variant="bars" {...P} />
-          </div>
-        </div>
-        <div className={s.flagBody} data-flag-body>
-          <span data-flag-item className={s.sectionNo}>
-            03 — Case Study
-          </span>
-          <h2 data-skew className={s.flagTitle}>
-            <span data-flag-word="1">AutoTrade</span>
-            <em data-flag-word="2">V4</em>
-          </h2>
-          <p data-flag-item className={s.flagSummary}>
-            {flagship.summary}
-          </p>
-          <ol className={s.bullets}>
-            {bulletsFor(flagship.bullets, 'all', 4).map((b) => (
-              <li data-flag-item key={b.label}>
-                <span>{b.label}</span>
-                <p>{b.text}</p>
-              </li>
-            ))}
-          </ol>
-          <p data-flag-item className={s.stack}>
-            {flagship.stack.join(' · ')}
-          </p>
-          <Link data-flag-item href="/work/autotrade-v4" className={s.caseLink}>
-            Read the full case study →
-          </Link>
-        </div>
-      </section>
-
-      {/* ---------- Contact ---------- */}
-      <footer id="contact" className={s.foot}>
-        <span className={s.sectionNo}>04 — Contact</span>
-        <p data-foot-wrap data-skew className={s.footBig}>
-          <span data-foot="1">Let’s build</span>
-          <em data-foot="2">something.</em>
-        </p>
-        <div className={s.footRow}>
-          {profile.socials.map((x) => (
-            <a key={x.label} href={x.url} target="_blank" rel="noreferrer">
-              {x.label} ↗
-            </a>
-          ))}
-        </div>
-      </footer>
+      {/* ---------- Everything else: the same sections as Advanced, in Simple's style ---------- */}
+      <SimpleSections onSend={() => {}} />
     </div>
   );
 }

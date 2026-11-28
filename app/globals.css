@@ -109,3 +109,28 @@ body {
 @keyframes marquee {
   to { transform: translateX(-50%); }
 }
+
+/* Simple hero mascot: a little bob when poked */
+@keyframes mascotBob {
+  0% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-10px) scale(1.04, .97); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+/* Simple Now option: cards hanging on a line sway a little */
+@keyframes swing {
+  0%, 100% { transform: rotate(-2.2deg); }
+  50% { transform: rotate(2.2deg); }
+}
+
+/* Simple Now board: little equaliser bars */
+@keyframes eq {
+  from { transform: scaleY(0.25); }
+  to { transform: scaleY(1); }
+}
+
+/* Simple: cards rising in when swapped */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}

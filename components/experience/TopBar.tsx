@@ -10,7 +10,7 @@ import s from './TopBar.module.css';
    colours follow the room (data-tone). Transparent at the top, solid once you scroll. */
 
 const ROOMS = [
-  { href: '/work/autotrade-v4', label: 'Work', match: (p: string) => p.startsWith('/work') },
+  { href: '/work', label: 'Work', match: (p: string) => p.startsWith('/work') },
   { href: '/writing', label: 'Writing', match: (p: string) => p.startsWith('/writing') },
   { href: '/photography', label: 'Photography', match: (p: string) => p.startsWith('/photography') },
 ];
@@ -19,6 +19,7 @@ function toneFor(path: string, mode: string) {
   if (path === '/') return mode === 'advanced' ? 'overdrive' : 'monograph';
   if (path.startsWith('/writing')) return 'press';
   if (path.startsWith('/photography')) return 'darkroom';
+  if (path === '/work') return 'monograph'; // the archive is on Simple's paper
   if (path.startsWith('/work')) return 'blueprint';
   return 'monograph';
 }

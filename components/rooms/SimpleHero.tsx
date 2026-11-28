@@ -104,7 +104,7 @@ export function LiveLine({ className = '' }: { className?: string }) {
   );
 }
 
-const TAPE: React.CSSProperties = {
+export const TAPE: React.CSSProperties = {
   background: 'repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 2px, transparent 2px 6px), linear-gradient(180deg, rgba(240,226,190,.82), rgba(226,208,165,.78))',
   boxShadow: '0 1px 2px rgba(20,19,26,.18)',
   clipPath: 'polygon(2% 8%, 98% 0, 100% 92%, 0 100%)',

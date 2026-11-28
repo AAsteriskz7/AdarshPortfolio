@@ -73,7 +73,7 @@
 /* ---------- hero: tall wrapper, sticky stage ---------- */
 .heroWrap {
   position: relative;
-  height: 190vh;
+  height: 125vh; /* a short hold for the name to split, then straight into the principles */
 }
 .hero {
   position: sticky;
@@ -202,8 +202,9 @@
   z-index: 7;
   display: grid;
   place-content: center;
+  justify-items: center;
   gap: 18px;
-  padding: 0 var(--pad);
+  padding: 0 calc(var(--pad) + 3vw);
   text-align: center;
   font-family: var(--serif);
   font-size: clamp(40px, 5.6vw, 96px);

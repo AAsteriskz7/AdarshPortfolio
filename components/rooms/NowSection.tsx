@@ -15,7 +15,7 @@ import type { PillarLens } from './PillarPicker';
 /* ------------------------------------------------------------------ */
 
 type Lane = 'swe' | 'safety' | 'product';
-type NowItem = {
+export type NowItem = {
   id: string;
   kind: 'Role' | 'Project';
   name: string;
@@ -30,7 +30,7 @@ type NowItem = {
 
 const COLOR: Record<Lane, string> = { swe: '#6e8bff', safety: '#b26bff', product: '#7dffb3' };
 
-const ITEMS: NowItem[] = [
+export const ITEMS: NowItem[] = [
   {
     id: 'aisi-ops',
     kind: 'Role',
