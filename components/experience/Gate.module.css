@@ -81,8 +81,9 @@
     radial-gradient(50% 40% at 10% 100%, rgba(125, 255, 179, 0.12), transparent 70%),
     radial-gradient(circle, rgba(241, 240, 234, 0.22) 1px, transparent 1.6px),
     radial-gradient(circle, rgba(110, 139, 255, 0.35) 1px, transparent 1.6px);
-  background-size: auto, auto, 26px 26px, 61px 61px;
-  background-position: 0 0, 0 0, 0 0, 13px 7px;
+  /* one grid: every dot 26px apart, every third one along each line lit blue (78 = 3 x 26) */
+  background-size: auto, auto, 26px 26px, 78px 78px;
+  background-position: 0 0, 0 0, 0 0, 0 0;
 }
 .half > * {
   position: relative;
@@ -321,7 +322,7 @@
   transform: rotate(15deg) translate(12%, 6%);
 }
 
-/* ---------- Advanced: a chrome knot, an orbit and a glow ---------- */
+/* ---------- Advanced: a chrome knot and a glow ---------- */
 .scene {
   position: absolute !important;
   inset: 0;
@@ -332,27 +333,6 @@
   position: absolute;
   display: block;
 }
-.orbit {
-  width: 120%;
-  height: 52%;
-  left: -6%;
-  top: 14%;
-  border: 1px solid rgba(125, 255, 179, 0.28);
-  border-radius: 50%;
-  transform: rotate(-14deg);
-}
-.orbit::after {
-  content: '';
-  position: absolute;
-  left: 18%;
-  top: 6%;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--acid);
-  box-shadow: 0 0 18px 4px rgba(125, 255, 179, 0.7);
-  animation: pulse 2.4s ease-in-out infinite;
-}
 .glow {
   width: 40%;
   aspect-ratio: 1;
@@ -361,12 +341,6 @@
   border-radius: 50%;
   background: radial-gradient(circle, rgba(125, 255, 179, 0.18), transparent 65%);
   filter: blur(10px);
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.45;
-    transform: scale(0.7);
-  }
 }
 
 .knot {
@@ -411,7 +385,9 @@
 }
 .foot {
   bottom: 0;
-  opacity: 0.75;
+  padding-bottom: 24px;
+  font-size: clamp(12px, 1vw, 14px);
+  letter-spacing: 0.16em;
 }
 .dot {
   display: inline-block;
@@ -618,9 +594,6 @@
     top: 2%;
     opacity: 0.55;
   }
-  .orbit {
-    display: none;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .half,
@@ -630,7 +603,6 @@
     transition: none;
   }
   .knot,
-  .orbit::after,
   .titleSimple,
   .paperName em {
     animation: none;

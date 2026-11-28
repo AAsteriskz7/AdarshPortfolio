@@ -182,9 +182,11 @@ export function Gate({ phase, mode, recommended, onChoose, onReveal, onDone }: G
                   <i style={{ background: '#f8e1d5' }} />
                 </span>
               </span>
-              <span data-in className={s.tag}>
-                01 · Simple {recommended.mode === 'simple' && <b className={s.rec}>Recommended</b>}
-              </span>
+              {recommended.mode === 'simple' && (
+                <span data-in className={s.tag}>
+                  <b className={s.rec}>Recommended</b>
+                </span>
+              )}
               <span data-in className={s.titleSimple}>
                 Simple
               </span>
@@ -197,9 +199,8 @@ export function Gate({ phase, mode, recommended, onChoose, onReveal, onDone }: G
             </button>
 
             <button type="button" data-half="advanced" data-choice="advanced" className={`${s.half} ${s.advanced}`} onClick={() => choose('advanced')} aria-describedby="gate-advanced-desc">
-              {/* the chrome sculpture, an orbit and the particle field, as in the Advanced hero */}
+              {/* the chrome sculpture and the particle field, as in the Advanced hero */}
               <span aria-hidden className={s.scene}>
-                <i className={s.orbit} />
                 <i className={s.glow} />
                 <svg className={s.knot} viewBox="-130 -130 260 260">
                   <defs>
@@ -219,9 +220,11 @@ export function Gate({ phase, mode, recommended, onChoose, onReveal, onDone }: G
                   <path d={KNOT} fill="none" stroke="#fff" strokeOpacity=".7" strokeWidth="2.5" transform="translate(-4 -5)" />
                 </svg>
               </span>
-              <span data-in className={s.tag}>
-                02 · Advanced {recommended.mode === 'advanced' && <b className={s.rec}>Recommended</b>}
-              </span>
+              {recommended.mode === 'advanced' && (
+                <span data-in className={s.tag}>
+                  <b className={s.rec}>Recommended</b>
+                </span>
+              )}
               <span data-in className={s.titleAdvanced}>
                 Advanced
               </span>
