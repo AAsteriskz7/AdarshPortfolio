@@ -11,6 +11,8 @@ import { bulletsFor, byTier, formatMonth, upToTier } from '@/lib/content';
 import { DEFAULT_SIMPLE_STYLE, type SimpleStyle } from '@/lib/simpleStyles';
 import { Plate, type PlateVariant } from './Plate';
 import s from './Monograph.module.css';
+import { HeroPhoto, INK, LiveLine, tricolour } from './SimpleHero';
+import { Numbers } from './SimpleHeroFill';
 
 gsap.registerPlugin(ScrollTrigger, SplitText, useGSAP);
 
@@ -167,42 +169,8 @@ export function Monograph({ look = DEFAULT_SIMPLE_STYLE }: { look?: SimpleStyle 
       <section data-hero className={s.heroWrap}>
         <div className={s.hero}>
           <div data-hero-grid className={s.gridLines} aria-hidden />
-          <div data-hero-num className={s.bigNum} aria-hidden>
-            <span data-depth="0.3">26</span>
-          </div>
 
-          {/* floating plates at four depths (small on purpose) */}
-          <div data-hero-plate data-speed="0.9" data-rot="-10" className={`${s.float} ${s.f1}`}>
-            <div data-float data-depth="1.4" className={s.floatInner}>
-              <Plate seed="h1" variant="candles" {...P} />
-            </div>
-          </div>
-          <div data-hero-plate data-speed="1.5" data-rot="12" className={`${s.float} ${s.f2}`}>
-            <div data-float data-depth="2" className={s.floatInner}>
-              <Plate seed="h2" variant="rings" {...PL} />
-            </div>
-          </div>
-          <div data-hero-plate data-speed="0.45" data-rot="6" className={`${s.float} ${s.f3}`}>
-            <div data-float data-depth="0.8" className={s.floatInner}>
-              <Plate seed="h3" variant="grid" {...P} />
-            </div>
-          </div>
-          <div data-hero-plate data-speed="1.2" data-rot="-14" className={`${s.float} ${s.f4}`}>
-            <div data-float data-depth="1.7" className={s.floatInner}>
-              <Plate seed="h4" variant="contours" {...PL} />
-            </div>
-          </div>
-
-          <div data-hero-meta className={s.heroTop}>
-            <p data-fade className={s.kicker}>
-              Index 00 / Portfolio
-            </p>
-            <p data-fade className={s.headline}>
-              {profile.headline.default}
-            </p>
-          </div>
-
-          <h1 className={s.name}>
+          <h1 className={s.name} style={{ fontSize: 'max(96px, min(24vw, 34vh))' }}>
             <span data-line="1" className={s.lineWrap}>
               <span className={s.line} data-depth="0.6">
                 <span data-rise>Adarsh</span>
@@ -211,23 +179,31 @@ export function Monograph({ look = DEFAULT_SIMPLE_STYLE }: { look?: SimpleStyle 
             <span data-line="2" className={s.lineWrap}>
               <span className={s.line} data-depth="0.9">
                 <span data-rise>
-                  <em>Setty</em>
+                  <em style={tricolour}>Setty</em>
                 </span>
               </span>
             </span>
           </h1>
+          {/* the line, photo and numbers leave with the name, so the principles get the stage */}
+          <div data-line="extras" className="pointer-events-none absolute inset-0 z-10 [&>*]:pointer-events-auto">
+            <LiveLine className="absolute left-[clamp(20px,3.6vw,48px)] top-[22%] z-10 max-w-[80vw] font-mono text-[15px] text-[var(--ink)] sm:text-xl" />
+            <HeroPhoto className={`absolute right-[7%] top-[24%] z-10 hidden rotate-[2deg] text-[var(--ink)] md:block w-[clamp(200px,24vw,360px)]`} />
+            <Numbers className="absolute bottom-[12%] right-[7%] z-10 hidden md:flex" />
+          </div>
 
           <p data-hero-statement className={s.heroStatement}>
-            <span className={s.kicker}>Depth over surface</span>
+            {/* the same three principles as the Advanced hero, one per pillar colour */}
             <span className={s.statementText}>
-              Systems that run <em>unattended</em>, and the products built around them.
+              {(['Automate the tedious.', 'Execute in parallel.', 'Waste zero cycles.'] as const).map((line, i) => (
+                <span key={line} className="block" style={{ color: [INK.swe, INK.safety, INK.product][i] }}>
+                  {i === 1 ? <em>{line}</em> : line}
+                </span>
+              ))}
             </span>
           </p>
 
           <div data-hero-meta className={s.heroFoot}>
-            <span data-fade>Engineering</span>
-            <span data-fade>Product</span>
-            <span data-fade>AI Safety</span>
+            <span aria-hidden />
             <span data-fade className={s.scrollCue}>
               Scroll ↓
             </span>

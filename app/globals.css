@@ -99,3 +99,13 @@ body {
   from { transform: translateY(100%); }
   to { transform: none; }
 }
+
+/* Simple hero: the three-colour surname drifts through the pillar colours */
+@keyframes tricolour {
+  to { background-position: 300% 0; }
+}
+
+/* Simple hero marquee */
+@keyframes marquee {
+  to { transform: translateX(-50%); }
+}
