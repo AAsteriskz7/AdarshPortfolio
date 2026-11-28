@@ -255,8 +255,19 @@ export function ProjShelf({ lens }: { lens: Lens }) {
 /* ================================================================== */
 
 export function CertMarquee() {
+  // Deal the certificates into three rows so every row mixes issuers: the main issuer's are split
+  // evenly between rows, the others go two to a row, and each row opens on one of the others with
+  // the rest spaced evenly through it. No long runs of a single issuer.
   const list = useMemo(() => [...certifications].sort((a, b) => b.date.localeCompare(a.date)), []);
-  const rows = [0, 1, 2].map((r) => list.filter((_, i) => i % 3 === r));
+  const rows = useMemo(() => {
+    const [[, main], ...rest] = byIssuer();
+    const others = rest.flatMap(([, l]) => l);
+    return [0, 1, 2].map((r) => {
+      const m = main.filter((_, i) => i % 3 === r);
+      const o = others.filter((_, i) => i % 3 === r);
+      return [...m.map((c, k) => ({ c, pos: (k + 0.5) / m.length })), ...o.map((c, k) => ({ c, pos: k / o.length }))].sort((x, y) => x.pos - y.pos).map((s) => s.c);
+    });
+  }, []);
   return (
     <Section id="s-certs">
       <Head
