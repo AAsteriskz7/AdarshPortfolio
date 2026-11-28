@@ -25,6 +25,9 @@ function flash(host: HTMLElement, style: Partial<CSSStyleDeclaration>, frames: K
   return el;
 }
 
+/** Surfacing only starts in the last stretch of the page (the final ~250px) and is full at the very bottom. */
+const surfaceAmount = (max: number) => (max > 0 ? Math.min(1, Math.max(0, (window.scrollY - (max - 250)) / 240)) : 0);
+
 export function SonarPlay({ on }: { on: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
@@ -94,7 +97,7 @@ export function SonarPlay({ on }: { on: boolean }) {
       const dt = (now - last) / 1000;
       last = now;
       const max = document.documentElement.scrollHeight - window.innerHeight;
-      const a = Math.min(1, Math.max(0, ((max > 0 ? window.scrollY / max : 0) - 0.82) / 0.18));
+      const a = surfaceAmount(max);
       lab.setSurface(a);
       v?.style.setProperty('--surface', a.toFixed(3));
       // bubbles rising past you
@@ -184,7 +187,7 @@ export function SonarPlay({ on }: { on: boolean }) {
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const max = document.documentElement.scrollHeight - window.innerHeight;
-      const a = Math.min(1, Math.max(0, ((max > 0 ? window.scrollY / max : 0) - 0.82) / 0.18));
+      const a = surfaceAmount(max);
       const t = performance.now() / 1000;
       els.forEach((el, i) => {
         const [ph, sp, dir] = seeds[i];

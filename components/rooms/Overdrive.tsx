@@ -21,7 +21,7 @@ import { NowSection } from './NowSection';
 import { ScrollCue } from './ScrollCue';
 import { CustomCursor } from './CustomCursor';
 import { SonarPlay } from './SonarPlay';
-import { CertsSection, PrinterMenu, usePrinterStyle } from './CertsSection';
+import { CertsSection } from './CertsSection';
 import { SkillsSection } from './SkillsSection';
 import { ContactSection } from './ContactSection';
 import { useExperience } from '@/components/experience/ExperienceProvider';
@@ -202,7 +202,6 @@ export function Overdrive() {
   // Act II pillar lens: re-sorts the corridor + reel. Kept in ?lens= so a link can preselect it.
   // (Overdrive only mounts in the browser, after the experience mode resolves)
   const { config: experience } = useExperience();
-  const [printerKind, setPrinterKind] = usePrinterStyle();
   const [lens, setLens] = useState<PillarLens>(() => (typeof window === 'undefined' ? 'all' : readLens()));
   const pickLens = useCallback((l: PillarLens) => {
     setLens(l);
@@ -720,7 +719,6 @@ export function Overdrive() {
       {meterPreview && <MeterPicker current={meter} />}
       <CustomCursor />
       <SonarPlay on={experience.sound} />
-      <PrinterMenu current={printerKind} onPick={setPrinterKind} />
       <main className="relative z-10 w-full">
         {/* ============================ ACT I ============================ */}
         <section id="act-1" className="relative h-[340vh] w-full">
@@ -788,7 +786,7 @@ export function Overdrive() {
 
         {/* ========================= CERTIFICATIONS ========================= */}
         <section id="act-certs" className="relative z-20 w-full">
-          <CertsSection lens={lens} printer={printerKind} />
+          <CertsSection lens={lens} />
         </section>
 
         {/* ============================= SKILLS ============================= */}
