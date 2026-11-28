@@ -63,7 +63,7 @@ export function TopBar() {
   );
 
   const soundButton = advanced && (
-    <button type="button" className={s.sound} aria-pressed={config.sound} onClick={() => setSound(!config.sound)} aria-label={config.sound ? 'Mute music' : 'Play music'} title={config.sound ? 'Mute music' : 'Play music'}>
+    <button type="button" className={s.sound} aria-pressed={config.sound} onClick={() => setSound(!config.sound)} aria-label={config.sound ? 'Mute sound' : 'Turn sound on'} title={config.sound ? 'Mute sound' : 'Turn sound on'}>
       <span className={s.bars} data-on={config.sound ? '' : undefined} aria-hidden>
         <i />
         <i />

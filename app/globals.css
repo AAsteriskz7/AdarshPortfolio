@@ -87,3 +87,15 @@ body {
 .cur-fill {
   animation: curFill 6s linear infinite;
 }
+
+/* Small entrance for swapped-in details (Projects focus panel) */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Phone details sheet for Projects */
+@keyframes sheetUp {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}

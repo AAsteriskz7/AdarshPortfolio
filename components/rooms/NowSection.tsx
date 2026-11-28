@@ -89,6 +89,15 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const CYCLE = ['#b26bff', '#6e8bff', '#7dffb3'];
 const tunnelColors = (items: NowItem[], lens: PillarLens) => items.map((it, i) => (lens !== 'all' && it.lenses.includes(lens) ? COLOR[lens] : CYCLE[i % CYCLE.length]));
 
+/** The four entrance panels: their triangle, which way they slide, their shade, their inner edges. */
+const PIECES = [
+  { id: 't', clip: 'polygon(0 0, 100% 0, 50% 50%)', shade: 'rgba(241,240,234,.025)', edges: [['0%', '0%'], ['100%', '0%']] },
+  { id: 'r', clip: 'polygon(100% 0, 100% 100%, 50% 50%)', shade: 'rgba(0,0,0,.08)', edges: [['100%', '0%'], ['100%', '100%']] },
+  { id: 'b', clip: 'polygon(100% 100%, 0 100%, 50% 50%)', shade: 'rgba(0,0,0,.28)', edges: [['100%', '100%'], ['0%', '100%']] },
+  { id: 'l', clip: 'polygon(0 100%, 0 0, 50% 50%)', shade: 'rgba(0,0,0,.08)', edges: [['0%', '100%'], ['0%', '0%']] },
+] as const;
+const MOVE = { t: [0, -1], r: [1, 0], b: [0, 1], l: [-1, 0] } as const;
+
 /** rAF loop that hands `fn` the section's pin progress (0 at the top, 1 when it releases). */
 function usePin(ref: React.RefObject<HTMLElement | null>, fn: (p: number, vw: number, vh: number) => void, deps: unknown[]) {
   useEffect(() => {
@@ -163,28 +172,51 @@ export function NowSection({ lens }: { lens: PillarLens }) {
   const sec = useRef<HTMLDivElement>(null);
   const tube = useRef<HTMLDivElement>(null);
   const details = useRef<HTMLDivElement | null>(null);
-  const intro = useRef<HTMLDivElement>(null);
+  const doors = useRef<HTMLDivElement>(null);
   const lastSeg = useRef(-1);
   const colors = tunnelColors(items, lens); // the colour each stretch "is" (walls, doorways, warp stars)
   const SEG = 1800; // px of tunnel per item
   const L = SEG * items.length;
-  const INTRO = 700; // px of flight it takes to pass through the "Now" title
+  const FLY = 1500; // px of depth spent at the entrance before the flight starts
 
   usePin(
     sec,
-    (p) => {
+    (p, vw, vh) => {
       const N = items.length;
-      const depth = p * (L - 900);
-      if (tube.current) tube.current.style.transform = `translateZ(${depth.toFixed(1)}px)`;
-      // the entrance: "Now" sits at the mouth of the tunnel and you fly through it
-      const k = clamp01(depth / INTRO);
-      if (intro.current) {
-        intro.current.style.opacity = (1 - k).toFixed(3);
-        intro.current.style.transform = `translate(-50%,-50%) scale(${(1 + k * k * 3.2).toFixed(3)})`;
-        intro.current.style.filter = k > 0.05 ? `blur(${(k * 10).toFixed(1)}px)` : 'none';
+      const depth = p * (FLY + L - 900);
+      const fly = Math.max(0, depth - FLY);
+      if (tube.current) tube.current.style.transform = `translateZ(${fly.toFixed(1)}px)`;
+      // the entrance: "Now" is printed across four panels that meet along the screen's diagonals
+      // (where the tunnel's walls meet). Light cracks out from the centre along the X, then the
+      // panels slide away (ceiling up, floor down, walls out), splitting the word, and you fly in.
+      // closed for a beat (0–400), the crack grows (400–700), then the panels open (700–1650)
+      const seam = clamp01((depth - 400) / 300);
+      const k = clamp01((depth - 700) / 950);
+      const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      const d = doors.current;
+      if (d) {
+        d.style.visibility = e >= 1 ? 'hidden' : 'visible';
+        d.querySelectorAll<HTMLElement>('[data-piece]').forEach((el) => {
+          const [mx, my] = MOVE[el.dataset.piece as keyof typeof MOVE];
+          el.style.transform = `translate(${(mx * e * 56).toFixed(2)}vw, ${(my * e * 56).toFixed(2)}vh) scale(${(1 + e * 0.12).toFixed(3)})`;
+        });
+        // the crack grows from the centre out to the corners
+        const arm = Math.hypot(vw / 2, vh / 2);
+        const crack = d.querySelector<SVGElement>('[data-seam]');
+        if (crack) {
+          crack.style.opacity = (Math.min(1, seam * 1.6) * (1 - e)).toFixed(3);
+          crack.querySelectorAll<SVGLineElement>('line').forEach((ln) => {
+            ln.style.strokeDasharray = `${arm}`;
+            ln.style.strokeDashoffset = `${(arm * (1 - seam)).toFixed(1)}`;
+          });
+        }
+        // the subtitle gives way as the light cuts through it
+        d.querySelectorAll<HTMLElement>('[data-sub]').forEach((el) => (el.style.opacity = (1 - seam * 0.9).toFixed(3)));
+        const spill = d.querySelector<HTMLElement>('[data-spill]');
+        if (spill) spill.style.opacity = (Math.min(1, e * 3) * (1 - e) * 1.4).toFixed(3);
       }
-      const seg = Math.min(N - 1, Math.floor((depth + 500) / SEG));
-      showDetail(details.current, k < 0.85 ? -1 : seg);
+      const seg = Math.min(N - 1, Math.floor((fly + 500) / SEG));
+      showDetail(details.current, e < 0.98 ? -1 : seg);
       // tell the dot field which colour stretch we're in, so the warp stars match the walls
       if (seg !== lastSeg.current) {
         lastSeg.current = seg;
@@ -262,7 +294,7 @@ export function NowSection({ lens }: { lens: PillarLens }) {
   };
 
   return (
-    <div ref={sec} className="relative" style={{ height: `${items.length * 110 + 60}vh` }}>
+    <div ref={sec} className="relative" style={{ height: `${items.length * 110 + 150}vh` }}>
       <div className="sticky top-0 h-screen overflow-hidden [perspective:420px]">
         <div ref={tube} className="absolute left-1/2 top-1/2 will-change-transform" style={{ transformStyle: 'preserve-3d' }}>
           {(['floor', 'ceil', 'left', 'right'] as const).map(wall)}
@@ -286,9 +318,53 @@ export function NowSection({ lens }: { lens: PillarLens }) {
         </div>
         {/* the far end fades to black, so the tube reads as deep */}
         <span aria-hidden className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(circle at 50% 50%, #08090d 0 9%, rgba(8,9,13,.6) 18%, transparent 38%)' }} />
-        <div ref={intro} className="absolute left-1/2 top-1/2 z-20 w-[92vw] text-center will-change-transform">
-          <h2 className="font-display text-[22vw] font-extrabold uppercase leading-[0.85] tracking-tight text-paper md:text-[13vw]">Now</h2>
-          <p className="mt-4 text-xl font-medium text-paper sm:text-2xl">What I&apos;m working on at the moment.</p>
+        {/* the entrance: four panels, each holding the whole title clipped to its triangle, so "Now" splits along the X */}
+        <div ref={doors} className="pointer-events-none absolute inset-0 z-30">
+          <span data-spill aria-hidden className="absolute inset-0" style={{ opacity: 0, background: `radial-gradient(ellipse 50% 50% at 50% 50%, ${colors[0]}66, transparent 70%)` }} />
+          {PIECES.map((pc, i) => (
+            <div
+              key={pc.id}
+              data-piece={pc.id}
+              className="absolute inset-0 will-change-transform"
+              style={{
+                clipPath: pc.clip,
+                background: 'repeating-linear-gradient(0deg, rgba(241,240,234,.03) 0 1px, transparent 1px 7px), radial-gradient(ellipse 70% 70% at 50% 50%, #16171f, #07080b 75%)',
+              }}
+            >
+              {/* a slight shade per panel, so ceiling, walls and floor read as separate pieces */}
+              <span aria-hidden className="absolute inset-0" style={{ background: pc.shade }} />
+              <div className="absolute left-1/2 top-1/2 w-[92vw] text-center" style={{ transform: 'translate(-50%, -50%)' }} aria-hidden={i > 0}>
+                {i === 0 ? (
+                  <h2 className="font-display text-[22vw] font-extrabold uppercase leading-[0.85] tracking-tight text-paper md:text-[13vw]">Now</h2>
+                ) : (
+                  <p className="font-display text-[22vw] font-extrabold uppercase leading-[0.85] tracking-tight text-paper md:text-[13vw]">Now</p>
+                )}
+                <p data-sub className="mt-4 text-xl font-medium text-paper sm:text-2xl">
+                  What I&apos;m working on at the moment.
+                </p>
+              </div>
+              {/* the panel's inner edges catch the light */}
+              <svg aria-hidden className="absolute inset-0 h-full w-full overflow-visible">
+                {pc.edges.map(([x, y]) => (
+                  <line key={x + y} x1="50%" y1="50%" x2={x} y2={y} stroke="url(#now-crack)" strokeWidth={2} opacity={0.55} />
+                ))}
+              </svg>
+            </div>
+          ))}
+          <svg data-seam aria-hidden className="absolute inset-0 h-full w-full" style={{ opacity: 0, filter: `drop-shadow(0 0 6px ${colors[0]}) drop-shadow(0 0 22px ${colors[0]})` }}>
+            <defs>
+              <radialGradient id="now-crack" gradientUnits="userSpaceOnUse" cx="50%" cy="50%" r="72%">
+                <stop offset="0" stopColor="#ffffff" />
+                <stop offset="0.18" stopColor={colors[0]} />
+                <stop offset="0.5" stopColor={CYCLE[(CYCLE.indexOf(colors[0]) + 1) % 3]} />
+                <stop offset="1" stopColor={CYCLE[(CYCLE.indexOf(colors[0]) + 2) % 3]} stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            {['0%,0%', '100%,0%', '100%,100%', '0%,100%'].map((c) => {
+              const [x, y] = c.split(',');
+              return <line key={c} x1="50%" y1="50%" x2={x} y2={y} stroke="url(#now-crack)" strokeWidth={3} strokeLinecap="round" />;
+            })}
+          </svg>
         </div>
         <Details items={items} lens={lens} refCb={(el) => (details.current = el)} align="center" withName colors={colors} className="absolute left-1/2 top-[34%] z-20 h-[36vh] w-[min(86vw,620px)] -translate-x-1/2" />
       </div>

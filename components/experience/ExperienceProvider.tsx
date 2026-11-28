@@ -11,7 +11,7 @@ import {
   type ExperienceConfig,
   type Mode,
 } from '@/lib/experience';
-import { playTone, startAmbient, stopAmbient } from '@/lib/sfx';
+import * as sonar from '@/lib/soundlab';
 import { Gate } from './Gate';
 import { TopBar } from './TopBar';
 import { SmoothScroll } from './SmoothScroll';
@@ -69,18 +69,22 @@ export function ExperienceProvider({ children }: { children: React.ReactNode }) 
     document.documentElement.style.overflow = gateUp ? 'hidden' : '';
   }, [gateUp]);
 
-  // Ambient music: advanced mode + sound on + gate passed. Needs a gesture, so retry on first pointerdown.
-  const wantMusic = resolved && phase === 'done' && config.mode === 'advanced' && config.sound;
+  // Sonar sound: advanced mode + sound on + gate passed. Audio needs a gesture, so retry on the first press or key.
+  const wantSound = resolved && phase === 'done' && config.mode === 'advanced' && config.sound;
   useEffect(() => {
-    if (!wantMusic) {
-      stopAmbient();
+    if (!wantSound) {
+      sonar.shutdown();
       return;
     }
-    startAmbient();
-    const kick = () => startAmbient();
+    const kick = () => void sonar.ready().catch(() => {});
+    kick();
     window.addEventListener('pointerdown', kick, { once: true });
-    return () => window.removeEventListener('pointerdown', kick);
-  }, [wantMusic]);
+    window.addEventListener('keydown', kick, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', kick);
+      window.removeEventListener('keydown', kick);
+    };
+  }, [wantSound]);
 
   const update = useCallback((patch: Partial<ExperienceConfig>) => {
     setConfig((c) => {
@@ -93,10 +97,7 @@ export function ExperienceProvider({ children }: { children: React.ReactNode }) 
   const choose = useCallback(
     (mode: Mode) => {
       update({ mode });
-      if (mode === 'advanced' && config.sound) {
-        playTone('advanced', 'enter');
-        startAmbient(); // this click is the gesture that unlocks audio
-      }
+      if (mode === 'advanced' && config.sound) void sonar.ready().catch(() => {}); // this click is the gesture that unlocks audio
       setPhase('loading');
     },
     [update, config.sound],

@@ -93,6 +93,8 @@ export function MorphDots() {
     let parts: P[] = [];
     let seeds: Float32Array = new Float32Array(0);
     let shapes: Shape[] = [];
+    let split: Float32Array = new Float32Array(0); // A and S either side of the receipt
+    let calm: Float32Array = new Float32Array(0);
     // river: per particle, lane, start x, speed and offset across the lane
     let lane = new Uint8Array(0);
     let rx0 = new Float32Array(0);
@@ -156,12 +158,30 @@ export function MorphDots() {
       const m = pts.length / 2 || 1;
       const mono = new Float32Array(n * 2);
       order.forEach((p, k) => {
-        const q = k % m;
+        const q = m > n ? Math.floor((k / n) * m) : k % m;
         mono[p * 2] = (pts[q * 2] ?? w / 2) + (k >= m ? (Math.random() - 0.5) * 3 : 0);
         mono[p * 2 + 1] = (pts[q * 2 + 1] ?? h / 2) + (k >= m ? (Math.random() - 0.5) * 3 : 0);
       });
 
-      shapes = [new Float32Array(grid), river, new Float32Array(grid), new Float32Array(grid), mono, new Float32Array(grid)]; // [2] is a stand-in: the warp is live
+      // 4. the same letters split apart: an A to the left of the Certifications receipt, an S to the right
+      const size = Math.min(h * 0.55, w * 0.22);
+      // coarse enough that there are about as many letter points as dots, so both letters stay solid
+      let both: number[] = [];
+      for (let step = 4; step < 40; step++) {
+        both = [...textPoints('A', w * 0.16, h * 0.58, size, font, step), ...textPoints('S', w * 0.84, h * 0.58, size, font, step)];
+        if (both.length / 2 <= n) break;
+      }
+      const mb = both.length / 2 || 1;
+      split = new Float32Array(n * 2);
+      order.forEach((p, k) => {
+        // more letter points than dots: spread the dots evenly over both letters
+        const q = mb > n ? Math.floor((k / n) * mb) : k % mb;
+        split[p * 2] = (both[q * 2] ?? w / 2) + (k >= mb ? (Math.random() - 0.5) * 3 : 0);
+        split[p * 2 + 1] = (both[q * 2 + 1] ?? h / 2) + (k >= mb ? (Math.random() - 0.5) * 3 : 0);
+      });
+      calm = new Float32Array(grid);
+
+      shapes = [new Float32Array(grid), river, new Float32Array(grid), new Float32Array(grid), calm, mono]; // [2] is a stand-in: the warp is live
     };
 
     /** Live river target for particle i: streams sideways along its lane, wrapping. */
@@ -180,7 +200,7 @@ export function MorphDots() {
       return [w / 2 + Math.cos(wAng[i]) * rad, h / 2 + Math.sin(wAng[i]) * rad];
     };
 
-    /** 0 = grid, 1 = river (Act II), 2 = warp (Now tunnel), 3 = calm grid (Experience), 4 = AS (More builds), 5 = grid. */
+    /** 0 = grid, 1 = river (Act II), 2 = warp (Now tunnel), 3 = calm grid (Experience), 4 = calm grid (Certifications), 5 = AS (Contact). */
     const stage = () => {
       const enter = (id: string) => {
         const el = document.getElementById(id);
@@ -192,7 +212,7 @@ export function MorphDots() {
         const r = now.getBoundingClientRect();
         tunnelP = clamp01(-r.top / Math.max(1, r.height - h));
       }
-      return enter('act-2') + enter('act-3') + enter('act-exp') + enter('act-5') + enter('act-7');
+      return enter('act-2') + enter('act-3') + enter('act-exp') + enter('act-certs') + enter('act-7');
     };
 
     const onMove = (e: PointerEvent) => {
@@ -264,12 +284,18 @@ export function MorphDots() {
 
       // which two shapes are we between, and how far
       const s = reduced ? 0 : stage();
+      // Certifications can ask for the split A · S (its "dots" option), lit as the receipt prints
+      const certs = document.getElementById('act-certs');
+      const asOn = certs?.dataset.dots === 'as';
+      if (shapes.length) shapes[4] = asOn ? split : calm;
+      const asAmt = asOn ? clamp01(1 - Math.abs(s - 4)) : 0;
+      const printed = Number(certs?.dataset.print ?? 0);
       const from = Math.min(Math.floor(s), shapes.length - 2);
       const frac = s - from;
       const A = shapes[from];
       const B = shapes[from + 1];
       const river = s <= 1 ? s : Math.max(0, 2 - s); // how much the river is showing
-      const monoAmt = s <= 3 ? 0 : s <= 4 ? s - 3 : Math.max(0, 5 - s);
+      const monoAmt = s <= 4 ? 0 : Math.min(1, s - 4);
       const warp = s <= 1 ? 0 : s <= 2 ? s - 1 : Math.max(0, 3 - s); // how much the warp is showing
       const live = from <= 2; // shapes 1 (river) and 2 (warp) are computed per frame
 
@@ -294,9 +320,10 @@ export function MorphDots() {
         }
         let tx = ax + (bx - ax) * f;
         let ty = ay + (by - ay) * f;
-        if (monoAmt > 0.01) {
-          tx += Math.sin(t * 1.3 + seeds[i] * 12) * 2.2 * monoAmt;
-          ty += Math.cos(t * 1.1 + seeds[i] * 9) * 2.2 * monoAmt;
+        if (monoAmt > 0.01 || asAmt > 0.01) {
+          const wob = Math.max(monoAmt, asAmt);
+          tx += Math.sin(t * 1.3 + seeds[i] * 12) * 2.2 * wob;
+          ty += Math.cos(t * 1.1 + seeds[i] * 9) * 2.2 * wob;
         }
         const p = parts[i];
         // river dots wrap at the edge and warp dots restart at the centre: jump, don't fly back
@@ -334,6 +361,12 @@ export function MorphDots() {
           col = blend(WHITE, blend(warpCol, mix3(wAng[i] / (Math.PI * 2)), 0.18), warp * 0.9);
         } else if (monoAmt > 0.01) {
           col = blend(WHITE, mix3(px / w + t * 0.03), monoAmt);
+        } else if (asAmt > 0.01) {
+          // the letters fill in, dot by dot, as the receipt prints
+          const lit = seeds[i] < printed;
+          alpha += asAmt * (lit ? 0.55 : 0.12);
+          rad += asAmt * (lit ? 0.9 : 0.2);
+          if (lit) col = blend(WHITE, mix3(py / h + t * 0.04), asAmt);
         } else if (pick && tint > 0.01) {
           col = blend(WHITE, pick, tint * 0.25); // a faint memory of the last pick
         }

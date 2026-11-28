@@ -21,8 +21,8 @@ const SECTION_IDS: [string, string][] = [
   ['act-2', 'What brings you here'],
   ['act-3', 'Now'],
   ['act-exp', 'Experience'],
-  ['act-4', 'Numbers'],
-  ['act-5', 'More builds'],
+  ['act-projects', 'Projects'],
+  ['act-certs', 'Certifications'],
   ['act-7', 'Contact'],
 ];
 const SECTIONS = SECTION_IDS.map(([, name]) => name);

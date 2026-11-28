@@ -4,13 +4,13 @@
    Three.js chrome sculpture, procedural canvases, one rAF choreography loop)
    with real content, the purple/blue/green palette, and fixes noted inline. */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { awards, profile, projects } from '@/data/profile';
+import { awards, profile } from '@/data/profile';
 import type { Project } from '@/data/types';
-import { byTier, forLens, formatMonth, upToTier } from '@/lib/content';
+import { formatMonth } from '@/lib/content';
 import s from './Overdrive.module.css';
 import { BgPicker, BgTexture, useBgPreview } from './BgTexture';
 import { HeroLine, LinePicker, useLinePreview } from './HeroLine';
@@ -20,31 +20,22 @@ import { PillarPicker, readLens, type PillarLens } from './PillarPicker';
 import { NowSection } from './NowSection';
 import { ScrollCue } from './ScrollCue';
 import { CustomCursor } from './CustomCursor';
+import { SonarPlay } from './SonarPlay';
+import { CertsSection } from './CertsSection';
+import { useExperience } from '@/components/experience/ExperienceProvider';
 import { ExperienceSection } from './ExperienceSection';
+import { ProjectsSection } from './ProjectsSection';
 
 /* ------------------------------------------------------------------ */
 /* Content                                                             */
 /* ------------------------------------------------------------------ */
 
 type Art = 'monolith' | 'moire' | 'contours' | 'mercury' | 'kinetic-type' | 'prism';
-const ARTS: Art[] = ['monolith', 'moire', 'contours', 'mercury', 'kinetic-type', 'prism'];
 const ACC = '125,255,179'; // acid green
 const ACC2 = '110,139,255'; // electric blue
 const ACC3 = '167,139,250'; // violet
 
-const flagships = byTier(upToTier(projects, 1));
 
-/** Corridor (5 flagships) + reel (5 more builds), with the picked pillar's projects first.
-    Lens matches lead, then the usual flagships / tier-2 builds fill the rest. */
-function workFor(lens: PillarLens) {
-  const uniq = (list: Project[]) => list.filter((p, i) => list.indexOf(p) === i);
-  const matches = byTier(forLens(upToTier(projects, 2), lens));
-  const corridor = uniq([...(lens === 'all' ? [] : matches), ...flagships]).slice(0, 5);
-  const tier2 = byTier(projects.filter((p) => p.tier === 2));
-  const reel = uniq([...(lens === 'all' ? [] : matches), ...tier2]).filter((p) => !corridor.includes(p)).slice(0, 5);
-  return { corridor, reel };
-}
-const ticks = projects.filter((p) => p.date).map((p) => p.date!.replace('-', '.'));
 const awardFor = (id: string) => awards.find((a) => a.project === id);
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(' ');
@@ -191,7 +182,6 @@ function renderArt(ctx: CanvasRenderingContext2D, w: number, h: number, type: Ar
   }
 }
 
-const ArtCanvas = ({ art }: { art: Art }) => <canvas className="art-canvas block h-full w-full" data-art={art} />;
 
 /* ------------------------------------------------------------------ */
 /* Component                                                           */
@@ -209,6 +199,7 @@ export function Overdrive() {
   }, []);
   // Act II pillar lens: re-sorts the corridor + reel. Kept in ?lens= so a link can preselect it.
   // (Overdrive only mounts in the browser, after the experience mode resolves)
+  const { config: experience } = useExperience();
   const [lens, setLens] = useState<PillarLens>(() => (typeof window === 'undefined' ? 'all' : readLens()));
   const pickLens = useCallback((l: PillarLens) => {
     setLens(l);
@@ -218,7 +209,6 @@ export function Overdrive() {
     window.history.replaceState(null, '', url);
     window.dispatchEvent(new CustomEvent('lenschange', { detail: l })); // the Act II dot face reacts
   }, []);
-  const { reel } = useMemo(() => workFor(lens), [lens]);
   const [open, setOpen] = useState<Project | null>(null);
   const [drawerIn, setDrawerIn] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
@@ -229,10 +219,7 @@ export function Overdrive() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2800);
   }, []);
 
-  const openCase = (p: Project) => {
-    setOpen(p);
-    requestAnimationFrame(() => requestAnimationFrame(() => setDrawerIn(true)));
-  };
+
   const closeCase = useCallback(() => {
     setDrawerIn(false);
     setTimeout(() => setOpen(null), 300);
@@ -240,26 +227,6 @@ export function Overdrive() {
 
   // Cursor label + click for every project card
   const cursor = useRef<{ dot: HTMLElement | null; label: HTMLElement | null }>({ dot: null, label: null });
-  const card = (p: Project) => ({
-    onClick: () => openCase(p),
-    onMouseEnter: () => {
-      if (cursor.current.label) cursor.current.label.style.opacity = '1';
-      if (cursor.current.dot) cursor.current.dot.style.opacity = '0';
-    },
-    onMouseLeave: () => {
-      if (cursor.current.label) cursor.current.label.style.opacity = '0';
-      if (cursor.current.dot) cursor.current.dot.style.opacity = '1';
-    },
-    role: 'button' as const,
-    tabIndex: 0,
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        openCase(p);
-      }
-    },
-    'aria-label': `Open ${p.title}`,
-  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeCase();
@@ -411,12 +378,12 @@ export function Overdrive() {
     const items = $$('.corridor-item');
     const zReadout = $('corridor-z-readout');
     const activeIdx = $('corridor-active-idx');
-    const act4 = $('act-4')!;
+    const act4 = $('act-4'); // Counterflow was removed; kept optional
     const cfL = $('cf-col-left');
     const cfC = $('cf-col-center');
     const cfR = $('cf-col-right');
     const pans = $$('.window-pan');
-    const act5 = $('act-5')!;
+    const act5 = $('act-5'); // More builds was removed; kept optional
     const reelTrack = $('reel-track');
     const reelBg = $('reel-bg-type');
     const reelTicks = $('reel-ticks');
@@ -464,7 +431,7 @@ export function Overdrive() {
     // Fix: offsetTop is relative to the nearest positioned ancestor, not the page.
     const pageTop = (n: HTMLElement) => n.getBoundingClientRect().top + window.scrollY;
     let tops = { a1: 0, a3: 0, a5: 0, a6: 0 };
-    const measure = () => (tops = { a1: pageTop(act1), a3: pageTop(act3), a5: pageTop(act5), a6: act6 ? pageTop(act6) : 0 });
+    const measure = () => (tops = { a1: pageTop(act1), a3: pageTop(act3), a5: act5 ? pageTop(act5) : 0, a6: act6 ? pageTop(act6) : 0 });
 
     /* --- loop --- */
     let raf = 0;
@@ -606,7 +573,7 @@ export function Overdrive() {
       }
 
       /* ACT IV — counter-flow columns */
-      {
+      if (act4) {
         const r4 = act4.getBoundingClientRect();
         if (r4.bottom > -200 && r4.top < vh + 200) {
           const n4 = clamp((vh * 0.5 - (r4.top + r4.height * 0.5)) / (vh + r4.height * 0.5), -1, 1);
@@ -624,7 +591,7 @@ export function Overdrive() {
       }
 
       /* ACT V — curved reel */
-      if (reelTrack) {
+      if (reelTrack && act5) {
         const rp = clamp((st.smooth - tops.a5) / Math.max(act5.offsetHeight - vh, 1), 0, 1);
         const maxShift = Math.max(reelTrack.scrollWidth - vw + vw * 0.14, 0);
         reelTrack.style.transform = `translate3d(${(-rp * maxShift).toFixed(1)}px, 0, 0)`;
@@ -749,6 +716,7 @@ export function Overdrive() {
       <ScrollMeter variant={meter} />
       {meterPreview && <MeterPicker current={meter} />}
       <CustomCursor />
+      <SonarPlay on={experience.sound} />
       <main className="relative z-10 w-full">
         {/* ============================ ACT I ============================ */}
         <section id="act-1" className="relative h-[340vh] w-full">
@@ -809,90 +777,14 @@ export function Overdrive() {
           <ExperienceSection lens={lens} />
         </section>
 
-        {/* ============================ ACT IV ============================ */}
-        <section id="act-4" className={cx(s.gridLight, 'relative z-20 overflow-hidden bg-paper py-28 text-ink sm:py-40')}>
-          <div className="mx-auto max-w-[1480px] px-5 sm:px-10">
-            <div className="mb-16 flex flex-col justify-between gap-6 border-b border-ink/15 pb-8 sm:mb-24 md:flex-row md:items-end">
-              <div>
-                <p className="mb-3 font-mono text-[11px] uppercase tracking-[0.3em] text-iris">04 // Opposing gravity</p>
-                <h2 className="font-editorial text-5xl italic leading-[0.9] text-ink sm:text-7xl lg:text-8xl">
-                  Counter<span className="font-display text-[0.82em] font-extrabold uppercase not-italic tracking-tight">flow</span>
-                </h2>
-              </div>
-              <p className="max-w-sm text-sm leading-relaxed text-ink/70">Numbers that moved. The outer columns climb while the centre sinks against your scroll.</p>
-            </div>
-
-            <div className="grid grid-cols-1 items-start gap-7 py-6 sm:py-16 md:grid-cols-3 lg:gap-10">
-              <div id="cf-col-left" className={cx(s.gpu, 'flex flex-col gap-8 lg:gap-12')}>
-                <CfCard p={flagships[1]} art="moire" badge="Upstream ↑" props={card(flagships[1])} />
-                <Metric label="Metric 01" value="92" unit="%" text="Lower monthly LLM costs on AutoTrade V4, by routing paper-trading bots to open-weight models." />
-              </div>
-              <div id="cf-col-center" className={cx(s.gpu, 'flex flex-col gap-8 md:mt-6 lg:gap-12')}>
-                <div className="rounded-2xl bg-ink p-7 text-paper shadow-2xl">
-                  <span className="font-mono text-[10px] uppercase tracking-widest text-acid">Reversed vector ↓</span>
-                  <h3 className="mt-3 font-editorial text-3xl italic leading-tight sm:text-4xl">“If it needs babysitting, it isn’t finished.”</h3>
-                  <p className="mt-5 font-mono text-[10px] uppercase tracking-widest text-silver">— Operating principle</p>
-                </div>
-                <CfCard p={flagships[3]} art="kinetic-type" badge="Reverse ↓" accent props={card(flagships[3])} />
-              </div>
-              <div id="cf-col-right" className={cx(s.gpu, 'flex flex-col gap-8 lg:gap-12')}>
-                <CfCard p={flagships[2]} art="prism" badge="Fast lane ↑↑" props={card(flagships[2])} />
-                <Metric label="Metric 02" value="250K" unit="+" text="Downloads for the Classify student planner while leading growth: 70+ ambassadors across 5 countries." />
-              </div>
-            </div>
-          </div>
+        {/* ============================ PROJECTS ============================ */}
+        <section id="act-projects" className="relative z-20 w-full">
+          <ProjectsSection lens={lens} />
         </section>
 
-        {/* ============================ ACT V ============================ */}
-        <section id="act-5" className="relative h-[340vh] w-full bg-ink text-paper">
-          <div className="sticky top-0 flex h-screen w-full flex-col justify-between overflow-hidden py-20 sm:py-24">
-            <div id="reel-bg-type" className={cx(s.gpu, s.strokePaper, 'pointer-events-none absolute inset-y-0 left-0 flex select-none items-center whitespace-nowrap font-display text-[28vh] font-extrabold leading-none opacity-20')} aria-hidden>
-              More builds — 2024–2026 — More builds
-            </div>
-            <div className="relative z-20 mx-auto flex w-full max-w-[1480px] items-end justify-between gap-4 px-5 sm:px-10">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-acid">05 // Horizontal reel</p>
-                <h2 className="mt-1 font-editorial text-3xl italic text-paper sm:text-5xl">More Builds</h2>
-              </div>
-              <div className="flex items-center gap-3 font-mono text-xs">
-                <span className="hidden text-silver sm:inline">Reel scrub</span>
-                <div className="h-[2px] w-24 overflow-hidden bg-paper/15 sm:w-36">
-                  <div id="reel-progress" className="h-full w-0 bg-acid" />
-                </div>
-                <span id="reel-count" className="font-medium text-paper">
-                  01/05
-                </span>
-              </div>
-            </div>
-            <div className="relative z-20 flex w-full flex-1 items-center [perspective:1400px]">
-              <div id="reel-track" className={cx(s.gpu, 'flex items-center gap-7 px-[8vw] sm:gap-12')}>
-                {reel.map((p, i) => (
-                  <article key={i} {...card(p)} className={cx(s.gpu, 'reel-card w-[82vw] shrink-0 cursor-pointer outline-none sm:w-[480px] lg:w-[560px]')}>
-                    <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border border-paper/20 bg-charcoal shadow-2xl">
-                      <div className={cx(s.gpu, 'reel-inner-art absolute -inset-x-16 inset-y-0')}>
-                        <ArtCanvas art={ARTS[(i + 2) % ARTS.length]} />
-                      </div>
-                      <span className="absolute bottom-4 left-4 rounded-full bg-ink/80 px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-paper">Frame {String(i + 1).padStart(3, '0')}</span>
-                    </div>
-                    <div className="mt-4 flex items-center justify-between gap-4">
-                      <h3 className="font-display text-xl font-bold sm:text-2xl">{p.title}</h3>
-                      <span className="shrink-0 font-mono text-xs uppercase text-acid">{p.stack.slice(0, 2).join(' / ')}</span>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </div>
-            <div className="relative z-20 w-full overflow-hidden border-t border-paper/15 pt-4">
-              <div id="reel-ticks" className={cx(s.gpu, 'flex items-center gap-12 whitespace-nowrap font-mono text-[10px] tracking-[0.3em] text-silver/70')}>
-                {ticks.map((d, i) => (
-                  <span key={i} className="flex items-center gap-12">
-                    <span>{d}</span>
-                    <span className="text-acid">|</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
+        {/* ========================= CERTIFICATIONS ========================= */}
+        <section id="act-certs" className="relative z-20 w-full">
+          <CertsSection lens={lens} />
         </section>
 
         {/* ============================ ACT VII ============================ */}
@@ -1054,36 +946,6 @@ export function Overdrive() {
 /* ------------------------------------------------------------------ */
 /* Small pieces                                                        */
 /* ------------------------------------------------------------------ */
-
-function CfCard({ p, art, badge, accent, props }: { p: Project; art: Art; badge: string; accent?: boolean; props: React.HTMLAttributes<HTMLElement> }) {
-  return (
-    <article {...props} className="interactive-card group cursor-pointer outline-none">
-      <div className="relative aspect-[4/5] overflow-hidden rounded-2xl border border-ink/15 bg-ink shadow-xl group-focus-visible:border-iris">
-        <div className={cx(s.gpu, 'window-pan absolute inset-x-0 -inset-y-14')}>
-          <ArtCanvas art={art} />
-        </div>
-        <div className={cx('absolute left-4 top-4 rounded-full px-3 py-1 font-mono text-[10px] uppercase tracking-widest', accent ? 'bg-acid text-ink' : 'bg-paper/90 text-ink')}>{badge}</div>
-      </div>
-      <div className="mt-4 flex items-baseline justify-between gap-3">
-        <h3 className="font-display text-xl font-bold text-ink transition-colors group-hover:text-iris">{p.title}</h3>
-        <span className="shrink-0 font-mono text-[11px] uppercase text-ink/60">{p.date?.slice(0, 4)} / {p.kind}</span>
-      </div>
-    </article>
-  );
-}
-
-function Metric({ label, value, unit, text }: { label: string; value: string; unit: string; text: string }) {
-  return (
-    <div className="rounded-2xl border border-ink/10 bg-stone/75 p-7">
-      <span className="font-mono text-[10px] uppercase tracking-widest text-iris">{label}</span>
-      <p className="mt-2 font-editorial text-5xl italic text-ink sm:text-6xl">
-        {value}
-        <span className="font-display text-2xl not-italic">{unit}</span>
-      </p>
-      <p className="mt-2 text-xs leading-relaxed text-ink/70">{text}</p>
-    </div>
-  );
-}
 
 function Field({ id, label, type = 'text', placeholder }: { id: string; label: string; type?: string; placeholder: string }) {
   return (
