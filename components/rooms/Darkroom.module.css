@@ -28,19 +28,9 @@
   height: 80vh;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(50% 60% at 50% 0%, rgba(210, 50, 31, 0.32), transparent 70%);
-  opacity: 0.85;
+  background: radial-gradient(70% 80% at 50% 0%, rgba(210, 50, 31, 0.62), rgba(210, 50, 31, 0.12) 55%, transparent 78%);
+  opacity: 1;
 }
-.grain {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  pointer-events: none;
-  opacity: 0.5;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
-}
-
 .nav,
 .kicker,
 .note,
@@ -127,23 +117,23 @@
 }
 .heroStripWrap {
   margin: clamp(40px, 7vh, 80px) calc(var(--pad) * -1) 0;
-  padding: 14px 0;
+  padding: 20px 0;
   background: #1a130c;
   border-block: 1px solid var(--line);
   overflow: hidden;
 }
 .filmStrip {
   display: flex;
-  gap: 10px;
+  gap: 14px;
   width: max-content;
   padding-left: var(--pad);
 }
 .heroFrame {
-  width: clamp(120px, 11vw, 180px);
+  position: relative;
+  width: clamp(220px, 26vw, 420px);
   aspect-ratio: 3 / 2;
   overflow: hidden;
-  border-radius: 2px;
-  opacity: 0.85;
+  border-radius: 3px;
 }
 
 /* ---------- contact sheet ---------- */
@@ -187,7 +177,8 @@
 .strip {
   position: relative;
   width: max-content;
-  margin-left: var(--pad);
+  max-width: none;
+  margin: 0 auto; /* centred on the page */
   padding: 22px 14px;
   background: #1c140c;
   box-shadow: 0 30px 60px rgba(0, 0, 0, 0.45);
@@ -225,10 +216,11 @@
   padding: 0;
   background: none;
   cursor: zoom-in;
-  width: clamp(150px, 15vw, 230px);
+  width: clamp(200px, 18vw, 330px);
   color: inherit;
 }
 .frameImg {
+  position: relative;
   aspect-ratio: 3 / 2;
   overflow: hidden;
   border-radius: 2px;
@@ -326,6 +318,7 @@
   outline: none;
 }
 .printImg {
+  position: relative;
   aspect-ratio: 4 / 5;
   overflow: hidden;
 }
@@ -389,9 +382,10 @@
   backdrop-filter: blur(6px);
 }
 .lightImg {
-  width: min(900px, 100%);
-  aspect-ratio: 3 / 2;
-  max-height: 72vh;
+  /* the photo's own shape, as big as fits: never taller than 72vh */
+  position: relative;
+  width: min(900px, 100%, calc(72vh * var(--ar, 1.5)));
+  aspect-ratio: var(--ar, 1.5);
   overflow: hidden;
   border-radius: 3px;
   box-shadow: 0 0 0 10px #f2ead9, 0 40px 120px rgba(0, 0, 0, 0.8);
