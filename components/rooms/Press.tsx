@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef } from 'react';
+import Link from 'next/link';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
@@ -254,9 +255,15 @@ export function Press({ latest, posts }: { latest: Latest[]; posts: Post[] }) {
       {/* ---------- Colophon ---------- */}
       <footer id="contact" className={s.foot}>
         <p data-lines className={s.footBig}>
-          Write to the <em>editor</em>.
+          Write to the{' '}
+          <span style={{ whiteSpace: 'nowrap' }}>
+            <em>editor</em>.
+          </span>
         </p>
         <div className={s.footRow}>
+          <Link href="/#contact" className={s.footNote}>
+            Send a note <span aria-hidden>→</span>
+          </Link>
           {profile.socials.map((x) => (
             <a key={x.label} href={x.url} target="_blank" rel="noreferrer">
               {x.label} ↗

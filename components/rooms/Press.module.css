@@ -355,6 +355,7 @@
 .footRow {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 28px;
   margin-top: 40px;
   font-size: 14px;
@@ -569,3 +570,21 @@
   color: var(--mute);
 }
 
+
+/* the footer's way to get in touch: stands out from the social links */
+.footNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 20px !important;
+  border: 0 !important;
+  border-radius: 999px;
+  line-height: 1;
+  background: #b9a6f5;
+  color: #1d3328 !important;
+  font-weight: 700;
+  text-decoration: none !important;
+}
+.footNote:hover {
+  background: var(--paper);
+}
