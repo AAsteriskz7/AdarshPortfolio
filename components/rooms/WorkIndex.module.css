@@ -1,0 +1,324 @@
+/* The Work index. Colours and type come from Blueprint.module.css (its .root sets the vars):
+   --ink, --mute, --line, --hi, --pad, --mono, --sans. */
+
+/* ---------- hero: just the title and one line ---------- */
+.hero {
+  padding: clamp(120px, 18vh, 180px) var(--pad) clamp(40px, 7vh, 80px);
+}
+.heroTitle {
+  font-size: clamp(88px, 16vw, 260px);
+}
+.heroLine {
+  max-width: 52ch;
+  margin-top: 24px;
+  font-family: var(--sans);
+  font-size: clamp(17px, 1.5vw, 21px);
+  line-height: 1.5;
+  color: var(--mute);
+}
+.main {
+  padding: 0 var(--pad);
+}
+
+/* ---------- shared bits ---------- */
+.tag {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--hi);
+}
+.bigTitle {
+  margin-top: 14px;
+  font-family: var(--sans);
+  font-weight: 800;
+  font-size: clamp(44px, 5.6vw, 92px);
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+.midTitle {
+  margin-top: 10px;
+  font-family: var(--sans);
+  font-weight: 800;
+  font-size: clamp(26px, 2.4vw, 36px);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+.small {
+  margin-top: 10px;
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--mute);
+}
+.open {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+  padding: 14px 22px;
+  border: 1px solid var(--hi);
+  border-radius: 999px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--hi);
+  text-decoration: none;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+.open span {
+  transition: transform 0.25s ease;
+}
+.open:hover,
+a:hover .open {
+  background: var(--hi);
+  color: #0d2c54;
+}
+.open:hover span,
+a:hover .open span {
+  transform: translateX(4px);
+}
+
+/* ---------- the diagram ---------- */
+.flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 14px 30px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.node {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  align-content: center;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ink);
+  background: rgba(13, 44, 84, 0.55);
+}
+/* the arrow to the next box */
+.node + .node::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -31px;
+  width: 30px;
+  height: 1px;
+  background: repeating-linear-gradient(90deg, var(--hi) 0 4px, transparent 4px 7px);
+}
+.node + .node::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 4px);
+  left: -8px;
+  border: 4px solid transparent;
+  border-left: 6px solid var(--hi);
+}
+.nodeNo {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--hi);
+}
+.nodeLabel {
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.lg .node {
+  flex: 1 1 140px;
+  min-height: 96px;
+}
+.lg .nodeLabel {
+  font-size: clamp(15px, 1.25vw, 19px);
+}
+.md .node {
+  flex: 1 1 110px;
+}
+.sm.flow {
+  gap: 8px 18px;
+}
+.sm .node {
+  flex: 1 1 80px;
+  padding: 8px 10px;
+}
+.sm .node + .node::before {
+  left: -19px;
+  width: 18px;
+}
+.sm .nodeLabel {
+  font-size: 12px;
+}
+.flowBlank {
+  display: grid;
+  place-items: center;
+  min-height: 96px;
+  border: 1px dashed var(--mute);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.flowBlank.lg {
+  min-height: 180px;
+}
+
+/* ---------- the sheets ---------- */
+.sheetGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding: clamp(22px, 2.6vw, 36px);
+  border: 1px solid var(--line);
+  background: rgba(13, 44, 84, 0.35);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.25s ease, transform 0.35s ease;
+}
+.sheetWide {
+  grid-column: 1 / -1;
+  border-color: var(--ink);
+}
+.sheetWide:hover {
+  transform: translateY(-4px);
+  border-color: var(--hi);
+}
+.sheetDim {
+  opacity: 0.62;
+}
+.sheetTop {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.issued {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7dffb3;
+}
+.plannedTag {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.sheetArt {
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+.sheetArt > * {
+  width: 100%;
+}
+.tick {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: var(--ink);
+  border-style: solid;
+  border-width: 0;
+}
+.tl {
+  top: -1px;
+  left: -1px;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+.tr {
+  top: -1px;
+  right: -1px;
+  border-top-width: 2px;
+  border-right-width: 2px;
+}
+.bl {
+  bottom: -1px;
+  left: -1px;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+}
+.br {
+  bottom: -1px;
+  right: -1px;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
+}
+
+/* ---------- footer: the way to everything ---------- */
+.foot {
+  padding: clamp(56px, 10vh, 110px) var(--pad) 48px;
+}
+.archive {
+  display: grid;
+  gap: 10px;
+  padding: 28px 0;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  color: var(--ink);
+  text-decoration: none;
+}
+.archiveSmall {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.archiveBig {
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: clamp(20px, 2.2vw, 32px);
+  letter-spacing: -0.01em;
+}
+.archiveBig span {
+  display: inline-block;
+  transition: transform 0.25s ease;
+}
+.archive:hover .archiveBig span {
+  transform: translateX(6px);
+}
+
+/* ---------- tablet and phone ---------- */
+@media (max-width: 900px) {
+  .sheetGrid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 560px) {
+  /* stages stack vertically, arrows point down */
+  .flow {
+    flex-direction: column;
+    gap: 22px;
+  }
+  .node + .node::before {
+    top: -22px;
+    left: 24px;
+    width: 1px;
+    height: 21px;
+    background: repeating-linear-gradient(180deg, var(--hi) 0 4px, transparent 4px 7px);
+  }
+  .node + .node::after {
+    top: -8px;
+    left: 20px;
+    border: 4px solid transparent;
+    border-top: 6px solid var(--hi);
+  }
+  .sm .node + .node::before {
+    left: 24px;
+    width: 1px;
+  }
+  .lg .node {
+    min-height: 0;
+    padding: 12px 16px;
+  }
+}

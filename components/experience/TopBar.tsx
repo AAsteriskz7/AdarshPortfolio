@@ -13,7 +13,7 @@ import s from './TopBar.module.css';
 
 const ROOMS = [
   { href: '/', label: 'Home', match: (p: string) => p === '/' },
-  { href: '/work/autotrade-v4', label: 'Work', match: (p: string) => p.startsWith('/work') },
+  { href: '/work', label: 'Work', match: (p: string) => p.startsWith('/work') },
   { href: '/writing', label: 'Writing', match: (p: string) => p.startsWith('/writing') },
   { href: '/photography', label: 'Photography', match: (p: string) => p.startsWith('/photography') },
 ];

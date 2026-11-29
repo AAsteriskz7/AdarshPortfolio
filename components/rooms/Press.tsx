@@ -6,9 +6,14 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import { useGSAP } from '@gsap/react';
 import { profile, projects } from '@/data/profile';
-import { bulletsFor, byTier, formatMonth, upToTier } from '@/lib/content';
+import { bulletsFor, byTier, formatMonth } from '@/lib/content';
 import { Plate } from './Plate';
+import type { Latest } from '@/lib/feeds';
 import s from './Press.module.css';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "Jul 14" from an ISO date */
+const shortDate = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}`;
 
 gsap.registerPlugin(ScrollTrigger, SplitText, useGSAP);
 
@@ -18,12 +23,11 @@ gsap.registerPlugin(ScrollTrigger, SplitText, useGSAP);
 const P = { bg: '#D9CCF5', fg: '#1D3328', accent: '#6A4DD6', accent2: '#3E7A57' };
 const PD = { bg: '#1D3328', fg: '#E9EEE4', accent: '#B9A6F5', accent2: '#7FC79A' };
 
-const works = byTier(upToTier(projects, 1));
 const briefs = byTier(projects.filter((p) => p.tier === 2)).slice(0, 6);
 const flagship = projects.find((p) => p.id === 'autotrade-v4')!;
 const fb = bulletsFor(flagship.bullets, 'all');
 
-export function Press() {
+export function Press({ latest }: { latest: Latest[] }) {
   const root = useRef<HTMLDivElement>(null);
 
   useGSAP(
@@ -130,28 +134,25 @@ export function Press() {
 
           <div className={s.coverLede}>
             <p data-cover-in className={s.dek}>
-              {/* Draft copy */}
-              An engineer, founder and AI safety researcher who builds <em>systems that run on their own</em>, then
-              the products around them.
+              I’m curious about <em>how the world works</em>, and I write to find out: engineering, product, business and AI safety.
+              Each kind of piece gets its own home, so you can follow just the part you care about.
             </p>
 
             <div data-cover-in className={s.toc}>
               <h2>In this issue</h2>
               <ol>
-                {works.map((p, i) => (
-                  <li key={p.id}>
-                    <span className={s.page}>p. {String(6 + i * 8).padStart(2, '0')}</span>
-                    <span className={s.tocTitle}>{p.title}</span>
-                    <span className={s.tocKind}>{p.kind}</span>
+                {latest.map((p) => (
+                  <li key={p.platform}>
+                    <a href={p.url} target="_blank" rel="noreferrer" className={s.tocLink}>
+                      <span className={s.page}>{p.date ? shortDate(p.date) : 'New'}</span>
+                      <span className={s.tocTitle}>{p.title ?? `Read on ${p.platform}`}</span>
+                      <span className={s.tocKind}>{p.platform}</span>
+                    </a>
                   </li>
                 ))}
               </ol>
             </div>
           </div>
-
-          <figure className={s.smallPlate} data-speed="0.18" aria-hidden>
-            <Plate seed="cover-2" variant="rings" {...PD} />
-          </figure>
         </div>
       </section>
 

@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { awards, certifications, education, experience, projects } from '@/data/profile';
 import type { Lens as DataLens, YearMonth } from '@/data/types';
 import { formatMonth } from '@/lib/content';
+import { issued } from '@/data/work';
 import s from './Monograph.module.css';
 import { INK, tricolour } from './SimpleHero';
 import { Dot, PILLARS, SERIF, tint, when, type Lens } from './SimpleKit';
@@ -37,7 +38,8 @@ const KINDS: { id: Kind; label: string; one: string; color: string; fg: string }
   { id: 'cert', label: 'Certificates', one: 'Certificate', color: '#1f8a8a', fg: '#fbf8f1' },
 ];
 const KIND = Object.fromEntries(KINDS.map((k) => [k.id, k])) as Record<Kind, (typeof KINDS)[number]>;
-const CASE_STUDIES = new Set(['autotrade-v4']);
+// projects with an issued drawing set in the Work room get a "Case study" button
+const CASE_STUDIES = new Map(issued.filter((d) => d.projectId).map((d) => [d.projectId!, d.slug]));
 
 /* everything, flattened into one list of rows */
 function allRows(): Row[] {
@@ -60,7 +62,7 @@ function allRows(): Row[] {
       summary: p.summary,
       bullets: p.bullets,
       tags: p.stack,
-      links: [...(CASE_STUDIES.has(p.id) ? [{ label: 'Case study', href: `/work/${p.id}`, internal: true }] : []), ...linkList(p.links as Record<string, string | undefined>)],
+      links: [...(CASE_STUDIES.has(p.id) ? [{ label: 'Case study', href: `/work/${CASE_STUDIES.get(p.id)}`, internal: true }] : []), ...linkList(p.links as Record<string, string | undefined>)],
       badge: a ? `${a.title.split(',')[0]} · ${a.event}` : undefined,
       live: p.status === 'live',
     });

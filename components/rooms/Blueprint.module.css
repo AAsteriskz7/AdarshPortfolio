@@ -116,6 +116,22 @@
 }
 
 /* ---------- hero ---------- */
+.back {
+  display: inline-block;
+  align-self: flex-start;
+  margin-bottom: 28px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+.back:hover {
+  border-color: var(--hi);
+}
 .hero {
   position: relative;
   min-height: 100svh;

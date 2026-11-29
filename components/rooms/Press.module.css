@@ -93,10 +93,13 @@
 }
 .coverPlate {
   grid-column: 1 / 7;
+  /* the arch stretches to the height of the text + "In this issue" beside it */
+  display: flex;
+  flex-direction: column;
 }
 .plateFrame {
-  aspect-ratio: 4 / 5;
-  max-height: 78vh;
+  flex: 1;
+  min-height: 360px;
   overflow: hidden;
   border-radius: 999px 999px 0 0;
   background: var(--lilac);
@@ -113,12 +116,14 @@
   color: var(--mute);
 }
 .coverLede {
-  grid-column: 8 / 13;
+  grid-column: 7 / 13;
+  align-self: start;
+  padding-left: clamp(0px, 1.5vw, 24px);
   align-self: center;
 }
 .dek {
   font-family: var(--display);
-  font-size: clamp(26px, 2.6vw, 42px);
+  font-size: clamp(27px, 2.8vw, 46px);
   line-height: 1.12;
   font-weight: 400;
   font-variation-settings: 'SOFT' 50, 'opsz' 72;
@@ -147,12 +152,20 @@
   padding: 0;
 }
 .toc li {
+  border-bottom: 1px solid var(--line);
+}
+/* each row links to that platform's newest post */
+.tocLink {
   display: grid;
   grid-template-columns: 52px 1fr auto;
   align-items: baseline;
   gap: 12px;
   padding: 12px 0;
-  border-bottom: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+.tocLink:hover .tocTitle {
+  color: var(--violet);
 }
 .page {
   font-size: 12px;
@@ -357,6 +370,12 @@
 
 /* ---------- small screens ---------- */
 @media (max-width: 900px) {
+  .plateFrame {
+    flex: none;
+    aspect-ratio: 4 / 5;
+    max-height: 70vh;
+    min-height: 0;
+  }
   .coverPlate,
   .coverLede,
   .columns,
