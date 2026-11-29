@@ -5,10 +5,9 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import { useGSAP } from '@gsap/react';
-import { profile, projects } from '@/data/profile';
-import { byTier, formatMonth } from '@/lib/content';
+import { profile } from '@/data/profile';
 import { Plate } from './Plate';
-import type { Latest } from '@/lib/feeds';
+import type { Latest, Post } from '@/lib/feeds';
 import s from './Press.module.css';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -22,7 +21,6 @@ gsap.registerPlugin(ScrollTrigger, SplitText, useGSAP);
 
 const P = { bg: '#D9CCF5', fg: '#1D3328', accent: '#6A4DD6', accent2: '#3E7A57' };
 
-const briefs = byTier(projects.filter((p) => p.tier === 2)).slice(0, 6);
 /* The Feature: one piece, chosen by hand. Everything below is quoted from the article itself. */
 const FEATURE = {
   platform: 'Substack',
@@ -40,7 +38,7 @@ const FEATURE = {
   quote: 'I need to slow down on shipping AI product features before understanding how to monitor and control agents.',
 };
 
-export function Press({ latest }: { latest: Latest[] }) {
+export function Press({ latest, posts }: { latest: Latest[]; posts: Post[] }) {
   const root = useRef<HTMLDivElement>(null);
 
   useGSAP(
@@ -251,26 +249,7 @@ export function Press({ latest }: { latest: Latest[] }) {
         </div>
       </section>
 
-      {/* ---------- Briefs ---------- */}
-      <section id="briefs" data-briefs className={s.briefs}>
-        <div className={s.briefsHead}>
-          <h2 data-lines className={s.briefsTitle}>
-            Briefs
-          </h2>
-          <span className={s.label}>More from the workshop</span>
-        </div>
-        <div className={s.briefGrid}>
-          {briefs.map((p) => (
-            <article data-brief key={p.id} className={s.brief}>
-              <span className={s.label}>
-                {p.kind} · {p.date ? formatMonth(p.date) : '—'}
-              </span>
-              <h3>{p.title}</h3>
-              <p>{p.summary}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+      <Briefs posts={posts} />
 
       {/* ---------- Colophon ---------- */}
       <footer id="contact" className={s.foot}>
@@ -286,5 +265,52 @@ export function Press({ latest }: { latest: Latest[] }) {
         </div>
       </footer>
     </div>
+  );
+}
+
+/* ---------- Briefs: the four desks, each with every post on it ---------- */
+
+const mon = (iso: string) => (iso ? `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '');
+const DESK_INFO = [
+  { id: 'substack', name: 'Substack', angle: 'The who & the safeties', about: 'Personal essays on balancing Georgia Tech with building companies, and deep dives into AI safety.', url: 'https://substack.com/@aasteriskz' },
+  { id: 'medium', name: 'Medium', angle: 'The what & the strategy', about: 'Product strategy, where tech is heading, and what building an early startup really takes.', url: 'https://medium.com/@aasteriskz' },
+  { id: 'hashnode', name: 'Hashnode', angle: 'The how', about: 'Engineering deep dives: system design, architecture and code-heavy walkthroughs.', url: 'https://aasteriskz.hashnode.dev/' },
+  { id: 'devto', name: 'dev.to', angle: 'The quick fix', about: 'Short, tactical posts: quick fixes, today-I-learned notes and handy snippets.', url: 'https://dev.to/aasteriskz' },
+];
+
+function Briefs({ posts }: { posts: Post[] }) {
+  return (
+    <section id="briefs" className={s.briefs}>
+      <div className={s.briefsHead}>
+        <h2 className={s.briefsTitle}>Briefs</h2>
+        <span className={s.label}>{posts.length} posts · By platform</span>
+      </div>
+      <div className={s.deskGrid}>
+        {DESK_INFO.map((d) => {
+          const list = posts.filter((x) => x.platformId === d.id);
+          return (
+            <article key={d.id} className={s.deskCard}>
+              <span className={s.label}>{d.angle}</span>
+              <h3>{d.name}</h3>
+              <p>{d.about}</p>
+              <ul className={s.topicList}>
+                {list.map((x) => (
+                  <li key={x.url}>
+                    <a href={x.url} target="_blank" rel="noreferrer">
+                      <span className={s.topicTitle}>{x.title}</span>
+                      <span className={s.topicOpening}>{x.excerpt}</span>
+                      <span className={s.topicDate}>{mon(x.date)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <a href={d.url} target="_blank" rel="noreferrer" className={s.deskFollow}>
+                {list.length ? `${list.length} posts · ` : ''}Follow on {d.name} <span aria-hidden>→</span>
+              </a>
+            </article>
+          );
+        })}
+      </div>
+    </section>
   );
 }
