@@ -284,7 +284,7 @@
 .featurePlate {
   aspect-ratio: 4 / 5;
   overflow: hidden;
-  border-radius: 0 0 999px 999px;
+  border-radius: 14px;
   background: var(--ink);
 }
 
@@ -404,4 +404,80 @@
   .dateline span:nth-child(n + 3) {
     display: none;
   }
+}
+
+/* ---------- the Feature's link to the full piece ---------- */
+.keepReading {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 12px 20px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.keepReading:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* ---------- the Feature's diagram ---------- */
+.featureFig {
+  margin: 8px 0 18px;
+}
+.diagram {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dgTitle {
+  fill: #b9a6f5;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 2px;
+}
+.dgBox {
+  fill: rgba(217, 204, 245, 0.08);
+  stroke: #d9ccf5;
+  stroke-width: 1.5;
+}
+.dgText {
+  fill: #e9eee4;
+  font-family: var(--display);
+  font-size: 19px;
+}
+.dgArrow {
+  stroke: #d9ccf5;
+  stroke-width: 1.5;
+}
+.dgDash {
+  stroke: #b9a6f5;
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.dgGap {
+  fill: #b9a6f5;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+}
+.dgNote {
+  fill: #e9eee4;
+  font-family: var(--display);
+  font-style: italic;
+  font-size: 15px;
+}
+
+/* headings that reveal line by line: each line sits in a clipping box; give it room so
+   descenders (y, p) and italic overhangs aren't cut off */
+.featureTitle > div,
+.briefsTitle > div,
+.footBig > div {
+  padding: 0 0.12em 0.16em;
+  margin: 0 -0.12em -0.16em;
 }

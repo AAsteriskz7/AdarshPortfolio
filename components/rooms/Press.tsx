@@ -6,7 +6,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import { useGSAP } from '@gsap/react';
 import { profile, projects } from '@/data/profile';
-import { bulletsFor, byTier, formatMonth } from '@/lib/content';
+import { byTier, formatMonth } from '@/lib/content';
 import { Plate } from './Plate';
 import type { Latest } from '@/lib/feeds';
 import s from './Press.module.css';
@@ -21,11 +21,24 @@ gsap.registerPlugin(ScrollTrigger, SplitText, useGSAP);
    soft wonky serif masthead, table of contents, feature spread with a drop cap. */
 
 const P = { bg: '#D9CCF5', fg: '#1D3328', accent: '#6A4DD6', accent2: '#3E7A57' };
-const PD = { bg: '#1D3328', fg: '#E9EEE4', accent: '#B9A6F5', accent2: '#7FC79A' };
 
 const briefs = byTier(projects.filter((p) => p.tier === 2)).slice(0, 6);
-const flagship = projects.find((p) => p.id === 'autotrade-v4')!;
-const fb = bulletsFor(flagship.bullets, 'all');
+/* The Feature: one piece, chosen by hand. Everything below is quoted from the article itself. */
+const FEATURE = {
+  platform: 'Substack',
+  date: 'Jul 2026',
+  minutes: 8,
+  url: 'https://aasteriskz.substack.com/p/the-era-of-chatbots-is-over-why-ai',
+  titleStart: 'The Era of Chatbots is Over: Why AI is Now a ',
+  titleEm: 'Cybersecurity Problem',
+  deck: 'Instead of a 100-hour lecture on AI Safety and alignment theory, here is a quick breakdown of the core concepts driving AI Safety today, why they matter, and the vulnerabilities everyone needs to know about.',
+  paragraphs: [
+    'As a startup enthusiast, Co-Founder and CPO of GiftSpark, and a full-time Georgia Tech student working a part-time job, I have very busy days. Between studying, working, and running a business, I’m constantly on the move. My day-to-day also involves a lot of work with AI applications, including finding and developing tools to optimize business workflows and scale AI agents.',
+    'But last semester, everything changed. I joined the AISI GT Fellowship, where I learned about the importance of AI Safety. Learning about the alignment problem made me realize I need to slow down on shipping AI product features before understanding how to monitor and control agents. It shifted my understanding of what AI is truly capable of and what it actually means to use AI Safely.',
+    'To most people, AI is still just a fancy new tool that you use to write emails or generate boilerplate code. I used to think the same way. But once you start building and look under the surface of these models, the reality changes drastically.',
+  ],
+  quote: 'I need to slow down on shipping AI product features before understanding how to monitor and control agents.',
+};
 
 export function Press({ latest }: { latest: Latest[] }) {
   const root = useRef<HTMLDivElement>(null);
@@ -116,10 +129,10 @@ export function Press({ latest }: { latest: Latest[] }) {
           <span data-mast>Adarsh</span> <span data-mast>Setty</span>
         </h1>
         <div data-cover-in className={s.dateline}>
-          <span>The Portfolio</span>
+          <span>Writing</span>
           <span>{profile.location}</span>
           <span>Engineering · Product · AI Safety</span>
-          <span>Est. 2022</span>
+          <span>4 Platforms</span>
         </div>
 
         <div className={s.coverGrid}>
@@ -159,36 +172,81 @@ export function Press({ latest }: { latest: Latest[] }) {
       {/* ---------- Feature ---------- */}
       <section id="feature" className={s.feature}>
         <header className={s.featureHead}>
-          <span className={s.label}>The Feature · {flagship.date ? formatMonth(flagship.date) : ''}</span>
+          <span className={s.label}>
+            The Feature · {FEATURE.date} · {FEATURE.platform}
+          </span>
           <h2 data-lines className={s.featureTitle}>
-            {flagship.title}: a trader that <em>argues with itself</em>
+            {FEATURE.titleStart}
+            <em>{FEATURE.titleEm}</em>
           </h2>
-          <p className={s.deck}>{flagship.summary}</p>
+          <p className={s.deck}>{FEATURE.deck}</p>
         </header>
 
         <div className={s.featureBody}>
           <div className={s.columns}>
-            <p className={s.dropcap}>{fb[0].text}</p>
-            {fb.slice(1, 6).map((b) => (
-              <p key={b.label}>
-                <b>{b.label}.</b> {b.text}
+            {FEATURE.paragraphs.map((text, i) => (
+              <p key={i} className={i === 0 ? s.dropcap : undefined}>
+                {text}
               </p>
             ))}
+            <a href={FEATURE.url} target="_blank" rel="noreferrer" className={s.keepReading}>
+              Keep reading on {FEATURE.platform} <span aria-hidden>→</span>
+            </a>
           </div>
 
           <aside className={s.side}>
             <div className={s.pull}>
-              <span data-count className={s.pullNum}>
-                92%
+              <span className={s.pullNum} aria-hidden>
+                “
               </span>
-              <span className={s.pullText}>lower monthly LLM costs, by routing paper-trading bots to open-weight models.</span>
+              <span className={s.pullText}>{FEATURE.quote}</span>
             </div>
-            <figure className={s.featurePlate}>
-              <div data-inner className={s.inner}>
-                <Plate seed="feature" variant="candles" {...PD} />
+            {/* the piece's first big idea, drawn: where an AI's goal can drift from ours */}
+            <figure className={s.featureFig}>
+              <div className={s.featurePlate}>
+                <svg viewBox="0 0 400 500" role="img" aria-label="Diagram: what you intended, the goal you wrote, and what the model learned, with the outer and inner alignment gaps between them" className={s.diagram}>
+                  <text x="40" y="44" className={s.dgTitle}>
+                    OUTER VS INNER ALIGNMENT
+                  </text>
+                  {[
+                    { y: 70, t: 'What you intended' },
+                    { y: 190, t: 'The goal you wrote' },
+                    { y: 310, t: 'What the model learned' },
+                  ].map((b) => (
+                    <g key={b.t}>
+                      <rect x="40" y={b.y} width="220" height="58" rx="10" className={s.dgBox} />
+                      <text x="58" y={b.y + 36} className={s.dgText}>
+                        {b.t}
+                      </text>
+                    </g>
+                  ))}
+                  {[
+                    { y: 128, a: 'OUTER GAP', b: 'reward hacking' },
+                    { y: 248, a: 'INNER GAP', b: 'hidden goals' },
+                  ].map((g) => (
+                    <g key={g.a}>
+                      <path d={`M150,${g.y + 4} L150,${g.y + 56}`} className={s.dgArrow} markerEnd="url(#press-arrow)" />
+                      <path d={`M168,${g.y + 30} L268,${g.y + 30}`} className={s.dgDash} />
+                      <text x="276" y={g.y + 26} className={s.dgGap}>
+                        {g.a}
+                      </text>
+                      <text x="276" y={g.y + 44} className={s.dgNote}>
+                        {g.b}
+                      </text>
+                    </g>
+                  ))}
+                  <defs>
+                    <marker id="press-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                      <path d="M0,0 L10,5 L0,10 z" fill="#d9ccf5" />
+                    </marker>
+                  </defs>
+                </svg>
               </div>
+              <figcaption className={s.stack}>Fig. 2 — Outer vs inner alignment, the first idea in the piece.</figcaption>
             </figure>
-            <p className={s.stack}>{flagship.stack.join(' / ')}</p>
+            <p className={s.stack}>
+              {FEATURE.platform} · about {FEATURE.minutes} min read
+            </p>
           </aside>
         </div>
       </section>
