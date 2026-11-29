@@ -19,11 +19,16 @@ gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 type Frame = Shot & { id: string };
 const frames: Frame[] = photos.map((p) => ({ ...p, id: p.slug }));
-const ROWS = 3; // strips of film, as even as the count allows
-const strips = Array.from({ length: ROWS }, (_, i) => {
-  const start = Math.round((i * frames.length) / ROWS);
-  return frames.slice(start, Math.round(((i + 1) * frames.length) / ROWS));
-});
+const ROWS = 3; // strips of film, as even in length as the photos allow
+// every frame is the same height and as wide as its photo, so a frame's length on the strip is its shape
+const span = (f: Shot) => f.w / f.h;
+const total = frames.reduce((n, f) => n + span(f), 0);
+const strips: Frame[][] = Array.from({ length: ROWS }, () => []);
+frames.reduce((run, f) => {
+  const mid = run + span(f) / 2; // a frame goes on the strip its middle falls on
+  strips[Math.min(ROWS - 1, Math.floor((mid / total) * ROWS))].push(f);
+  return run + span(f);
+}, 0);
 const prints = frames.filter((f) => f.pick);
 const no = (f: Frame) => frames.indexOf(f) + 1; // a frame's number on the roll
 const src = (f: Frame) => `/photos/${f.slug}.jpg`; // full web copy, for the lightbox
@@ -145,9 +150,16 @@ export function Darkroom() {
               </div>
               <div className={s.frames}>
                 {strip.map((f) => (
-                  <button key={f.id} type="button" className={s.frame} onClick={() => openFrame(f)} aria-label={`View ${f.title}`}>
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={s.frame}
+                    style={{ ['--ar' as string]: `${f.w / f.h}` }}
+                    onClick={() => openFrame(f)}
+                    aria-label={`View ${f.title}`}
+                  >
                     <div data-develop className={s.frameImg}>
-                      <Image src={thumb(f)} alt={f.title} fill unoptimized className="object-cover" />
+                      <Image src={thumb(f)} alt={f.title} fill unoptimized className="object-cover" style={{ objectPosition: f.focus }} />
                     </div>
                     <span className={s.frameNo}>{no(f)}</span>
                     {f.pick && (
@@ -170,14 +182,15 @@ export function Darkroom() {
           <h2 className={s.h2}>Selected prints</h2>
           <p className={s.note}>My favourites, printed big and hung up to dry. Click one to see it full size.</p>
         </div>
-        <div className={s.wire} aria-hidden />
         <div className={s.printRow}>
           {prints.map((f) => (
-            <figure key={f.id} data-print className={s.print}>
+            // each print brings its stretch of drying line, so every row of prints has one
+            <div key={f.id} className={s.printSlot}>
+            <figure data-print className={s.print}>
               <span className={s.clip} aria-hidden />
               <button type="button" className={s.printPaper} onClick={() => openFrame(f)} aria-label={`View ${f.title}`}>
                 <div className={s.printImg}>
-                  <Image src={thumb(f)} alt={f.title} fill unoptimized className="object-cover" />
+                  <Image src={thumb(f)} alt={f.title} fill unoptimized className="object-cover" style={{ objectPosition: f.focus }} />
                 </div>
                 <figcaption>
                   <span className={s.printTitle}>{f.title}</span>
@@ -186,6 +199,7 @@ export function Darkroom() {
                 </figcaption>
               </button>
             </figure>
+            </div>
           ))}
         </div>
       </section>

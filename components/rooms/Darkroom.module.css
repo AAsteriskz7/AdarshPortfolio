@@ -216,18 +216,21 @@
   padding-bottom: 10px;
 }
 .frame {
+  /* one height for every frame; the width follows the photo's own shape */
+  --h: clamp(130px, 17vw, 320px);
   position: relative;
   appearance: none;
   border: 0;
   padding: 0;
   background: none;
   cursor: zoom-in;
-  width: clamp(120px, 17.5vw, 330px);
+  width: calc(var(--h) * var(--ar));
   color: inherit;
 }
+
 .frameImg {
   position: relative;
-  aspect-ratio: 3 / 2;
+  aspect-ratio: var(--ar);
   overflow: hidden;
   border-radius: 2px;
   transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.1, 1), box-shadow 0.5s;
@@ -267,18 +270,27 @@
 .prints {
   position: relative;
 }
-.wire {
-  height: 1px;
-  margin: 0 calc(var(--pad) * -1);
-  background: linear-gradient(90deg, transparent, rgba(235, 224, 203, 0.4) 10%, rgba(235, 224, 203, 0.4) 90%, transparent);
-  transform: rotate(-0.6deg);
-}
 .printRow {
+  --gap: clamp(16px, 2.4vw, 44px);
   display: flex;
   justify-content: center;
-  gap: clamp(16px, 2.4vw, 44px);
+  column-gap: var(--gap);
+  row-gap: clamp(48px, 7vh, 72px);
   flex-wrap: wrap;
-  margin-top: -6px;
+  margin-top: 28px;
+}
+/* a print plus its stretch of line: slots in the same row join into one line, whatever wraps */
+.printSlot {
+  position: relative;
+}
+.printSlot::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: calc(var(--gap) / -2 - 1px);
+  right: calc(var(--gap) / -2 - 1px);
+  height: 1px;
+  background: rgba(235, 224, 203, 0.4);
 }
 .print {
   position: relative;
@@ -286,12 +298,6 @@
   width: clamp(170px, calc((100vw - 2 * var(--pad) - 4 * clamp(16px, 2.4vw, 44px)) / 5 - 6px), 340px);
   transform-origin: 50% 0;
   margin: 0;
-}
-.print:nth-child(2) {
-  margin-top: 26px;
-}
-.print:nth-child(4) {
-  margin-top: 14px;
 }
 .clip {
   position: absolute;

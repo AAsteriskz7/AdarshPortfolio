@@ -1,7 +1,7 @@
 /* The photography page's photos. The images live in public/photos/ as web copies (resized, with all
    GPS and camera data stripped); the originals are in public/photography/.
    Camera settings below were read from the originals. Titles are drafts: rename freely.
-   `pick` hangs a photo on the drying line as a large print. Places are kept coarse on purpose. */
+   `pick` hangs a photo on the drying line as a large print; every frame on the contact sheet keeps its photo's real shape. Places are kept coarse on purpose. */
 
 export interface Photo {
   slug: string;
@@ -14,6 +14,8 @@ export interface Photo {
   /** e.g. "Pixel 10 · f/1.7 · 1/538 · ISO 24" */
   exif?: string;
   pick?: boolean;
+  /** where to anchor the crop in a frame that's a different shape, e.g. 'top' to keep a tower's tip */
+  focus?: string;
 }
 
 const px = (shutter: string, iso: number) => `Pixel 10 · f/1.7 · ${shutter} · ISO ${iso}`;
@@ -29,7 +31,7 @@ export const photos: Photo[] = [
   { slug: 'between-the-trunks', title: 'Between the trunks', w: 1800, h: 2400, place: 'Great Smoky Mountains', date: '2026-10', exif: px('1/2653', 29) },
   { slug: 'pacific-after-sunset', title: 'Pacific, after sunset', w: 1800, h: 2400, place: 'Off Long Beach, CA', date: '2026-10', exif: px('1/457', 30), pick: true },
   { slug: 'ensenada-coast', title: 'Ensenada coast', w: 1800, h: 2400, place: 'Ensenada, Mexico', date: '2026-11', exif: px('1/5208', 31) },
-  { slug: 'atlanta-sunrise', title: 'Atlanta, 6:43 am', w: 1800, h: 2400, place: 'Atlanta, GA', date: '2026-11', exif: px('1/46', 388), pick: true },
+  { slug: 'atlanta-sunrise', title: 'Atlanta, 6:43 am', w: 1800, h: 2400, place: 'Atlanta, GA', date: '2026-11', exif: px('1/46', 388), pick: true, focus: 'top' },
   { slug: 'neighbourhood-cat', title: 'Neighbourhood cat', w: 1500, h: 2000 },
   { slug: 'golden-hour-walk', title: 'Golden hour walk', w: 1536, h: 2040 },
 ];
