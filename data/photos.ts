@@ -27,7 +27,7 @@ export const photos: Photo[] = [
   { slug: 'blue-ridges', title: 'Blue ridges, all the way out', w: 1800, h: 2400, place: 'Great Smoky Mountains', date: '2026-10', exif: px('1/2551', 38) },
   { slug: 'above-the-treeline', title: 'Above the treeline', w: 3600, h: 1563, place: 'Great Smoky Mountains', date: '2026-10', exif: px('1/2421', 39) },
   { slug: 'between-the-trunks', title: 'Between the trunks', w: 1800, h: 2400, place: 'Great Smoky Mountains', date: '2026-10', exif: px('1/2653', 29) },
-  { slug: 'pacific-after-sunset', title: 'Pacific, after sunset', w: 1800, h: 2400, place: 'Off Long Beach, CA', date: '2026-10', exif: px('1/457', 30) },
+  { slug: 'pacific-after-sunset', title: 'Pacific, after sunset', w: 1800, h: 2400, place: 'Off Long Beach, CA', date: '2026-10', exif: px('1/457', 30), pick: true },
   { slug: 'ensenada-coast', title: 'Ensenada coast', w: 1800, h: 2400, place: 'Ensenada, Mexico', date: '2026-11', exif: px('1/5208', 31) },
   { slug: 'atlanta-sunrise', title: 'Atlanta, 6:43 am', w: 1800, h: 2400, place: 'Atlanta, GA', date: '2026-11', exif: px('1/46', 388), pick: true },
   { slug: 'neighbourhood-cat', title: 'Neighbourhood cat', w: 1500, h: 2000 },

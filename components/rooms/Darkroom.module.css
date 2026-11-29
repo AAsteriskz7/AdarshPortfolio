@@ -153,15 +153,21 @@
 .h2 {
   font-family: var(--serif);
   font-weight: 400;
-  font-size: clamp(48px, 6.5vw, 112px);
+  font-size: clamp(56px, 7.4vw, 128px);
   line-height: 0.9;
   letter-spacing: -0.02em;
 }
 .note {
-  max-width: 34ch;
+  max-width: 42ch;
   text-align: right;
-  color: var(--mute);
-  line-height: 1.6;
+  color: var(--paper);
+  opacity: 0.8;
+  /* ordinary reading text, not the small mono labels */
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-size: clamp(15px, 1.25vw, 18px);
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.5;
 }
 .grease {
   font-family: var(--hand);
@@ -216,7 +222,7 @@
   padding: 0;
   background: none;
   cursor: zoom-in;
-  width: clamp(200px, 18vw, 330px);
+  width: clamp(120px, 17.5vw, 330px);
   color: inherit;
 }
 .frameImg {
@@ -270,13 +276,14 @@
 .printRow {
   display: flex;
   justify-content: center;
-  gap: clamp(20px, 3.5vw, 56px);
+  gap: clamp(16px, 2.4vw, 44px);
   flex-wrap: wrap;
   margin-top: -6px;
 }
 .print {
   position: relative;
-  width: clamp(170px, 18vw, 270px);
+  /* five across on one line, as big as fits (up to 340px); they wrap on small screens */
+  width: clamp(170px, calc((100vw - 2 * var(--pad) - 4 * clamp(16px, 2.4vw, 44px)) / 5 - 6px), 340px);
   transform-origin: 50% 0;
   margin: 0;
 }
@@ -303,7 +310,7 @@
   display: block;
   width: 100%;
   border: 0;
-  padding: 10px 10px 14px;
+  padding: 12px 12px 18px;
   background: #f2ead9;
   color: #1a140e;
   text-align: left;
@@ -325,12 +332,16 @@
 .printPaper figcaption {
   display: grid;
   gap: 4px;
-  margin-top: 10px;
+  margin-top: 12px;
+}
+/* captions on the prints: a touch bigger than the tiny film labels */
+.printPaper .exif {
+  font-size: 11.5px;
 }
 .printTitle {
   font-family: var(--serif);
   font-style: italic;
-  font-size: 20px;
+  font-size: clamp(20px, 1.7vw, 28px);
 }
 .exif {
   font-size: 9.5px;
@@ -433,5 +444,16 @@
   }
   .print {
     width: 42vw;
+  }
+}
+
+/* narrow screens: a strip wider than the screen swipes sideways instead of being clipped */
+@media (max-width: 760px) {
+  .stripRow {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .stripRow .strip {
+    margin: 0 var(--pad);
   }
 }

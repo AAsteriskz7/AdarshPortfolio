@@ -127,7 +127,7 @@ export function Darkroom() {
         <div className={s.sheetHead}>
           <h2 className={s.h2}>Contact sheet</h2>
           <p className={s.note}>
-            Picks circled in <span className={s.grease}>grease pencil</span>. Click any frame to view.
+            Every photo, printed small on strips of film. My favourites are circled in <span className={s.grease}>grease pencil</span>. Click any frame to see it full size.
           </p>
         </div>
 
@@ -168,7 +168,7 @@ export function Darkroom() {
       <section data-line className={s.prints}>
         <div className={s.sheetHead}>
           <h2 className={s.h2}>Selected prints</h2>
-          <p className={s.note}>Hung to dry. Hover to lift.</p>
+          <p className={s.note}>My favourites, printed big and hung up to dry. Click one to see it full size.</p>
         </div>
         <div className={s.wire} aria-hidden />
         <div className={s.printRow}>

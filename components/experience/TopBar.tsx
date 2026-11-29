@@ -7,9 +7,12 @@ import { useExperience } from './ExperienceProvider';
 import s from './TopBar.module.css';
 
 /* The shared shell: one top bar in every room. Same layout and links everywhere;
-   colours follow the room (data-tone). Transparent at the top, solid once you scroll. */
+   colours follow the room (data-tone). Transparent at the top, solid once you scroll.
+   Home is always in the links; the Simple/Advanced switch (and sound) only shows on the home
+   page, the one place it changes anything. */
 
 const ROOMS = [
+  { href: '/', label: 'Home', match: (p: string) => p === '/' },
   { href: '/work/autotrade-v4', label: 'Work', match: (p: string) => p.startsWith('/work') },
   { href: '/writing', label: 'Writing', match: (p: string) => p.startsWith('/writing') },
   { href: '/photography', label: 'Photography', match: (p: string) => p.startsWith('/photography') },
@@ -53,7 +56,8 @@ export function TopBar() {
 
   const contactHref = path === '/' ? '#contact' : '/#contact';
 
-  const modeSwitch = (
+  const home = path === '/';
+  const modeSwitch = home && (
     <div className={s.modes} role="radiogroup" aria-label="Experience">
       {(['simple', 'advanced'] as const).map((m) => (
         <button key={m} type="button" role="radio" aria-checked={config.mode === m} className={s.mode} onClick={() => setMode(m)}>
@@ -89,7 +93,7 @@ export function TopBar() {
 
       <div className={s.right}>
         {modeSwitch}
-        {soundButton}
+        {home && soundButton}
         <a href={contactHref} className={s.contact}>
           Contact
         </a>
@@ -101,9 +105,6 @@ export function TopBar() {
       {open && (
         <div id="site-menu" className={s.sheet}>
           <nav aria-label="Rooms" className={s.sheetRooms}>
-            <Link href="/" aria-current={path === '/' ? 'page' : undefined}>
-              Home
-            </Link>
             {ROOMS.map((r) => (
               <Link key={r.href} href={r.href} aria-current={r.match(path) ? 'page' : undefined}>
                 {r.label}
@@ -113,10 +114,12 @@ export function TopBar() {
               Contact
             </a>
           </nav>
-          <div className={s.sheetControls}>
-            {modeSwitch}
-            {soundButton}
-          </div>
+          {home && (
+            <div className={s.sheetControls}>
+              {modeSwitch}
+              {soundButton}
+            </div>
+          )}
         </div>
       )}
     </header>
