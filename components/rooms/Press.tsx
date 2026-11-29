@@ -141,7 +141,6 @@ export function Press({ latest, posts }: { latest: Latest[]; posts: Post[] }) {
                 <Plate seed="cover" variant="blobs" {...P} />
               </div>
             </div>
-            <figcaption>Fig. 1 — On the cover: systems that run on their own.</figcaption>
           </figure>
 
           <div className={s.coverLede}>
