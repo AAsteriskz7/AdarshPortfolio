@@ -1,11 +1,16 @@
 'use server';
 
-/* The contact forms send here. The note is posted to a Discord channel through a webhook, so it
-   reaches Adarsh where he already looks, and no email address is ever on the page.
+/* The contact forms send here. The note reaches Adarsh on Discord, where he already looks, and no
+   email address is ever on the page. Two ways, set in .env.local (and the host's environment settings):
 
-   Setup: Discord → channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL,
-   then put it in .env.local (and the host's environment settings) as DISCORD_WEBHOOK_URL.
-   Treat that URL like a password: anyone who has it can post into the channel. */
+   1. A DM from his own bot (preferred). DISCORD_BOT_TOKEN and DISCORD_USER_ID.
+      discord.com/developers → New Application → Bot → Reset Token. Invite the bot to a server he's in
+      (a bot can only DM people it shares a server with). His user ID: Developer Mode on, right-click
+      his name → Copy User ID. The bot never has to be online: this sends one request per note.
+   2. A post in a channel through a webhook. DISCORD_WEBHOOK_URL.
+      Channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL.
+
+   The token and the webhook URL are passwords: they live only in env settings, never in the code. */
 
 import { headers } from 'next/headers';
 
@@ -19,6 +24,7 @@ export interface Note {
 }
 export type SendResult = { ok: true } | { ok: false; error: string };
 
+const API = process.env.DISCORD_API_BASE ?? 'https://discord.com/api/v10'; // the override is only for local tests
 const okEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const clip = (s: unknown, n: number) => (typeof s === 'string' ? s.trim().slice(0, n) : '');
 
@@ -47,39 +53,60 @@ export async function sendNote(input: Note): Promise<SendResult> {
   if (!name || !message) return { ok: false, error: 'Add your name and a message.' };
   if (!okEmail(email)) return { ok: false, error: 'That email doesn’t look right.' };
 
+  const token = process.env.DISCORD_BOT_TOKEN;
+  const userId = process.env.DISCORD_USER_ID;
   const webhook = process.env.DISCORD_WEBHOOK_URL;
-  if (!webhook) return { ok: false, error: 'The form isn’t connected yet. Please try LinkedIn for now.' };
+  const viaBot = Boolean(token && userId);
+  if (!viaBot && !webhook) return { ok: false, error: 'The form isn’t connected yet. Please try LinkedIn for now.' };
 
   const h = await headers();
   const who = h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip') || 'unknown';
   if (tooMany(who)) return { ok: false, error: 'That’s a few notes in a row. Please try again in a little while.' };
 
-  try {
-    const res = await fetch(webhook, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: 'Portfolio inbox',
-        // nobody can ping @everyone, @here, a role or a person through the form
-        allowed_mentions: { parse: [] },
-        embeds: [
-          {
-            title: `New note from ${name}`,
-            description: message,
-            color: 0x6a4dd6,
-            fields: [
-              { name: 'Email', value: email, inline: true },
-              ...(company ? [{ name: 'Company or school', value: company, inline: true }] : []),
-            ],
-            timestamp: new Date().toISOString(),
-          },
+  const note = {
+    // nobody can ping @everyone, @here, a role or a person through the form
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        title: `New note from ${name}`,
+        description: message,
+        color: 0x6a4dd6,
+        fields: [
+          { name: 'Email', value: email, inline: true },
+          ...(company ? [{ name: 'Company or school', value: company, inline: true }] : []),
         ],
-      }),
-      cache: 'no-store',
-    });
-    if (!res.ok) return { ok: false, error: 'Something went wrong sending that. Please try again.' };
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+
+  try {
+    const sent = viaBot ? await dm(token!, userId!, note) : await post(webhook!, { username: 'Portfolio inbox', ...note });
+    if (!sent) return { ok: false, error: 'Something went wrong sending that. Please try again.' };
     return { ok: true };
   } catch {
     return { ok: false, error: 'Something went wrong sending that. Please try again.' };
   }
+}
+
+const post = async (url: string, body: object, auth?: string) => {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}) },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  });
+  return res.ok ? res : null;
+};
+
+/* the bot opens (or reuses) its DM with Adarsh, then sends the note there */
+let dmChannel: string | null = null;
+async function dm(token: string, userId: string, note: object) {
+  const auth = `Bot ${token}`;
+  if (!dmChannel) {
+    const res = await post(`${API}/users/@me/channels`, { recipient_id: userId }, auth);
+    dmChannel = ((await res?.json()) as { id?: string } | undefined)?.id ?? null;
+    if (!dmChannel) return null;
+  }
+  return post(`${API}/channels/${dmChannel}/messages`, note, auth);
 }
