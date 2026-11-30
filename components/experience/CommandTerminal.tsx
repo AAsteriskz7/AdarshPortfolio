@@ -8,7 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
-import { education, profile, projects, skills } from '@/data/profile';
+import { awards, certifications, education, experience, profile, projects, skills } from '@/data/profile';
+import { photos } from '@/data/photos';
 import { issued } from '@/data/work';
 import { PLATFORMS } from '@/lib/feeds';
 import { useExperience } from './ExperienceProvider';
@@ -29,15 +30,39 @@ const COMMANDS: [string, string][] = [
   ['ls', 'list the pages'],
   ['cd <page>', 'go to a page, e.g. cd work'],
   ['projects', 'the main projects'],
+  ['cat <project>', 'a project’s details, e.g. cat autotrade'],
+  ['grep <word>', 'projects that use something, e.g. grep python'],
+  ['experience', 'roles, newest first'],
+  ['awards', 'hackathon wins'],
+  ['certs', 'certificates'],
+  ['posts', 'my latest writing'],
+  ['photos', 'photographs in the Darkroom'],
   ['skills', 'what I work with most'],
   ['whoami', 'who I am'],
+  ['neofetch', 'the system card'],
+  ['time', 'what time it is for me'],
   ['socials', 'where to find me'],
   ['contact', 'send me a note'],
   ['mode <simple|advanced>', 'switch the home page’s look'],
   ['sound <on|off>', 'music in Advanced'],
+  ['theme <colour>', 'green, amber, violet, blue or white'],
   ['clear', 'clear the screen'],
   ['exit', 'close the terminal'],
 ];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const ym = (d?: string) => (d === 'present' ? 'now' : d ? `${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : '');
+const THEMES: Record<string, string> = { green: '#7dffb3', amber: '#ffb547', violet: '#b49bff', blue: '#7fb2ff', white: '#f2f2f2' };
+const ASCII = String.raw`    _    ____
+   / \  / ___|
+  / _ \ \___ \
+ / ___ \ ___) |
+/_/   \_\____/`;
+/** every command name the terminal knows, hidden ones included */
+const NAMES = new Set([
+  'help', 'ls', 'cd', 'open', 'projects', 'cat', 'grep', 'experience', 'awards', 'certs', 'posts', 'photos', 'skills', 'whoami', 'neofetch', 'time', 'date',
+  'socials', 'contact', 'mode', 'sound', 'theme', 'sudo', 'clear', 'exit', 'quit',
+  'rm', 'vim', 'vi', 'nvim', ':q', ':q!', ':wq', 'nano', 'emacs', 'hello', 'hi', 'hey', 'coffee', 'brew', 'make', 'ping', 'pwd', 'echo', 'history', 'git', 'man',
+]);
 const GROUP_NAMES: Record<string, string> = { language: 'Languages', frontend: 'Frontend', backend: 'Backend', data: 'Data', ai: 'AI', devops: 'DevOps', product: 'Product', design: 'Design' };
 
 export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v: boolean | ((o: boolean) => boolean)) => void }) {
@@ -49,6 +74,14 @@ export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v:
   const [lines, setLines] = useState<Line[]>([]);
   const [history, setHistory] = useState<string[]>([]);
   const [hIdx, setHIdx] = useState(-1);
+  const [theme, setTheme] = useState('green');
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('term-theme');
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (saved && THEMES[saved]) setTheme(saved);
+    } catch {}
+  }, []);
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -122,8 +155,39 @@ export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v:
 
   /* ---------- output helpers ---------- */
   const print = useCallback((cmd: string | undefined, out?: ReactNode) => {
-    setLines((ls) => [...ls, { id: nextId.current++, cmd, out }]);
+    const id = nextId.current++;
+    setLines((ls) => [...ls, { id, cmd, out }]);
+    return id;
   }, []);
+  // a slow command (posts) prints a placeholder line, then fills it in
+  const fill = (id: number, out: ReactNode) => setLines((ls) => ls.map((l) => (l.id === id ? { ...l, out } : l)));
+  const findProject = (q: string) => {
+    const k = q.toLowerCase().trim();
+    if (!k) return undefined;
+    return (
+      projects.find((p) => p.id === k || p.title.toLowerCase() === k) ??
+      projects.find((p) => p.title.toLowerCase().startsWith(k)) ??
+      projects.find((p) => p.title.toLowerCase().includes(k) || p.id.includes(k))
+    );
+  };
+  const openProject = (id: string) => {
+    const c = issued.find((d) => d.projectId === id);
+    const p = projects.find((x) => x.id === id);
+    const link = p?.links?.demo ?? p?.links?.site ?? p?.links?.store ?? p?.links?.repo;
+    go(c ? `/work/${c.slug}` : (link ?? `/archive?q=${encodeURIComponent(p?.title ?? id)}`));
+  };
+  const rows = (list: { key: string; label: string; hint: string; run: () => void }[]) => (
+    <ul className={s.list}>
+      {list.map((r) => (
+        <li key={r.key}>
+          <button type="button" onClick={r.run}>
+            {r.label}
+          </button>
+          <span>{r.hint}</span>
+        </li>
+      ))}
+    </ul>
+  );
   const linkList = (list: Item[]) => (
     <ul className={s.list}>
       {list.map((it) => (
@@ -154,10 +218,20 @@ export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v:
                 <span>{d}</span>
               </li>
             ))}
-            <li className={s.tip}>Or just start typing to search pages and projects.</li>
+            <li className={s.tip}>Or just start typing to search pages and projects. (There are a few hidden commands too.)</li>
           </ul>,
         );
       case 'ls':
+        if (/-\w*a/.test(arg))
+          return print(
+            text,
+            <pre className={s.pre}>{`drwxr-xr-x  projects/
+drwxr-xr-x  writing/
+drwxr-xr-x  photos/
+-rw-r--r--  about.txt
+-rw-------  .secrets
+-rw-r--r--  .coffee`}</pre>,
+          );
         return print(text, linkList(items.filter((it) => it.id.startsWith('page-'))));
       case 'cd':
       case 'open': {
@@ -169,6 +243,207 @@ export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v:
         const top = projects.filter((p) => p.tier === 1).map((p) => items.find((it) => it.id === `proj-${p.id}`) ?? items.find((it) => it.id.startsWith('case-') && it.label.startsWith(p.title)));
         return print(text, linkList(top.filter((x): x is Item => Boolean(x))));
       }
+      case 'cat': {
+        const q = rest.join(' ');
+        if (!q) return print(text, <span>usage: cat &lt;project&gt;, e.g. cat autotrade. Try projects for a list.</span>);
+        if (q === '.secrets') return print(text, <span>There are no secrets here. Only side projects that shipped.</span>);
+        if (q === '.coffee') return print(text, <span>☕ empty. Again.</span>);
+        if (q === 'about.txt') return run('whoami');
+        const p = findProject(q);
+        if (!p) return print(text, <span className={s.err}>cat: {q}: no such project. Try grep {q}, or projects.</span>);
+        const c = issued.find((d) => d.projectId === p.id);
+        const links = Object.entries(p.links ?? {}).filter(([, u]) => u) as [string, string][];
+        const linkName = (k: string) => ({ repo: 'Code', store: 'Store page', devpost: 'Devpost', demo: 'Live demo', site: 'Live site' })[k] ?? k;
+        return print(
+          text,
+          <div className={s.card}>
+            <p className={s.cardTitle}>
+              {p.title} <span>{[ym(p.date), p.status].filter(Boolean).join(' · ')}</span>
+            </p>
+            <p>{p.summary}</p>
+            {p.stack.length > 0 && <p className={s.dim}>stack: {p.stack.join(', ')}</p>}
+            {rows([
+              ...(c ? [{ key: 'case', label: `Read the ${c.kind.toLowerCase()}`, hint: c.no, run: () => go(`/work/${c.slug}`) }] : []),
+              ...links.map(([k, u]) => ({ key: k, label: linkName(k), hint: 'link', run: () => go(u) })),
+            ])}
+            {(() => {
+              // other projects whose names also match, e.g. AutoTrade V4 for "cat autotrade"
+              const also = projects.filter((x) => x.id !== p.id && x.title.toLowerCase().includes(q.toLowerCase()));
+              return also.length > 0 && (
+                <div className={s.also}>
+                  <p className={s.dim}>also matches:</p>
+                  {rows(also.map((x) => ({ key: x.id, label: x.title, hint: `cat ${x.title.toLowerCase()}`, run: () => run(`cat ${x.title.toLowerCase()}`) })))}
+                </div>
+              );
+            })()}
+          </div>,
+        );
+      }
+      case 'grep': {
+        const q = rest.join(' ').toLowerCase();
+        if (!q) return print(text, <span>usage: grep &lt;word&gt;, e.g. grep python</span>);
+        const hits = projects.filter((p) => `${p.title} ${p.summary} ${p.stack.join(' ')}`.toLowerCase().includes(q));
+        if (!hits.length) return print(text, <span className={s.err}>no projects match “{q}”.</span>);
+        return print(
+          text,
+          <div>
+            <p className={s.dim}>
+              {hits.length} project{hits.length === 1 ? '' : 's'} match “{q}”:
+            </p>
+            {rows(hits.map((p) => ({ key: p.id, label: p.title, hint: p.stack.find((x) => x.toLowerCase().includes(q)) ?? ym(p.date), run: () => openProject(p.id) })))}
+          </div>,
+        );
+      }
+      case 'experience':
+        return print(
+          text,
+          rows(
+            [...experience]
+              .sort((a, b) => b.start.localeCompare(a.start))
+              .map((e) => ({ key: e.id, label: `${e.role}, ${e.org}`, hint: `${ym(e.start)} – ${ym(e.end)}`, run: () => go(`/archive?q=${encodeURIComponent(e.org)}`) })),
+          ),
+        );
+      case 'awards':
+        return print(
+          text,
+          rows(awards.map((a) => ({ key: a.id, label: `${a.title}, ${a.event}`, hint: ym(a.date), run: () => (a.project ? openProject(a.project) : go(`/archive?q=${encodeURIComponent(a.event)}`)) }))),
+        );
+      case 'certs':
+        return print(text, rows([...certifications].sort((a, b) => b.date.localeCompare(a.date)).map((c) => ({ key: c.id, label: c.title, hint: c.issuer, run: () => go(c.url) }))));
+      case 'photos':
+        return print(text, rows(photos.map((ph) => ({ key: ph.slug, label: ph.title, hint: ph.place ?? '', run: () => go('/photography') }))));
+      case 'posts': {
+        const id = print(text, <span className={s.dim}>fetching the latest from each platform…</span>);
+        fetch('/api/posts')
+          .then((r) => (r.ok ? r.json() : Promise.reject(new Error('feed'))))
+          .then((list: { platform: string; title?: string; url: string; date?: string }[]) =>
+            fill(id, rows(list.map((x) => ({ key: x.platform, label: x.title ?? `${x.platform} profile`, hint: `${x.platform}${x.date ? ` · ${ym(x.date)}` : ''}`, run: () => go(x.url) })))),
+          )
+          .catch(() => fill(id, <span className={s.err}>couldn’t reach the feeds right now. The Writing page has everything: cd writing</span>));
+        return;
+      }
+      case 'time':
+      case 'date': {
+        const now = new Date();
+        const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(now);
+        const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(now));
+        return print(
+          text,
+          <div>
+            <p>
+              It’s {clock} in Atlanta.{hour < 6 ? ' Adarsh is probably asleep, but leave a note and he’ll see it in the morning.' : ' Leave a note and he’ll get back to you.'}
+            </p>
+            {linkList(items.filter((it) => it.id === 'act-contact'))}
+          </div>,
+        );
+      }
+      case 'neofetch': {
+        const stack = skills.filter((k) => k.level === 'core').map((k) => k.name);
+        return print(
+          text,
+          <div className={s.neo}>
+            <pre className={s.ascii}>{ASCII}</pre>
+            <div>
+              <p className={s.acc}>adarsh@portfolio</p>
+              <p className={s.dim}>----------------</p>
+              <p>
+                <b>OS</b> Georgia Tech, {education.degree.replace('B.S. ', '')} ’{education.graduation.slice(2, 4)}
+              </p>
+              <p>
+                <b>Host</b> {profile.location}
+              </p>
+              <p>
+                <b>Focus</b> engineering · product · AI safety
+              </p>
+              <p>
+                <b>Stack</b> {stack.join(', ')}
+              </p>
+              <p>
+                <b>Projects</b> {projects.length} · <b>Roles</b> {experience.length} · <b>Awards</b> {awards.length} · <b>Certs</b> {certifications.length}
+              </p>
+              <p>
+                <b>Status</b> {profile.status}
+              </p>
+              <p>
+                <b>Shell</b> portfolio-sh
+              </p>
+              <p className={s.swatches} aria-hidden>
+                {[...Object.values(THEMES), '#ff5f57', '#febc2e'].map((c) => (
+                  <i key={c} style={{ background: c }} />
+                ))}
+              </p>
+            </div>
+          </div>,
+        );
+      }
+      case 'theme': {
+        if (THEMES[arg]) {
+          setTheme(arg);
+          try {
+            localStorage.setItem('term-theme', arg);
+          } catch {}
+          return print(text, <span>theme set to {arg}.</span>);
+        }
+        return print(text, <span>theme is {theme}. Choose one of: {Object.keys(THEMES).join(', ')}.</span>);
+      }
+      /* ---------- the hidden ones ---------- */
+      case 'rm':
+        return print(text, <span className={s.err}>rm: permission denied. Nice try; this portfolio is read-only.</span>);
+      case 'vim':
+      case 'vi':
+      case 'nvim':
+        return print(text, <span>You’re in vim now. There is no way out. (Kidding. Type :q)</span>);
+      case ':q':
+      case ':q!':
+      case ':wq':
+        return print(text, <span className={s.ok}>Freedom. You’ve escaped vim, which puts you ahead of most developers.</span>);
+      case 'nano':
+        return print(text, <span>nano. Respectable.</span>);
+      case 'emacs':
+        return print(text, <span>emacs is a great operating system. It just needs a good text editor.</span>);
+      case 'hello':
+      case 'hi':
+      case 'hey':
+        return print(text, <span>Hey! Have a look around (try help), or type contact to say hi properly.</span>);
+      case 'make':
+        if (arg !== 'coffee') return print(text, <span className={s.err}>make: *** No rule to make target ‘{rest.join(' ') || 'anything'}’. Stop.</span>);
+        return print(text, <span>Error 418: I’m a teapot.</span>);
+      case 'coffee':
+      case 'brew':
+        return print(text, <span>Error 418: I’m a teapot.</span>);
+      case 'ping':
+        return print(text, <span>pong</span>);
+      case 'pwd':
+        return print(text, <span>/home/adarsh/portfolio</span>);
+      case 'echo':
+        return print(text, <span>{rest.join(' ')}</span>);
+      case 'history':
+        return print(text, <pre className={s.pre}>{history.map((h, i) => `${String(i + 1).padStart(3)}  ${h}`).join('\n') || '(empty)'}</pre>);
+      case 'git':
+        if (arg === 'status') return print(text, <span>On branch main. Nothing to commit; everything shipped.</span>);
+        if (arg === 'blame') return print(text, <span>It was me. It’s always me.</span>);
+        if (arg.startsWith('push')) return print(text, <span className={s.err}>Whoa. Not on main.</span>);
+        return print(text, <span>git: try git status or git blame.</span>);
+      case 'man':
+        if (!arg || arg === 'adarsh')
+          return print(
+            text,
+            <pre className={s.pre}>{`ADARSH(1)                 User Commands                 ADARSH(1)
+
+NAME
+     adarsh - engineer, product builder, AI safety
+
+SYNOPSIS
+     adarsh [--build] [--write] [--ship]
+
+DESCRIPTION
+     ${profile.headline.default}
+     ${education.degree}, Georgia Tech, class of ${education.graduation.slice(0, 4)}.
+
+SEE ALSO
+     contact(1), projects(1), posts(1)`}</pre>,
+          );
+        return print(text, <span>No manual entry for {arg}. Try man adarsh.</span>);
       case 'skills': {
         const core = skills.filter((k) => k.level === 'core');
         const groups = Object.keys(GROUP_NAMES).filter((g) => core.some((k) => k.group === g));
@@ -219,7 +494,7 @@ export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v:
               {linkList(items.filter((it) => it.id === 'act-contact' || it.id === 'social-LinkedIn'))}
             </div>,
           );
-        return print(text, <span className={s.err}>nice try.</span>);
+        return print(text, <span className={s.err}>recruiter is not in the sudoers file. This incident will be reported.</span>);
       case 'clear':
         return setLines([]);
       case 'exit':
@@ -232,7 +507,7 @@ export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v:
 
   const isCommand = (t: string) => {
     const c = t.trim().split(/\s+/)[0]?.toLowerCase();
-    return ['help', 'ls', 'cd', 'open', 'projects', 'skills', 'whoami', 'socials', 'contact', 'mode', 'sound', 'sudo', 'clear', 'exit', 'quit'].includes(c);
+    return NAMES.has(c);
   };
 
   const submit = () => {
@@ -312,7 +587,7 @@ export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v:
   // drawn on the page's top layer, so no section of any page can sit over it
   return createPortal(
     <div className={s.backdrop} onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className={s.window} role="dialog" aria-modal="true" aria-label="Site terminal">
+      <div className={s.window} role="dialog" aria-modal="true" aria-label="Site terminal" style={{ ['--acc' as string]: THEMES[theme] }}>
         <div className={s.chrome}>
           <span className={s.dots} aria-hidden>
             <i />

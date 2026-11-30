@@ -93,7 +93,7 @@
   color: #fff;
 }
 .prompt {
-  color: #7dffb3;
+  color: var(--acc, #7dffb3);
   user-select: none;
 }
 .out {
@@ -102,13 +102,13 @@
 }
 .welcome code,
 .help code {
-  color: #7dffb3;
+  color: var(--acc, #7dffb3);
 }
 .err {
   color: #ff8b80;
 }
 .ok {
-  color: #7dffb3;
+  color: var(--acc, #7dffb3);
 }
 .help {
   display: grid;
@@ -171,7 +171,7 @@
   background: transparent;
   color: #fff;
   font: inherit;
-  caret-color: #7dffb3;
+  caret-color: var(--acc, #7dffb3);
 }
 .input:focus,
 .input:focus-visible {
@@ -192,7 +192,7 @@
   cursor: pointer;
 }
 .matches li[aria-selected='true'] {
-  background: rgba(125, 255, 179, 0.12);
+  background: color-mix(in srgb, var(--acc, #7dffb3) 14%, transparent);
   color: #fff;
 }
 .matches em {
@@ -225,4 +225,60 @@
   .window {
     animation: none;
   }
+}
+
+/* output pieces for the richer commands */
+.pre {
+  white-space: pre-wrap;
+  font: inherit;
+}
+.dim {
+  color: rgba(230, 230, 230, 0.5);
+}
+.acc {
+  color: var(--acc, #7dffb3);
+}
+.card {
+  display: grid;
+  gap: 4px;
+}
+.cardTitle {
+  color: #fff;
+}
+.cardTitle span {
+  margin-left: 8px;
+  color: rgba(230, 230, 230, 0.45);
+}
+.neo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+}
+.ascii {
+  margin: 0;
+  color: var(--acc, #7dffb3);
+  font: inherit;
+  line-height: 1.25;
+}
+.neo b {
+  color: var(--acc, #7dffb3);
+  font-weight: 600;
+}
+.swatches {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+.swatches i {
+  width: 18px;
+  height: 12px;
+  border-radius: 2px;
+}
+/* the info column sits beside the logo, and drops under it only on narrow screens */
+.neo > div {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+.also {
+  margin-top: 6px;
 }
