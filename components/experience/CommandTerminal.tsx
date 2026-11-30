@@ -218,15 +218,25 @@ export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v:
     // the board's size in cells: big cells (16 × 24px), as many as fit the terminal
     const cols = Math.max(20, Math.floor((body.clientWidth - 36) / 16));
     const coarse = window.matchMedia('(pointer: coarse)').matches;
-    const room = Math.min(560, window.innerHeight - 120) - 150 - (coarse ? 110 : 0);
-    const rows = Math.max(9, Math.min(16, Math.floor(room / 24)));
+    const phone = window.innerWidth < 600;
+    // on a phone the window grows to nearly full height while playing, so the board stands tall (portrait)
+    const room = phone ? window.innerHeight - 40 - 124 - (coarse ? 110 : 0) : Math.min(560, window.innerHeight - 120) - 150 - (coarse ? 110 : 0);
+    const rows = Math.max(9, Math.min(phone ? 30 : 16, Math.floor(room / 24)));
     const blocks: { text: string; kind: 0 | 1 }[] = [];
     for (const l of lines) {
       if (l.cmd !== undefined) blocks.push({ text: l.cmd, kind: 1 });
       const out = body.querySelector<HTMLElement>(`[data-line="${l.id}"] .${s.out}`);
       if (out?.innerText.trim()) blocks.push({ text: out.innerText, kind: 0 });
     }
-    const filler = ['heap dump:', ...COMMANDS.map(([c, d]) => `${c.padEnd(16)} ${d}`), ...projects.map((p) => p.title)];
+    // leftovers for a sparse screen: bits of the site and a few classic pieces of garbage
+    const filler = [
+      ...projects.map((p) => p.title),
+      ...skills.filter((k) => k.level === 'core').map((k) => k.name),
+      ...awards.map((a) => a.event),
+      ...photos.map((p) => p.title),
+      ...COMMANDS.map(([c]) => c.split(' ')[0]),
+      ...['node_modules', 'TODO: fix later', "console.log('here')", 'undefined', 'NaN', '// legacy', 'final_v2_FINAL', 'tmp.txt', 'null', '[object Object]', 'coffee', '404'],
+    ];
     setHeap(buildHeap(blocks, cols, rows, filler));
   };
   const endGc = (r: GcResult) => {
@@ -639,7 +649,7 @@ SEE ALSO
   // drawn on the page's top layer, so no section of any page can sit over it
   return createPortal(
     <div className={s.backdrop} onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className={s.window} role="dialog" aria-modal="true" aria-label="Site terminal" style={{ ['--acc' as string]: THEMES[theme] }}>
+      <div className={s.window} data-game={heap ? '' : undefined} role="dialog" aria-modal="true" aria-label="Site terminal" style={{ ['--acc' as string]: THEMES[theme] }}>
         <div className={s.chrome}>
           <span className={s.dots} aria-hidden>
             <i />

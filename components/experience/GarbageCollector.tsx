@@ -66,18 +66,24 @@ export function buildHeap(blocks: { text: string; kind: 0 | 1 }[], cols: number,
       } else push(raw, 0);
     }
   }
-  // a nearly empty screen gets a heap dump of leftovers, so there's always something to collect
-  const count = () => out.flat().filter((c) => c && c.kind !== 2).length;
-  const room = cols * (rows - 2);
-  if (count() < room * 0.3) {
-    out.push(Array(cols).fill(null));
-    for (const f of filler) {
-      if (out.length >= rows - 3 || count() >= room * 0.4) break;
-      push(f, 0);
-    }
-  }
   const heap = out.slice(-(rows - 2));
   while (heap.length < rows) heap.push(Array(cols).fill(null));
+
+  // a sparse screen gets leftovers scattered over the empty space, different every time
+  const count = () => heap.flat().filter((c) => c && c.kind !== 2).length;
+  const room = cols * (rows - 2);
+  const pool = [...filler].sort(() => Math.random() - 0.5);
+  const free = (x: number, y: number) => y < 0 || y >= rows || x < 0 || x >= cols || !heap[y][x];
+  for (let tries = 0; tries < 400 && count() < room * 0.35 && pool.length; tries++) {
+    const word = pool[tries % pool.length].slice(0, cols);
+    const y = Math.floor(Math.random() * (rows - 2)); // the bottom rows stay clear for the start
+    const x = Math.floor(Math.random() * (cols - word.length + 1));
+    let fits = true;
+    for (let dx = -1; dx <= word.length && fits; dx++) for (let dy = -1; dy <= 1 && fits; dy++) fits = free(x + dx, y + dy);
+    if (!fits) continue;
+    [...word].forEach((ch, i) => ch.trim() && (heap[y][x + i] = { ch, kind: 0 }));
+    pool.splice(tries % pool.length, 1);
+  }
   return heap;
 }
 
