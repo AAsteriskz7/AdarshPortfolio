@@ -326,7 +326,7 @@
   display: block;
   width: 100%;
   height: var(--gc-h, 320px);
-  font: 13px var(--font-geist-mono), ui-monospace, monospace;
+  font: 600 15px var(--font-geist-mono), ui-monospace, monospace;
 }
 .gcCard {
   position: absolute;

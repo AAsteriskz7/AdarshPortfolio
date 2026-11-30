@@ -2,7 +2,7 @@
 
 /* gc: the terminal's own game. Everything that was on the terminal screen becomes the heap, and you
    steer the garbage collector (a snake) through it. Each character it eats is freed and joins its body.
-   The ~ $ prompts are live objects: touch one and it's a use-after-free. Walls and your own tail crash it too.
+   The ~ $ prompts are live objects: touch one and it's a use-after-free. Your own tail crashes it too; the edges wrap.
    Characters from commands the visitor typed are worth double. When it ends, the terminal keeps only
    what the collector left behind. */
 
@@ -38,7 +38,6 @@ const HEAD: Record<string, string> = {
   '1,0': '>',
 };
 const DEATHS = {
-  wall: 'Segmentation fault: the collector wrote past the end of the heap.',
   self: 'Cycle detected: the collector collected itself.',
   live: 'Use-after-free: that was a live object. (core dumped)',
 };
@@ -69,10 +68,11 @@ export function buildHeap(blocks: { text: string; kind: 0 | 1 }[], cols: number,
   }
   // a nearly empty screen gets a heap dump of leftovers, so there's always something to collect
   const count = () => out.flat().filter((c) => c && c.kind !== 2).length;
-  if (count() < 120) {
+  const room = cols * (rows - 2);
+  if (count() < room * 0.3) {
     out.push(Array(cols).fill(null));
     for (const f of filler) {
-      if (out.length >= rows - 3 || count() >= 240) break;
+      if (out.length >= rows - 3 || count() >= room * 0.4) break;
       push(f, 0);
     }
   }
@@ -144,21 +144,32 @@ export function GarbageCollector({ heap: start, onExit }: { heap: Heap; onExit: 
     const g = game.current;
     g.heap.forEach((row, y) =>
       row.forEach((c, x) => {
-        if (!c) return;
+        const cx = x * cw + cw / 2;
+        const cy = y * ch + ch / 2;
+        if (!c) {
+          // a faint dot marks each empty cell, so the lanes are easy to read
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+          ctx.fillRect(cx - 1, cy - 1, 2, 2);
+          return;
+        }
         if (c.kind === 2) {
-          ctx.fillStyle = 'rgba(255, 95, 87, 0.18)';
-          ctx.fillRect(x * cw, y * ch + 1, cw, ch - 2);
-          ctx.fillStyle = '#ff6b63';
-        } else ctx.fillStyle = c.kind === 1 ? acc : 'rgba(230, 230, 230, 0.62)';
-        ctx.fillText(c.ch, x * cw + cw / 2, y * ch + ch / 2);
+          ctx.fillStyle = '#ff5f57';
+          ctx.fillRect(x * cw + 1, y * ch + 2, cw - 2, ch - 4);
+          ctx.fillStyle = '#0d0e14';
+        } else ctx.fillStyle = c.kind === 1 ? acc : 'rgba(236, 236, 236, 0.88)';
+        ctx.fillText(c.ch, cx, cy + 1);
       }),
     );
     g.snake.forEach((p, i) => {
-      ctx.globalAlpha = i === 0 ? 1 : Math.max(0.55, 1 - i * 0.015);
-      ctx.fillStyle = acc;
-      ctx.fillRect(p.x * cw + 0.5, p.y * ch + 1, cw - 1, ch - 2);
+      const head = i === 0;
+      ctx.shadowColor = acc;
+      ctx.shadowBlur = head ? 14 : 0;
+      ctx.fillStyle = head ? '#ffffff' : acc;
+      ctx.globalAlpha = head ? 1 : Math.max(0.6, 1 - i * 0.012);
+      ctx.fillRect(p.x * cw + 1, p.y * ch + 2, cw - 2, ch - 4);
+      ctx.shadowBlur = 0;
       ctx.fillStyle = '#0d0e14';
-      ctx.fillText(i === 0 ? HEAD[`${g.dir.x},${g.dir.y}`] : g.body[i], p.x * cw + cw / 2, p.y * ch + ch / 2 + 0.5);
+      ctx.fillText(head ? HEAD[`${g.dir.x},${g.dir.y}`] : g.body[i], p.x * cw + cw / 2, p.y * ch + ch / 2 + 1);
     });
     ctx.globalAlpha = 1;
   };
@@ -176,9 +187,9 @@ export function GarbageCollector({ heap: start, onExit }: { heap: Heap; onExit: 
     const next = g.queue.shift();
     if (next && !(next.x === -g.dir.x && next.y === -g.dir.y)) g.dir = next;
     const head = g.snake[0];
-    const x = head.x + g.dir.x;
-    const y = head.y + g.dir.y;
-    if (x < 0 || y < 0 || x >= cols || y >= rows) return finish(DEATHS.wall);
+    // the edges wrap around, like memory addresses
+    const x = (head.x + g.dir.x + cols) % cols;
+    const y = (head.y + g.dir.y + rows) % rows;
     if (g.snake.slice(0, -1).some((p) => p.x === x && p.y === y)) return finish(DEATHS.self);
     const cell = g.heap[y][x];
     if (cell?.kind === 2) return finish(DEATHS.live);
@@ -202,7 +213,7 @@ export function GarbageCollector({ heap: start, onExit }: { heap: Heap; onExit: 
     let last = performance.now();
     const tick = (t: number) => {
       const g = game.current;
-      const every = Math.max(55, 115 - g.snake.length * 0.6);
+      const every = Math.max(80, 160 - g.snake.length * 0.8);
       // catch up on missed steps (slow frames), but never more than a few at once
       if (t - last > every * 4) last = t - every;
       if (t - last >= every) {
@@ -297,14 +308,14 @@ export function GarbageCollector({ heap: start, onExit }: { heap: Heap; onExit: 
           <i className={s.gcYours}>your commands ×2</i> <i className={s.gcLive}>~ $ live</i>
         </span>
       </div>
-      <div className={s.gcField} style={{ ['--gc-h' as string]: `${rows * 19}px` }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div className={s.gcField} style={{ ['--gc-h' as string]: `${rows * 24}px` }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <canvas ref={canvasRef} className={s.gcCanvas} aria-label="Garbage collector game board" />
         {phase === 'ready' && (
           <div className={s.gcCard}>
             <p className={s.gcTitle}>gc — the garbage collector</p>
             <p>Everything on your screen is garbage now. Eat it to free memory.</p>
             <p>
-              Don’t touch the <span className={s.gcLive}>~ $</span> prompts (they’re still in use), the walls, or yourself.
+              Don’t touch the <span className={s.gcLive}>~ $</span> prompts (they’re still in use) or your own tail. The edges wrap around.
             </p>
             <p className={s.dim}>Arrow keys or WASD to start · swipe on a phone · Esc to stop</p>
           </div>

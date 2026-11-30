@@ -215,14 +215,11 @@ export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v:
   const startGc = () => {
     const body = scrollRef.current;
     if (!body) return;
-    // the board's size in characters: as wide as the terminal, as tall as fits
-    const ctx = document.createElement('canvas').getContext('2d')!;
-    ctx.font = `13px ${getComputedStyle(body).fontFamily}`;
-    const charW = Math.max(7, ctx.measureText('M').width + 1);
-    const cols = Math.max(24, Math.floor((body.clientWidth - 36) / charW));
+    // the board's size in cells: big cells (16 × 24px), as many as fit the terminal
+    const cols = Math.max(20, Math.floor((body.clientWidth - 36) / 16));
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     const room = Math.min(560, window.innerHeight - 120) - 150 - (coarse ? 110 : 0);
-    const rows = Math.max(10, Math.min(18, Math.floor(room / 19)));
+    const rows = Math.max(9, Math.min(16, Math.floor(room / 24)));
     const blocks: { text: string; kind: 0 | 1 }[] = [];
     for (const l of lines) {
       if (l.cmd !== undefined) blocks.push({ text: l.cmd, kind: 1 });
