@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { meta } from "@/lib/meta";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import { ExperienceProvider } from "@/components/experience/ExperienceProvider";
 import { caveat, fraunces, hanken, syne } from "./fonts";
@@ -21,10 +22,10 @@ const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Adarsh Setty — Engineer, Product Builder, AI Safety",
-  description: "Portfolio of Adarsh Setty, Computer Science at Georgia Tech: trading systems, AI products and technical AI safety.",
-};
+export const metadata: Metadata = meta(
+  "Adarsh Setty — Engineer, Product Builder, AI Safety",
+  "Portfolio of Adarsh Setty, Computer Science at Georgia Tech: trading systems, AI products and technical AI safety.",
+);
 
 export default function RootLayout({
   children,
