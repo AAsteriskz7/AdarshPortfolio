@@ -187,7 +187,7 @@ export function Monograph({ look = DEFAULT_SIMPLE_STYLE }: { look?: SimpleStyle 
       </section>
 
       {/* ---------- Everything else: the same sections as Advanced, in Simple's style ---------- */}
-      <SimpleSections onSend={() => {}} />
+      <SimpleSections />
     </div>
   );
 }

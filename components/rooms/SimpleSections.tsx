@@ -12,6 +12,8 @@ import { INK, tricolour } from './SimpleHero';
 import { CertMarquee, NowTickets, ProjShelf } from './SimpleOptions';
 import { ExpPile } from './SimpleExperience';
 import { SkillSwatches } from './SimpleOptions2';
+import { Honeypot } from './ContactSection';
+import { sendNote } from '@/app/actions/contact';
 import { CARD, Head, PERF, PILLARS, Reveal, SERIF, Section, Tape, tint, type Lane, type Lens } from './SimpleKit';
 
 
@@ -122,8 +124,9 @@ const ruled: CSSProperties = {
   backgroundPosition: '0 -12px', // lift the rules up under the baseline, so the writing sits on them
   lineHeight: `${RULE}px`,
 };
-function Contact({ onSend }: { onSend: () => void }) {
-  const [sent, setSent] = useState(false);
+function Contact({ onSent }: { onSent?: () => void }) {
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [err, setErr] = useState('');
   const line = `w-full bg-transparent text-[18px] text-[#14131a] outline-none placeholder:text-[#14131a]/45`;
   return (
     <section id="contact" className="relative overflow-hidden bg-[#14131a] px-[var(--pad)] pb-10 pt-[clamp(72px,10vw,140px)] text-[#fbf8f1]">
@@ -141,11 +144,28 @@ function Contact({ onSend }: { onSend: () => void }) {
         <div className="mt-16 grid items-start gap-12 lg:grid-cols-12">
           <Reveal className="lg:col-span-8" delay={100}>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                setSent(true);
-                onSend();
+                if (status === 'sending') return;
+                const form = e.currentTarget;
+                const f = new FormData(form);
+                const get = (k: string) => String(f.get(k) ?? '');
+                setErr('');
+                setStatus('sending');
+                const res = await sendNote({ name: get('name'), email: get('email'), company: get('company'), message: get('message'), website: get('website') }).catch(() => ({
+                  ok: false as const,
+                  error: 'Something went wrong sending that. Please try again.',
+                }));
+                if (!res.ok) {
+                  setStatus('idle');
+                  setErr(res.error);
+                  return;
+                }
+                setStatus('sent');
+                form.reset();
+                onSent?.();
               }}
+              onChange={() => status === 'sent' && setStatus('idle')}
               className="relative grid gap-8 rounded-[4px] p-[clamp(20px,3vw,40px)] text-[#14131a] shadow-[0_40px_80px_rgba(0,0,0,.45)] md:grid-cols-[1.25fr_1fr]"
               style={{ background: CARD, rotate: '-1deg' }}
             >
@@ -153,7 +173,7 @@ function Contact({ onSend }: { onSend: () => void }) {
               <Tape className="-top-3 right-12 rotate-[5deg]" />
               <div className="md:border-r md:border-[#14131a]/15 md:pr-8">
                 <p className="font-mono text-[11px] uppercase tracking-[0.2em] opacity-55">Message</p>
-                <textarea required rows={6} aria-label="Your message" placeholder="Hi Adarsh, …" className={`${line} mt-2 resize-none`} style={{ ...ruled, height: RULE * 6 }} />
+                <textarea required name="message" maxLength={2000} rows={6} aria-label="Your message" placeholder="Hi Adarsh, …" className={`${line} mt-2 resize-none`} style={{ ...ruled, height: RULE * 6 }} />
               </div>
               <div className="flex flex-col">
                 <div className="flex items-start justify-between gap-4">
@@ -169,13 +189,17 @@ function Contact({ onSend }: { onSend: () => void }) {
                   </span>
                 </div>
                 <div className="mt-2" style={ruled}>
-                  <input required placeholder="Your name" autoComplete="name" aria-label="Your name" className={line} style={{ lineHeight: `${RULE}px`, height: RULE }} />
-                  <input required type="email" placeholder="your@email.com" autoComplete="email" aria-label="Your email" className={line} style={{ lineHeight: `${RULE}px`, height: RULE }} />
-                  <input placeholder="Company or school (optional)" aria-label="Your company or school" className={line} style={{ lineHeight: `${RULE}px`, height: RULE }} />
+                  <input required name="name" maxLength={100} placeholder="Your name" autoComplete="name" aria-label="Your name" className={line} style={{ lineHeight: `${RULE}px`, height: RULE }} />
+                  <input required name="email" maxLength={200} type="email" placeholder="your@email.com" autoComplete="email" aria-label="Your email" className={line} style={{ lineHeight: `${RULE}px`, height: RULE }} />
+                  <input name="company" maxLength={120} placeholder="Company or school (optional)" aria-label="Your company or school" className={line} style={{ lineHeight: `${RULE}px`, height: RULE }} />
                 </div>
-                <button type="submit" className="mt-8 self-stretch rounded-full bg-[#14131a] px-8 py-4 font-mono text-[13px] uppercase tracking-[0.2em] text-[#fbf8f1] transition-transform hover:scale-[1.02]">
-                  {sent ? 'Preview only: not connected yet' : 'Send the card →'}
+                <Honeypot name="website" />
+                <button type="submit" disabled={status === 'sending'} className="mt-8 self-stretch rounded-full bg-[#14131a] px-8 py-4 font-mono text-[13px] uppercase tracking-[0.2em] text-[#fbf8f1] transition-transform hover:scale-[1.02] disabled:opacity-60">
+                  {status === 'sending' ? 'Sending…' : status === 'sent' ? 'Sent ✓ Thanks!' : 'Send the card →'}
                 </button>
+                <p role="status" className={`mt-3 min-h-[1.2em] text-[14px] ${err ? 'text-[#b3261e]' : 'text-[#2f7a4f]'}`}>
+                  {err || (status === 'sent' ? 'Got it. I’ll get back to you soon.' : '')}
+                </p>
               </div>
             </form>
           </Reveal>
@@ -210,7 +234,7 @@ function Contact({ onSend }: { onSend: () => void }) {
 /* All of it, in order                                                 */
 /* ------------------------------------------------------------------ */
 
-export function SimpleSections({ onSend }: { onSend: () => void }) {
+export function SimpleSections({ onSent }: { onSent?: () => void }) {
   const [lens, setLensState] = useState<Lens>(() => {
     if (typeof window === 'undefined') return 'all';
     const q = new URLSearchParams(window.location.search).get('lens');
@@ -231,7 +255,7 @@ export function SimpleSections({ onSend }: { onSend: () => void }) {
       <ProjShelf lens={lens} />
       <CertMarquee />
       <SkillSwatches lens={lens} />
-      <Contact onSend={onSend} />
+      <Contact onSent={onSent} />
     </>
   );
 }

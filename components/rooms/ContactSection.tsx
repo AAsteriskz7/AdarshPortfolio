@@ -3,14 +3,15 @@
 /* Contact, the last section: a postcard. It arrives picture side up ("Greetings from Atlanta")
    and flips over to its writing side, where the message goes on the lines and your name and email
    go in the From box. Dark around it, so the AS monogram in the background dots shows through.
-   No email address on the page: messages go through a form (its server route isn't built yet, so
-   sending is a preview for now). */
+   No email address on the page: the form posts to a server action that forwards the note to
+   Adarsh's Discord (app/actions/contact.ts). */
 
 import { useEffect, useRef, useState } from 'react';
 import { profile } from '@/data/profile';
+import { sendNote } from '@/app/actions/contact';
 
-type Draft = { name: string; email: string; message: string };
-type Send = (d: Draft) => void;
+type Draft = { name: string; email: string; message: string; website: string };
+type Status = 'idle' | 'sending' | 'sent';
 const okEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 function Socials({ className = '', big = false }: { className?: string; big?: boolean }) {
@@ -31,27 +32,57 @@ const Where = () => <p className="font-mono text-[11px] uppercase tracking-[0.2e
 /* Shared form (letter, postcard, sonar, simple)                       */
 /* ------------------------------------------------------------------ */
 
-function useForm(onSend: Send) {
-  const [d, setD] = useState<Draft>({ name: '', email: '', message: '' });
+const EMPTY: Draft = { name: '', email: '', message: '', website: '' };
+
+function useForm(onSent?: () => void) {
+  const [d, setD] = useState<Draft>(EMPTY);
   const [err, setErr] = useState('');
-  const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setD((x) => ({ ...x, [k]: e.target.value }));
-  const send = (after?: () => void) => (e: React.FormEvent) => {
+  const [status, setStatus] = useState<Status>('idle');
+  const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    setD((x) => ({ ...x, [k]: e.target.value }));
+    if (status === 'sent') setStatus('idle');
+  };
+  const send = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (status === 'sending') return;
     if (!d.name.trim() || !d.message.trim()) return setErr('Add your name and a message.');
     if (!okEmail(d.email)) return setErr('That email doesn’t look right.');
     setErr('');
-    onSend(d);
-    after?.();
+    setStatus('sending');
+    const res = await sendNote(d).catch(() => ({ ok: false as const, error: 'Something went wrong sending that. Please try again.' }));
+    if (!res.ok) {
+      setStatus('idle');
+      return setErr(res.error);
+    }
+    setStatus('sent');
+    setD(EMPTY);
+    onSent?.();
   };
-  return { d, set, send, err };
+  return { d, set, send, err, status };
+}
+
+/* a field people never see or reach; bots that fill in every input fill this one too */
+export function Honeypot({ value, onChange, name }: { value?: string; onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void; name?: string }) {
+  return (
+    <input
+      type="text"
+      name={name}
+      value={value}
+      onChange={onChange}
+      tabIndex={-1}
+      autoComplete="off"
+      aria-hidden
+      className="pointer-events-none absolute -left-[9999px] h-px w-px opacity-0"
+    />
+  );
 }
 
 /* ------------------------------------------------------------------ */
 /* 3 · Postcard                                                        */
 /* ------------------------------------------------------------------ */
 
-function Postcard({ onSend }: { onSend: Send }) {
-  const { d, set, send, err } = useForm(onSend);
+function Postcard({ onSent }: { onSent?: () => void }) {
+  const { d, set, send, err, status } = useForm(onSent);
   const card = useRef<HTMLDivElement>(null);
   const [flipped, setFlipped] = useState(false);
   useEffect(() => {
@@ -75,7 +106,7 @@ function Postcard({ onSend }: { onSend: Send }) {
           <span className="absolute right-6 top-6 font-mono text-[11px] uppercase tracking-[0.25em] text-paper/60">Adarsh Setty · {new Date().getFullYear()}</span>
         </div>
         {/* the writing side */}
-        <form onSubmit={send()} className="absolute inset-0 grid grid-rows-[1fr_auto] gap-4 rounded-md bg-[#f4f1e8] p-5 text-ink [backface-visibility:hidden] [transform:rotateY(180deg)] sm:grid-cols-2 sm:grid-rows-1 sm:gap-6 sm:p-8">
+        <form onSubmit={send} className="absolute inset-0 grid grid-rows-[1fr_auto] gap-4 rounded-md bg-[#f4f1e8] p-5 text-ink [backface-visibility:hidden] [transform:rotateY(180deg)] sm:grid-cols-2 sm:grid-rows-1 sm:gap-6 sm:p-8">
           <div className="flex min-h-0 flex-col border-b border-ink/20 pb-3 sm:border-b-0 sm:border-r sm:pb-0 sm:pr-6">
             <textarea
               value={d.message}
@@ -85,7 +116,9 @@ function Postcard({ onSend }: { onSend: Send }) {
               className="flex-1 resize-none bg-transparent p-0 font-serif text-lg leading-8 text-ink outline-none placeholder:text-ink/35"
               style={{ backgroundImage: 'repeating-linear-gradient(180deg, transparent 0 25px, rgba(0,0,0,.14) 25px 26px, transparent 26px 32px)', backgroundAttachment: 'local' }}
             />
-            <span className="mt-2 font-mono text-[11px] text-[#c0392b]">{err}</span>
+            <span role="status" className={`mt-2 font-mono text-[11px] ${err ? 'text-[#c0392b]' : 'text-[#2f7a4f]'}`}>
+              {err || (status === 'sent' ? 'Posted. Thanks, I’ll get back to you.' : '')}
+            </span>
           </div>
           <div className="relative flex flex-col justify-end gap-3">
             <span aria-hidden className="absolute right-0 top-0 hidden h-20 w-16 place-items-center border-2 border-dashed border-[#6e8bff] font-display text-2xl font-black text-[#6e8bff] sm:grid">AS</span>
@@ -95,8 +128,9 @@ function Postcard({ onSend }: { onSend: Send }) {
             <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.2em] text-ink/50">From</p>
             <input value={d.name} onChange={set('name')} placeholder="Your name" autoComplete="name" aria-label="Your name" className={line} />
             <input value={d.email} onChange={set('email')} placeholder="your@email.com" type="email" autoComplete="email" aria-label="Your email" className={line} />
-            <button type="submit" className="mt-3 self-start rounded-full bg-ink px-6 py-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-paper">
-              Post it →
+            <Honeypot value={d.website} onChange={set('website')} />
+            <button type="submit" disabled={status === 'sending'} className="mt-3 self-start rounded-full bg-ink px-6 py-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-paper disabled:opacity-60">
+              {status === 'sending' ? 'Posting…' : status === 'sent' ? 'Posted ✓' : 'Post it →'}
             </button>
           </div>
         </form>
@@ -112,14 +146,14 @@ function Postcard({ onSend }: { onSend: Send }) {
 /* The section                                                         */
 /* ------------------------------------------------------------------ */
 
-export function ContactSection({ onSend }: { onSend: Send }) {
+export function ContactSection({ onSent }: { onSent?: () => void }) {
   return (
     <div className="relative px-5 pb-10 pt-28 sm:px-10">
       <div className="mx-auto mb-14 max-w-[1200px]">
         <h2 className="font-display text-[15vw] font-extrabold uppercase leading-[0.85] tracking-tight text-paper sm:text-[9vw] lg:text-[8.5rem]">Let’s talk.</h2>
         <p className="mt-4 max-w-[46ch] text-xl font-medium leading-snug text-paper sm:text-2xl">Internships, research, a project, or just hello. I read everything.</p>
       </div>
-      <Postcard onSend={onSend} />
+      <Postcard onSent={onSent} />
       <Socials className="mx-auto mt-12 grid max-w-[860px] sm:grid-cols-3 sm:gap-x-8" />
       <div className="mx-auto mt-20 flex max-w-[1200px] flex-col gap-4 border-t border-paper/10 pt-8 lg:flex-row lg:items-center lg:justify-between">
         <Where />

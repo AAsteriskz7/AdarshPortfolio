@@ -798,7 +798,7 @@ export function Overdrive() {
         {/* dark, so the AS monogram in the background dots shows behind it */}
         <section id="act-7" className="relative z-20 w-full">
           <span id="contact" className="absolute -top-16" aria-hidden />
-          <ContactSection onSend={() => toast('Preview only: the form isn’t connected yet')} />
+          <ContactSection onSent={() => toast('Card posted. Thanks!')} />
         </section>
       </main>
 
