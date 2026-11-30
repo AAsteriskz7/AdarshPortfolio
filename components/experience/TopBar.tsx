@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useExperience } from './ExperienceProvider';
+import { CommandTerminal } from './CommandTerminal';
 import s from './TopBar.module.css';
 
 /* The shared shell: one top bar in every room. Same layout and links everywhere;
@@ -32,6 +33,12 @@ export function TopBar() {
   const { config, setMode, setSound } = useExperience();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const [term, setTerm] = useState(false);
+  const [mac, setMac] = useState(false); // the shortcut hint says ⌘K on a Mac, Ctrl K elsewhere
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMac(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent));
+  }, []);
   const advanced = config.mode === 'advanced';
 
   useEffect(() => {
@@ -92,6 +99,10 @@ export function TopBar() {
       </nav>
 
       <div className={s.right}>
+        <button type="button" className={s.term} onClick={() => setTerm(true)} aria-label="Open the site terminal" title={`Site terminal (${mac ? '⌘K' : 'Ctrl+K'})`}>
+          <span aria-hidden>&gt;_</span>
+          <kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd>
+        </button>
         {modeSwitch}
         {home && soundButton}
         <a href={contactHref} className={s.contact}>
@@ -122,6 +133,7 @@ export function TopBar() {
           )}
         </div>
       )}
+      <CommandTerminal open={term} setOpen={setTerm} />
     </header>
   );
 }
