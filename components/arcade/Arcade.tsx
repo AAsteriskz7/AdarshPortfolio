@@ -4,12 +4,11 @@
    Visitors filter by category and see their best scores, which each game saves in their browser. */
 
 import { useEffect, useState } from 'react';
-import { Press_Start_2P } from 'next/font/google';
+import Link from 'next/link';
 import { CATEGORIES, GAMES, type Game, type GameCategory } from '@/data/games';
 import { GameArt } from './GameArt';
+import { pixel } from './pixelFont';
 import s from './Arcade.module.css';
-
-const pixel = Press_Start_2P({ weight: '400', subsets: ['latin'], variable: '--font-pixel' });
 
 /** the colour of each world's level cards */
 const WORLD_COLOURS: Record<GameCategory, string> = { ai: '#7048e8', markets: '#2f9e6b', product: '#e2483d', photo: '#d9480f', classics: '#3b5bdb' };
@@ -136,7 +135,7 @@ export function Arcade() {
             </div>
             <div className={s.levels}>
               {GAMES.filter((g) => g.category === c.id).map((g, i) => (
-                <article key={g.id} className={`${s.lvl} ${s.pixBox}`} style={{ ['--w' as string]: WORLD_COLOURS[g.category] }}>
+                <article key={g.id} className={`${s.lvl} ${s.pixBox}`} data-live={g.status === 'live' ? '' : undefined} style={{ ['--w' as string]: WORLD_COLOURS[g.category] }}>
                   <div className={`${s.lvlTop} ${s.pixFont}`}>
                     <span>
                       {world}-{i + 1}
@@ -145,7 +144,15 @@ export function Arcade() {
                   </div>
                   <GameArt id={g.id} className={s.lvlArt} />
                   <div className={s.lvlBody}>
-                    <h3 className={s.pixFont}>{g.title}</h3>
+                    <h3 className={s.pixFont}>
+                      {g.status === 'live' ? (
+                        <Link href={`/arcade/${g.id}`} className={s.lvlLink}>
+                          {g.title}
+                        </Link>
+                      ) : (
+                        g.title
+                      )}
+                    </h3>
                     <p>{g.tagline}</p>
                     <div className={s.lvlFoot}>
                       <span>Best {bests[g.id] ?? '——'}</span>
