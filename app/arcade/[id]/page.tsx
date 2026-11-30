@@ -3,7 +3,7 @@ import { GAMES } from '@/data/games';
 import { GameScreen } from '@/components/arcade/GameScreen';
 import { meta } from '@/lib/meta';
 
-/* One page per playable game: /arcade/reward-model, /arcade/hallucination-hunt, … */
+/* One page per playable game: /arcade/hallucination-hunt, … */
 
 const live = GAMES.filter((g) => g.status === 'live');
 

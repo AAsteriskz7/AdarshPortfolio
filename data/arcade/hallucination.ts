@@ -51,7 +51,7 @@ const makers: Maker[] = [
     return {
       topic: 'Projects',
       truth,
-      text: `${p.title}: ${what[0].toLowerCase()}${what.slice(1)}.`,
+      text: `${p.title}: ${/^[A-Z][a-z]/.test(what) ? what[0].toLowerCase() + what.slice(1) : what}.`,
       fact: `${p.title}: ${p.summary}`,
     };
   },

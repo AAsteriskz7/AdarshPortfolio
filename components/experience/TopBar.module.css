@@ -54,6 +54,14 @@
   --accent: #ff5a36;
   --accent-ink: #ffffff;
 }
+/* a game page sets its own colours (--game-*) on the page root */
+.bar[data-tone='game'] {
+  --bg: var(--game-bg, #ffffff);
+  --ink: var(--game-ink, #111827);
+  --soft: var(--game-soft, rgba(17, 24, 39, 0.08));
+  --accent: var(--game-accent, #4f46e5);
+  --accent-ink: var(--game-accent-ink, #ffffff);
+}
 .bar[data-tone='blueprint'] {
   --bg: #0f3260;
   --ink: #d6e6ff;

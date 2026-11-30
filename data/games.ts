@@ -22,7 +22,6 @@ export interface Game {
 }
 
 export const GAMES: Game[] = [
-  { id: 'reward-model', title: 'Reward Model', tagline: 'Two answers, one label. Pick the better response, and don’t get reward-hacked.', category: 'ai', endless: true, status: 'live' },
   { id: 'hallucination-hunt', title: 'Hallucination Hunt', tagline: 'True facts about me, or a model making things up? Call it.', category: 'ai', status: 'live' },
   { id: 'market-minute', title: 'Market Minute', tagline: 'Sixty seconds, ten grand of pretend money, one random market.', category: 'markets', status: 'soon' },
   { id: 'latency-budget', title: 'Latency Budget', tagline: 'Get the order out in under 50ms without dropping reliability.', category: 'markets', status: 'soon' },

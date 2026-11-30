@@ -44,3 +44,11 @@ export function bringIntoView(el: HTMLElement | null) {
   const top = el.getBoundingClientRect().top;
   if (top < 60 || top > window.innerHeight * 0.3) window.scrollTo({ top: window.scrollY + top - 84, behavior: 'smooth' });
 }
+
+/** colours the site's top bar to match a game while its page is open */
+export function setBarColours(c: { bg: string; ink: string; soft: string; accent: string; accentInk: string }) {
+  const root = document.documentElement;
+  const vars: Record<string, string> = { bg: c.bg, ink: c.ink, soft: c.soft, accent: c.accent, 'accent-ink': c.accentInk };
+  Object.entries(vars).forEach(([k, v]) => root.style.setProperty(`--game-${k}`, v));
+  return () => Object.keys(vars).forEach((k) => root.style.removeProperty(`--game-${k}`));
+}

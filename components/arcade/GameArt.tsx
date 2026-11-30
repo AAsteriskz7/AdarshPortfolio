@@ -14,16 +14,6 @@ export function GameArt({ id, className }: { id: string; className?: string }) {
 }
 
 const ART: Record<string, React.ReactNode> = {
-  'reward-model': (
-    <>
-      <rect x="18" y="22" width="54" height="56" rx="6" />
-      <rect x="88" y="22" width="54" height="56" rx="6" stroke={A} />
-      <text x="45" y="44" fill="currentColor" stroke="none" fontSize="16" fontWeight="700" textAnchor="middle" fontFamily="monospace">A</text>
-      <text x="115" y="44" fill={A} stroke="none" fontSize="16" fontWeight="700" textAnchor="middle" fontFamily="monospace">B</text>
-      <path d="M28 56h34M28 64h24" opacity="0.6" />
-      <path d="M100 58l9 8 18-18" stroke={A} strokeWidth="4" />
-    </>
-  ),
   'hallucination-hunt': (
     <>
       <path d="M20 20h120a6 6 0 0 1 6 6v38a6 6 0 0 1-6 6H62l-16 14v-14H20a6 6 0 0 1-6-6V26a6 6 0 0 1 6-6z" />
