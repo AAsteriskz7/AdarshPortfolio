@@ -1,34 +1,18 @@
 'use client';
 
-/* The arcade page. Looks to choose from (temporary switcher, bottom right):
-   B · Cartridge Shelf, C · Prize Counter, D · Arcade OS, E · Pixel Quest.
-   Every look shows the same games (data/games.ts), filters by category and the visitor's best scores. */
+/* The arcade page, as an 8-bit world: every category is a world, every game a level (data/games.ts).
+   Visitors filter by category and see their best scores, which each game saves in their browser. */
 
 import { useEffect, useState } from 'react';
 import { Press_Start_2P } from 'next/font/google';
-import { CATEGORIES, FEATURED, GAMES, type Game, type GameCategory } from '@/data/games';
+import { CATEGORIES, GAMES, type Game, type GameCategory } from '@/data/games';
 import { GameArt } from './GameArt';
 import s from './Arcade.module.css';
 
 const pixel = Press_Start_2P({ weight: '400', subsets: ['latin'], variable: '--font-pixel' });
 
-type Look = 'b' | 'c' | 'd' | 'e';
-const LOOKS: { id: Look; name: string }[] = [
-  { id: 'b', name: 'Cartridge Shelf' },
-  { id: 'c', name: 'Prize Counter' },
-  { id: 'd', name: 'Arcade OS' },
-  { id: 'e', name: 'Pixel Quest' },
-];
-/* the top bar's colours on each look (read by the bar's 'arcade' tone) */
-const BAR: Record<Look, Record<string, string>> = {
-  e: { bg: '#7ec8f2', ink: '#14213d', soft: 'rgba(20,33,61,0.1)', accent: '#ff5a36', 'accent-ink': '#ffffff' },
-  b: { bg: '#efe7da', ink: '#2b2118', soft: 'rgba(43,33,24,0.08)', accent: '#d9480f', 'accent-ink': '#ffffff' },
-  c: { bg: '#fff4e0', ink: '#1f1a14', soft: 'rgba(31,26,20,0.08)', accent: '#e2483d', 'accent-ink': '#ffffff' },
-  d: { bg: '#0f7c7a', ink: '#f4fbfa', soft: 'rgba(255,255,255,0.14)', accent: '#ffd43b', 'accent-ink': '#11302f' },
-};
-
-const catName = (c: GameCategory) => CATEGORIES.find((x) => x.id === c)?.name ?? c;
-const featured = GAMES.find((g) => g.id === FEATURED) ?? GAMES[0];
+/** the colour of each world's level cards */
+const WORLD_COLOURS: Record<GameCategory, string> = { ai: '#7048e8', markets: '#2f9e6b', product: '#e2483d', photo: '#d9480f', classics: '#3b5bdb' };
 
 /** the visitor's best score for a game, saved in their browser by each game once games exist */
 function useBests() {
@@ -43,52 +27,9 @@ function useBests() {
   return bests;
 }
 
-export function Arcade() {
-  const [look, setLook] = useState<Look>('e');
-  const [cat, setCat] = useState<GameCategory | 'all'>('all');
-  const bests = useBests();
+type Cat = GameCategory | 'all';
 
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get('v') as Look | null;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (q && LOOKS.some((l) => l.id === q)) setLook(q);
-  }, []);
-  // colour the top bar to match the look
-  useEffect(() => {
-    const root = document.documentElement;
-    Object.entries(BAR[look]).forEach(([k, v]) => root.style.setProperty(`--arcade-${k}`, v));
-    return () => Object.keys(BAR[look]).forEach((k) => root.style.removeProperty(`--arcade-${k}`));
-  }, [look]);
-  const pick = (l: Look) => {
-    setLook(l);
-    const url = new URL(window.location.href);
-    url.searchParams.set('v', l);
-    window.history.replaceState(null, '', url);
-  };
-
-  const shown = GAMES.filter((g) => cat === 'all' || g.category === cat);
-  const props = { cat, setCat, shown, bests };
-  return (
-    <>
-      {look === 'b' && <Shelf {...props} />}
-      {look === 'c' && <Counter {...props} />}
-      {look === 'd' && <Desktop {...props} />}
-      {look === 'e' && <Pixel {...props} />}
-      <div className={s.switch} role="group" aria-label="Arcade looks">
-        <span>Arcade looks</span>
-        {LOOKS.map((l) => (
-          <button key={l.id} type="button" aria-pressed={look === l.id} onClick={() => pick(l.id)}>
-            {l.id.toUpperCase()} · {l.name}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-
-type Props = { cat: GameCategory | 'all'; setCat: (c: GameCategory | 'all') => void; shown: Game[]; bests: Record<string, string> };
-
-function Filters({ cat, setCat, className }: { cat: Props['cat']; setCat: Props['setCat']; className: string }) {
+function Filters({ cat, setCat, className }: { cat: Cat; setCat: (c: Cat) => void; className: string }) {
   return (
     <div className={className} role="tablist" aria-label="Categories">
       {[{ id: 'all' as const, name: 'All games' }, ...CATEGORIES].map((c) => (
@@ -106,167 +47,6 @@ const Badges = ({ g, className }: { g: Game; className: string }) => (
   </span>
 );
 
-/* ---------- B · Cartridge Shelf ---------- */
-function Shelf({ cat, setCat, bests }: Props) {
-  const cats = CATEGORIES.filter((c) => cat === 'all' || c.id === cat);
-  return (
-    <main className={s.shelf}>
-      <header className={s.shelfHero}>
-        <div>
-          <h1 className={s.shelfTitle}>The Arcade</h1>
-          <p className={s.shelfLede}>Pick a cartridge. Every game is built around something I work on, from AI safety to my own photographs.</p>
-          <Filters cat={cat} setCat={setCat} className={s.shelfTabs} />
-        </div>
-        <div className={s.console}>
-          <div className={s.consoleScreen}>
-            <GameArt id={featured.id} className={s.consoleArt} />
-            <p>
-              <span>Now loaded</span>
-              {featured.title}
-            </p>
-          </div>
-          <div className={s.consoleSlot} aria-hidden />
-        </div>
-      </header>
-      {cats.map((c) => (
-        <section key={c.id} className={s.shelfRow}>
-          <div className={s.shelfLabel}>
-            <h2>{c.name}</h2>
-            <p>{c.blurb}</p>
-          </div>
-          <div className={s.carts}>
-            {GAMES.filter((g) => g.category === c.id).map((g) => (
-              <article key={g.id} className={s.cart} data-cat={g.category}>
-                <div className={s.cartRidges} aria-hidden />
-                <div className={s.cartLabel}>
-                  <GameArt id={g.id} className={s.cartArt} />
-                  <h3>{g.title}</h3>
-                  <Badges g={g} className={s.cartBadges} />
-                </div>
-                <p className={s.cartBest}>Best: {bests[g.id] ?? '—'}</p>
-              </article>
-            ))}
-          </div>
-          <div className={s.plank} aria-hidden />
-        </section>
-      ))}
-    </main>
-  );
-}
-
-/* ---------- C · Prize Counter ---------- */
-const TICKET_COLOURS: Record<GameCategory, string> = { ai: '#7048e8', markets: '#2f9e6b', product: '#e2483d', photo: '#d9480f', classics: '#3b5bdb' };
-function Counter({ cat, setCat, shown, bests }: Props) {
-  return (
-    <main className={s.counter}>
-      <header className={s.counterHero}>
-        <div className={s.marquee}>
-          <span>★</span> ARCADE <span>★</span>
-        </div>
-        <p className={s.counterLede}>Grab a ticket, play a game. Every one is built around something I work on. Tokens: unlimited, it’s free.</p>
-        <Filters cat={cat} setCat={setCat} className={s.counterTabs} />
-      </header>
-      <div className={s.tickets}>
-        {shown.map((g, i) => (
-          <article key={g.id} className={s.ticket} style={{ ['--t' as string]: TICKET_COLOURS[g.category] }}>
-            <div className={s.stub}>
-              <span>Admit one</span>
-              <b>№ {String(i + 1).padStart(3, '0')}</b>
-            </div>
-            <div className={s.ticketBody}>
-              <GameArt id={g.id} className={s.ticketArt} />
-              <div>
-                <p className={s.ticketCat}>{catName(g.category)}</p>
-                <h3>{g.title}</h3>
-                <p className={s.ticketTag}>{g.tagline}</p>
-                <Badges g={g} className={s.ticketBadges} />
-              </div>
-            </div>
-          </article>
-        ))}
-      </div>
-      <section className={s.prizes}>
-        <h2>Prize board</h2>
-        <p>Your best scores, kept in your browser.</p>
-        <ul>
-          {GAMES.map((g) => (
-            <li key={g.id}>
-              <span>{g.title}</span>
-              <b>{bests[g.id] ?? '—'}</b>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </main>
-  );
-}
-
-/* ---------- D · Arcade OS ---------- */
-function Desktop({ cat, setCat, bests }: Props) {
-  const cats = CATEGORIES.filter((c) => cat === 'all' || c.id === cat);
-  return (
-    <main className={s.desk}>
-      <div className={s.menubar}>
-        <b>◆ Arcade OS</b>
-        <Filters cat={cat} setCat={setCat} className={s.menuTabs} />
-      </div>
-      <div className={s.deskGrid}>
-        <section className={`${s.win} ${s.readme}`}>
-          <div className={s.winBar}>
-            <i />
-            <i />
-            <i />
-            <span>README.txt</span>
-          </div>
-          <div className={s.winBody}>
-            <h1>Arcade</h1>
-            <p>Small games built around what I work on: AI safety, markets, startups, photography, and a few classics with a twist.</p>
-            <p>Double-click a game to play. {GAMES.length} installed, more on the way.</p>
-          </div>
-        </section>
-        {cats.map((c) => (
-          <section key={c.id} className={s.win}>
-            <div className={s.winBar}>
-              <i />
-              <i />
-              <i />
-              <span>{c.name}</span>
-            </div>
-            <div className={s.icons}>
-              {GAMES.filter((g) => g.category === c.id).map((g) => (
-                <button key={g.id} type="button" className={s.icon} title={g.tagline}>
-                  <span className={s.iconTile}>
-                    <GameArt id={g.id} className={s.iconArt} />
-                  </span>
-                  <span className={s.iconName}>{g.title}</span>
-                  <span className={s.iconMeta}>{g.endless ? 'endless · ' : ''}soon</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
-        <section className={`${s.win} ${s.scoresWin}`}>
-          <div className={s.winBar}>
-            <i />
-            <i />
-            <i />
-            <span>Scores.app</span>
-          </div>
-          <ul className={s.scoresList}>
-            {GAMES.map((g) => (
-              <li key={g.id}>
-                <span>{g.title}</span>
-                <b>{bests[g.id] ?? '—'}</b>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-    </main>
-  );
-}
-
-/* ---------- E · Pixel Quest ---------- */
 /** draws a little picture from rows of characters, one square per character ('.' is empty) */
 function Sprite({ rows, colours, className, style }: { rows: string[]; colours: Record<string, string>; className?: string; style?: React.CSSProperties }) {
   return (
@@ -300,7 +80,9 @@ const ME = [
 ];
 const ME_COLOURS = { k: '#14213d', h: '#2b1d14', s: '#c98b5e', v: '#6a4dd6', c: '#222222', g: '#7ec8f2', d: '#2d4f8a' };
 
-function Pixel({ cat, setCat, bests }: Props) {
+export function Arcade() {
+  const [cat, setCat] = useState<GameCategory | 'all'>('all');
+  const bests = useBests();
   const cats = CATEGORIES.filter((c) => cat === 'all' || c.id === cat);
   const cleared = GAMES.filter((g) => bests[g.id]).length;
   return (
@@ -354,7 +136,7 @@ function Pixel({ cat, setCat, bests }: Props) {
             </div>
             <div className={s.levels}>
               {GAMES.filter((g) => g.category === c.id).map((g, i) => (
-                <article key={g.id} className={`${s.lvl} ${s.pixBox}`} style={{ ['--w' as string]: TICKET_COLOURS[g.category] }}>
+                <article key={g.id} className={`${s.lvl} ${s.pixBox}`} style={{ ['--w' as string]: WORLD_COLOURS[g.category] }}>
                   <div className={`${s.lvlTop} ${s.pixFont}`}>
                     <span>
                       {world}-{i + 1}

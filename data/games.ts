@@ -33,6 +33,3 @@ export const GAMES: Game[] = [
   { id: 'type-test', title: 'Type Test', tagline: 'Type lines from my projects and posts. How fast are you, really?', category: 'classics', endless: true, status: 'soon' },
   { id: 'bug-sweep', title: 'Bug Sweep', tagline: 'Number clues, hidden bugs. Clear the board without shipping one.', category: 'classics', status: 'soon' },
 ];
-
-/** the game shown big at the top of the arcade */
-export const FEATURED = 'darkroom-develop';
