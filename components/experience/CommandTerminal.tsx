@@ -13,6 +13,7 @@ import { photos } from '@/data/photos';
 import { issued } from '@/data/work';
 import { PLATFORMS } from '@/lib/feeds';
 import { useExperience } from './ExperienceProvider';
+import { buildHeap, GarbageCollector, type GcResult, type Heap } from './GarbageCollector';
 import s from './CommandTerminal.module.css';
 
 type Item = { id: string; label: string; hint: string; keywords: string; run: () => void };
@@ -43,6 +44,7 @@ const COMMANDS: [string, string][] = [
   ['neofetch', 'the system card'],
   ['time', 'what time it is for me'],
   ['games', 'open the arcade'],
+  ['gc', 'collect the garbage on screen (a game)'],
   ['socials', 'where to find me'],
   ['contact', 'send me a note'],
   ['mode <simple|advanced>', 'switch the home page’s look'],
@@ -62,7 +64,7 @@ const ASCII = String.raw`    _    ____
 /** every command name the terminal knows, hidden ones included */
 const NAMES = new Set([
   'help', 'ls', 'cd', 'open', 'projects', 'cat', 'grep', 'experience', 'awards', 'certs', 'posts', 'photos', 'skills', 'whoami', 'neofetch', 'time', 'date',
-  'socials', 'games', 'arcade', 'contact', 'mode', 'sound', 'theme', 'sudo', 'clear', 'exit', 'quit',
+  'socials', 'games', 'arcade', 'gc', 'snake', 'contact', 'mode', 'sound', 'theme', 'sudo', 'clear', 'exit', 'quit',
   'rm', 'vim', 'vi', 'nvim', ':q', ':q!', ':wq', 'nano', 'emacs', 'hello', 'hi', 'hey', 'coffee', 'brew', 'make', 'ping', 'pwd', 'echo', 'history', 'git', 'man',
 ]);
 const GROUP_NAMES: Record<string, string> = { language: 'Languages', frontend: 'Frontend', backend: 'Backend', data: 'Data', ai: 'AI', devops: 'DevOps', product: 'Product', design: 'Design' };
@@ -88,6 +90,11 @@ export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v:
   const scrollRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const nextId = useRef(1);
+  const [heap, setHeap] = useState<Heap | null>(null);
+  const playing = useRef(false);
+  useEffect(() => {
+    playing.current = !!heap;
+  }, [heap]);
 
   const close = useCallback(() => setOpen(false), [setOpen]);
   const go = useCallback(
@@ -203,6 +210,46 @@ export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v:
     </ul>
   );
   const find = (q: string) => items.find((it) => it.id.startsWith('page-') && it.label.toLowerCase() === q.replace(/^\//, '').replace(/^$/, 'home'));
+
+  /* ---------- gc: the screen becomes the game board ---------- */
+  const startGc = () => {
+    const body = scrollRef.current;
+    if (!body) return;
+    // the board's size in characters: as wide as the terminal, as tall as fits
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    ctx.font = `13px ${getComputedStyle(body).fontFamily}`;
+    const charW = Math.max(7, ctx.measureText('M').width + 1);
+    const cols = Math.max(24, Math.floor((body.clientWidth - 36) / charW));
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const room = Math.min(560, window.innerHeight - 120) - 150 - (coarse ? 110 : 0);
+    const rows = Math.max(10, Math.min(18, Math.floor(room / 19)));
+    const blocks: { text: string; kind: 0 | 1 }[] = [];
+    for (const l of lines) {
+      if (l.cmd !== undefined) blocks.push({ text: l.cmd, kind: 1 });
+      const out = body.querySelector<HTMLElement>(`[data-line="${l.id}"] .${s.out}`);
+      if (out?.innerText.trim()) blocks.push({ text: out.innerText, kind: 0 });
+    }
+    const filler = ['heap dump:', ...COMMANDS.map(([c, d]) => `${c.padEnd(16)} ${d}`), ...projects.map((p) => p.title)];
+    setHeap(buildHeap(blocks, cols, rows, filler));
+  };
+  const endGc = (r: GcResult) => {
+    setHeap(null);
+    const id = nextId.current++;
+    setLines([
+      ...(r.left ? [{ id, out: <pre className={`${s.pre} ${s.dim}`}>{r.left}</pre> }] : []),
+      {
+        id: nextId.current++,
+        cmd: 'gc',
+        out: (
+          <p>
+            <span className={r.reason.startsWith('Heap clean') ? s.ok : s.err}>{r.reason}</span> Freed {r.freed} bytes.{' '}
+            {r.record ? <span className={s.acc}>New best.</span> : `Best: ${r.best}.`} Type <code>gc</code> to go again.
+          </p>
+        ),
+      },
+    ]);
+    setTimeout(() => inputRef.current?.focus(), 30);
+  };
 
   /* ---------- commands ---------- */
   const run = (raw: string) => {
@@ -478,6 +525,9 @@ SEE ALSO
       case 'games':
       case 'arcade':
         return go('/arcade');
+      case 'gc':
+      case 'snake':
+        return startGc();
       case 'contact':
         return go('/#contact');
       case 'mode':
@@ -561,7 +611,7 @@ SEE ALSO
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setOpen((o) => !o);
-      } else if (e.key === 'Escape') setOpen(false);
+      } else if (e.key === 'Escape' && !playing.current) setOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -605,8 +655,12 @@ SEE ALSO
           </button>
         </div>
         <div ref={scrollRef} className={s.body} data-lenis-prevent onClick={() => inputRef.current?.focus()}>
+          {heap ? (
+            <GarbageCollector heap={heap} onExit={endGc} />
+          ) : (
+            <>
           {lines.map((l) => (
-            <div key={l.id} className={s.entry}>
+            <div key={l.id} className={s.entry} data-line={l.id}>
               {l.cmd !== undefined && (
                 <p className={s.cmd}>
                   <span className={s.prompt}>~ $</span> {l.cmd}
@@ -661,6 +715,8 @@ SEE ALSO
                 </li>
               ))}
             </ul>
+          )}
+            </>
           )}
         </div>
         <div className={s.footer} aria-hidden>

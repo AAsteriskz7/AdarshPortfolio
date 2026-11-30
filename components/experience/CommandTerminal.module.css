@@ -282,3 +282,120 @@
 .also {
   margin-top: 6px;
 }
+
+/* ---------- gc, the terminal game ---------- */
+.gc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gcHud {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-size: 12px;
+  color: rgba(230, 230, 230, 0.7);
+}
+.gcHud b {
+  color: var(--acc);
+  font-weight: 600;
+}
+.gcLegend i {
+  font-style: normal;
+}
+.gcLegend i + i {
+  margin-left: 12px;
+}
+.gcYours {
+  color: var(--acc);
+}
+.gcLive {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(255, 95, 87, 0.18);
+  color: #ff6b63;
+}
+.gcField {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  touch-action: none;
+}
+.gcCanvas {
+  display: block;
+  width: 100%;
+  height: var(--gc-h, 320px);
+  font: 13px var(--font-geist-mono), ui-monospace, monospace;
+}
+.gcCard {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(420px, calc(100% - 24px));
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(13, 14, 20, 0.94);
+  transform: translate(-50%, -50%);
+}
+.gcCard p {
+  margin: 0 0 8px;
+}
+.gcTitle {
+  color: var(--acc);
+  font-weight: 600;
+}
+.gcBtn {
+  margin-top: 4px;
+  padding: 6px 12px;
+  border: 1px solid var(--acc);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--acc);
+  font: inherit;
+  cursor: pointer;
+}
+.gcBtn:hover {
+  background: var(--acc);
+  color: #0d0e14;
+}
+/* a d-pad for phones */
+.gcPad {
+  display: none;
+  grid-template-columns: repeat(3, 52px);
+  grid-template-areas: '. ArrowUp .' 'ArrowLeft ArrowDown ArrowRight';
+  justify-content: center;
+  gap: 6px;
+}
+.gcPad button {
+  height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--acc);
+  font: inherit;
+  font-size: 18px;
+  touch-action: manipulation;
+}
+.gcPad button:active {
+  background: var(--acc);
+  color: #0d0e14;
+}
+.gcPad [data-k='ArrowUp'] {
+  grid-area: ArrowUp;
+}
+.gcPad [data-k='ArrowLeft'] {
+  grid-area: ArrowLeft;
+}
+.gcPad [data-k='ArrowDown'] {
+  grid-area: ArrowDown;
+}
+.gcPad [data-k='ArrowRight'] {
+  grid-area: ArrowRight;
+}
+@media (pointer: coarse) {
+  .gcPad {
+    display: grid;
+  }
+}
