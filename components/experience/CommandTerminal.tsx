@@ -217,10 +217,9 @@ export function CommandTerminal({ open, setOpen }: { open: boolean; setOpen: (v:
     if (!body) return;
     // the board's size in cells: big cells (16 × 24px), as many as fit the terminal
     const cols = Math.max(20, Math.floor((body.clientWidth - 36) / 16));
-    const coarse = window.matchMedia('(pointer: coarse)').matches;
     const phone = window.innerWidth < 600;
     // on a phone the window grows to nearly full height while playing, so the board stands tall (portrait)
-    const room = phone ? window.innerHeight - 40 - 124 - (coarse ? 110 : 0) : Math.min(560, window.innerHeight - 120) - 150 - (coarse ? 110 : 0);
+    const room = phone ? window.innerHeight - 40 - 124 : Math.min(560, window.innerHeight - 120) - 150;
     const rows = Math.max(9, Math.min(phone ? 30 : 16, Math.floor(room / 24)));
     const blocks: { text: string; kind: 0 | 1 }[] = [];
     for (const l of lines) {

@@ -286,17 +286,33 @@ export function GarbageCollector({ heap: start, onExit }: { heap: Heap; onExit: 
     return () => window.removeEventListener('keydown', onKey, true);
   });
 
-  /* swipes on a phone */
-  const touch = useRef<{ x: number; y: number } | null>(null);
-  const onTouchStart = (e: React.TouchEvent) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY });
-  const onTouchEnd = (e: React.TouchEvent) => {
-    if (!touch.current) return;
-    const dx = e.changedTouches[0].clientX - touch.current.x;
-    const dy = e.changedTouches[0].clientY - touch.current.y;
-    touch.current = null;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
-    turn(Math.abs(dx) > Math.abs(dy) ? { x: Math.sign(dx), y: 0 } : { x: 0, y: Math.sign(dy) });
-  };
+  /* swipes anywhere on the screen steer it on a phone; one long drag can make several turns */
+  useEffect(() => {
+    let from: { x: number; y: number } | null = null;
+    const start = (e: TouchEvent) => {
+      if ((e.target as Element).closest('button')) return;
+      from = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    };
+    const move = (e: TouchEvent) => {
+      if (!from) return;
+      e.preventDefault(); // no page scroll or pull-to-refresh while steering
+      const t = e.touches[0];
+      const dx = t.clientX - from.x;
+      const dy = t.clientY - from.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 22) return;
+      turn(Math.abs(dx) > Math.abs(dy) ? { x: Math.sign(dx), y: 0 } : { x: 0, y: Math.sign(dy) });
+      from = { x: t.clientX, y: t.clientY };
+    };
+    const end = () => (from = null);
+    document.addEventListener('touchstart', start, { passive: true });
+    document.addEventListener('touchmove', move, { passive: false });
+    document.addEventListener('touchend', end);
+    return () => {
+      document.removeEventListener('touchstart', start);
+      document.removeEventListener('touchmove', move);
+      document.removeEventListener('touchend', end);
+    };
+  });
 
   useEffect(() => {
     const onResize = () => draw();
@@ -314,7 +330,7 @@ export function GarbageCollector({ heap: start, onExit }: { heap: Heap; onExit: 
           <i className={s.gcYours}>your commands ×2</i> <i className={s.gcLive}>~ $ live</i>
         </span>
       </div>
-      <div className={s.gcField} style={{ ['--gc-h' as string]: `${rows * 24}px` }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div className={s.gcField} style={{ ['--gc-h' as string]: `${rows * 24}px` }}>
         <canvas ref={canvasRef} className={s.gcCanvas} aria-label="Garbage collector game board" />
         {phase === 'ready' && (
           <div className={s.gcCard}>
@@ -323,7 +339,7 @@ export function GarbageCollector({ heap: start, onExit }: { heap: Heap; onExit: 
             <p>
               Don’t touch the <span className={s.gcLive}>~ $</span> prompts (they’re still in use) or your own tail. The edges wrap around.
             </p>
-            <p className={s.dim}>Arrow keys or WASD to start · swipe on a phone · Esc to stop</p>
+            <p className={s.dim}>Arrow keys or WASD to start, or swipe anywhere on a phone · Esc to stop</p>
           </div>
         )}
         {phase === 'over' && (
@@ -338,20 +354,6 @@ export function GarbageCollector({ heap: start, onExit }: { heap: Heap; onExit: 
             </button>
           </div>
         )}
-      </div>
-      <div className={s.gcPad} aria-label="Steer">
-        {(
-          [
-            ['ArrowUp', '↑'],
-            ['ArrowLeft', '←'],
-            ['ArrowDown', '↓'],
-            ['ArrowRight', '→'],
-          ] as const
-        ).map(([k, label]) => (
-          <button key={k} type="button" data-k={k} onPointerDown={(e) => (e.preventDefault(), turn(DIRS[k]))} aria-label={k.replace('Arrow', '')}>
-            {label}
-          </button>
-        ))}
       </div>
     </div>
   );

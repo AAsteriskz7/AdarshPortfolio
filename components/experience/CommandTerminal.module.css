@@ -360,45 +360,6 @@
   background: var(--acc);
   color: #0d0e14;
 }
-/* a d-pad for phones */
-.gcPad {
-  display: none;
-  grid-template-columns: repeat(3, 52px);
-  grid-template-areas: '. ArrowUp .' 'ArrowLeft ArrowDown ArrowRight';
-  justify-content: center;
-  gap: 6px;
-}
-.gcPad button {
-  height: 44px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--acc);
-  font: inherit;
-  font-size: 18px;
-  touch-action: manipulation;
-}
-.gcPad button:active {
-  background: var(--acc);
-  color: #0d0e14;
-}
-.gcPad [data-k='ArrowUp'] {
-  grid-area: ArrowUp;
-}
-.gcPad [data-k='ArrowLeft'] {
-  grid-area: ArrowLeft;
-}
-.gcPad [data-k='ArrowDown'] {
-  grid-area: ArrowDown;
-}
-.gcPad [data-k='ArrowRight'] {
-  grid-area: ArrowRight;
-}
-@media (pointer: coarse) {
-  .gcPad {
-    display: grid;
-  }
-}
 /* on a phone the game takes nearly the whole screen, so the board stands tall */
 @media (max-width: 599px) {
   .backdrop:has(.window[data-game]) {
