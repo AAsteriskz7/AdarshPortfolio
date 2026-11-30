@@ -173,7 +173,7 @@ function Contact({ onSent }: { onSent?: () => void }) {
               <Tape className="-top-3 right-12 rotate-[5deg]" />
               <div className="md:border-r md:border-[#14131a]/15 md:pr-8">
                 <p className="font-mono text-[11px] uppercase tracking-[0.2em] opacity-55">Message</p>
-                <textarea required name="message" maxLength={2000} rows={6} aria-label="Your message" placeholder="Hi Adarsh, …" className={`${line} mt-2 resize-none`} style={{ ...ruled, height: RULE * 6 }} />
+                <textarea required name="message" maxLength={2000} rows={6} aria-label="Your message" placeholder="Hi Adarsh, …" className={`${line} mt-2 resize-none`} style={{ ...ruled, height: RULE * 6, scrollbarWidth: 'thin', scrollbarColor: 'rgba(20,19,26,.3) transparent' }} />
               </div>
               <div className="flex flex-col">
                 <div className="flex items-start justify-between gap-4">

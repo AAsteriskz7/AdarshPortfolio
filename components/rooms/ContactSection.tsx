@@ -95,7 +95,7 @@ function Postcard({ onSent }: { onSent?: () => void }) {
   const line = 'w-full border-b border-ink/25 bg-transparent py-1.5 font-serif text-base text-ink outline-none placeholder:text-ink/35 focus:border-ink';
   return (
     <div className="mx-auto w-full max-w-[860px] [perspective:1600px]">
-      <div ref={card} className="relative aspect-[3/4] w-full transition-transform sm:aspect-[1.55] duration-[1200ms] [transform-style:preserve-3d]" style={{ transform: flipped ? 'rotateY(180deg)' : 'none' }}>
+      <div ref={card} className="relative aspect-[9/14] w-full transition-transform sm:aspect-[1.55] duration-[1200ms] [transform-style:preserve-3d]" style={{ transform: flipped ? 'rotateY(180deg)' : 'none' }}>
         {/* the picture side */}
         <div className="absolute inset-0 overflow-hidden rounded-md [backface-visibility:hidden]" style={{ background: 'radial-gradient(circle at 70% 30%, #b26bff66, transparent 50%), radial-gradient(circle at 20% 80%, #6e8bff66, transparent 55%), radial-gradient(circle at 50% 50%, #7dffb333, transparent 60%), #0d0e14' }}>
           <p className="absolute bottom-6 left-8 font-display text-[9vw] font-black uppercase leading-[0.85] tracking-tight text-paper sm:text-7xl">
@@ -114,7 +114,7 @@ function Postcard({ onSent }: { onSent?: () => void }) {
               placeholder="Write something…"
               aria-label="Your message"
               className="flex-1 resize-none bg-transparent p-0 font-serif text-lg leading-8 text-ink outline-none placeholder:text-ink/35"
-              style={{ backgroundImage: 'repeating-linear-gradient(180deg, transparent 0 25px, rgba(0,0,0,.14) 25px 26px, transparent 26px 32px)', backgroundAttachment: 'local' }}
+              style={{ backgroundImage: 'repeating-linear-gradient(180deg, transparent 0 25px, rgba(0,0,0,.14) 25px 26px, transparent 26px 32px)', backgroundAttachment: 'local', scrollbarWidth: 'thin', scrollbarColor: 'rgba(0,0,0,.3) transparent' }}
             />
             <span role="status" className={`mt-2 font-mono text-[11px] ${err ? 'text-[#c0392b]' : 'text-[#2f7a4f]'}`}>
               {err || (status === 'sent' ? 'Posted. Thanks, I’ll get back to you.' : '')}

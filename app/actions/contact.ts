@@ -27,7 +27,7 @@ export type SendResult = { ok: true } | { ok: false; error: string };
 const okEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const clip = (s: unknown, n: number) => (typeof s === 'string' ? s.trim().slice(0, n) : '');
 
-/* A few notes per visitor every ten minutes. Kept in memory, so it is a speed bump for
+/* A few notes per visitor every ten minutes (on the live site). Kept in memory, so it is a speed bump for
    spam rather than a hard guarantee (each server instance keeps its own count). */
 const WINDOW = 10 * 60 * 1000;
 const MAX_PER_WINDOW = 3;
@@ -60,7 +60,8 @@ export async function sendNote(input: Note): Promise<SendResult> {
 
   const h = await headers();
   const who = h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip') || 'unknown';
-  if (tooMany(who)) return { ok: false, error: 'That’s a few notes in a row. Please try again in a little while.' };
+  // the limit is for the live site; on your own machine it would only get in the way of testing
+  if (process.env.NODE_ENV === 'production' && tooMany(who)) return { ok: false, error: 'That’s a few notes in a row. Please try again in a little while.' };
 
   const note = {
     // nobody can ping @everyone, @here, a role or a person through the form
