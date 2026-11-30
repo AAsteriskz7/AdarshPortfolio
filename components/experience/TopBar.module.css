@@ -47,6 +47,13 @@
   --accent: #f0b45a;
   --accent-ink: #0c0a08;
 }
+.bar[data-tone='arcade'] {
+  --bg: var(--arcade-bg, #08090d);
+  --ink: var(--arcade-ink, #f1f0ea);
+  --soft: var(--arcade-soft, rgba(241, 240, 234, 0.12));
+  --accent: var(--arcade-accent, #7dffb3);
+  --accent-ink: var(--arcade-accent-ink, #08090d);
+}
 .bar[data-tone='blueprint'] {
   --bg: #0f3260;
   --ink: #d6e6ff;

@@ -24,6 +24,7 @@ const PAGES = [
   { href: '/writing', label: 'Writing' },
   { href: '/photography', label: 'Photography' },
   { href: '/archive', label: 'Archive' },
+  { href: '/arcade', label: 'Arcade' },
 ];
 const COMMANDS: [string, string][] = [
   ['help', 'list these commands'],
@@ -41,6 +42,7 @@ const COMMANDS: [string, string][] = [
   ['whoami', 'who I am'],
   ['neofetch', 'the system card'],
   ['time', 'what time it is for me'],
+  ['games', 'open the arcade'],
   ['socials', 'where to find me'],
   ['contact', 'send me a note'],
   ['mode <simple|advanced>', 'switch the home page’s look'],
@@ -60,7 +62,7 @@ const ASCII = String.raw`    _    ____
 /** every command name the terminal knows, hidden ones included */
 const NAMES = new Set([
   'help', 'ls', 'cd', 'open', 'projects', 'cat', 'grep', 'experience', 'awards', 'certs', 'posts', 'photos', 'skills', 'whoami', 'neofetch', 'time', 'date',
-  'socials', 'contact', 'mode', 'sound', 'theme', 'sudo', 'clear', 'exit', 'quit',
+  'socials', 'games', 'arcade', 'contact', 'mode', 'sound', 'theme', 'sudo', 'clear', 'exit', 'quit',
   'rm', 'vim', 'vi', 'nvim', ':q', ':q!', ':wq', 'nano', 'emacs', 'hello', 'hi', 'hey', 'coffee', 'brew', 'make', 'ping', 'pwd', 'echo', 'history', 'git', 'man',
 ]);
 const GROUP_NAMES: Record<string, string> = { language: 'Languages', frontend: 'Frontend', backend: 'Backend', data: 'Data', ai: 'AI', devops: 'DevOps', product: 'Product', design: 'Design' };
@@ -473,6 +475,9 @@ SEE ALSO
         );
       case 'socials':
         return print(text, linkList(items.filter((it) => it.id.startsWith('social-') || it.id.startsWith('write-'))));
+      case 'games':
+      case 'arcade':
+        return go('/arcade');
       case 'contact':
         return go('/#contact');
       case 'mode':

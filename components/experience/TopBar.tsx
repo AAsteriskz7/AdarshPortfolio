@@ -25,6 +25,7 @@ function toneFor(path: string, mode: string) {
   if (path.startsWith('/photography')) return 'darkroom';
   if (path.startsWith('/archive')) return 'monograph'; // the archive is on Simple's paper
   if (path.startsWith('/work')) return 'blueprint';
+  if (path.startsWith('/arcade')) return 'arcade'; // colours set by the arcade page itself
   return 'lost'; // any other address is the 404 page, which is dark: the bar's own dark defaults
 }
 

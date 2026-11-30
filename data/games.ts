@@ -1,0 +1,38 @@
+/* The arcade's games. `status: 'soon'` shows a game as coming soon; set it to 'live' once it's built.
+   Categories group them on the arcade page. */
+
+export type GameCategory = 'ai' | 'markets' | 'product' | 'photo' | 'classics';
+
+export const CATEGORIES: { id: GameCategory; name: string; blurb: string }[] = [
+  { id: 'ai', name: 'AI safety', blurb: 'Label, judge and catch models misbehaving.' },
+  { id: 'markets', name: 'Markets & systems', blurb: 'Trade fast, build faster.' },
+  { id: 'product', name: 'Product & startups', blurb: 'Ship the right thing before the money runs out.' },
+  { id: 'photo', name: 'Photography', blurb: 'Played with my own photographs.' },
+  { id: 'classics', name: 'Classics, remixed', blurb: 'Games you know, with my twist.' },
+];
+
+export interface Game {
+  id: string;
+  title: string;
+  tagline: string;
+  category: GameCategory;
+  /** plays until you lose, rather than in fixed rounds */
+  endless?: boolean;
+  status: 'soon' | 'live';
+}
+
+export const GAMES: Game[] = [
+  { id: 'reward-model', title: 'Reward Model', tagline: 'Two answers, one label. Pick the better response, and don’t get reward-hacked.', category: 'ai', endless: true, status: 'soon' },
+  { id: 'hallucination-hunt', title: 'Hallucination Hunt', tagline: 'True facts about me, or a model making things up? Call it.', category: 'ai', status: 'soon' },
+  { id: 'market-minute', title: 'Market Minute', tagline: 'Sixty seconds, ten grand of pretend money, one random market.', category: 'markets', status: 'soon' },
+  { id: 'latency-budget', title: 'Latency Budget', tagline: 'Get the order out in under 50ms without dropping reliability.', category: 'markets', status: 'soon' },
+  { id: 'founder-mode', title: 'Founder Mode', tagline: '$50k and twelve months to find product-market fit.', category: 'product', status: 'soon' },
+  { id: 'sprint-planner', title: 'Sprint Planner', tagline: 'Too many tickets, not enough sprint. Ship what users want.', category: 'product', status: 'soon' },
+  { id: 'darkroom-develop', title: 'Darkroom Develop', tagline: 'Pull the print at the perfect moment. Real photos, real tray.', category: 'photo', status: 'soon' },
+  { id: 'focus-pull', title: 'Focus Pull', tagline: 'Turn the ring until it’s sharp, then guess where it was shot.', category: 'photo', status: 'soon' },
+  { id: 'type-test', title: 'Type Test', tagline: 'Type lines from my projects and posts. How fast are you, really?', category: 'classics', endless: true, status: 'soon' },
+  { id: 'bug-sweep', title: 'Bug Sweep', tagline: 'Number clues, hidden bugs. Clear the board without shipping one.', category: 'classics', status: 'soon' },
+];
+
+/** the game shown big at the top of the arcade */
+export const FEATURED = 'darkroom-develop';
