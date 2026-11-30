@@ -24,7 +24,6 @@ export interface Note {
 }
 export type SendResult = { ok: true } | { ok: false; error: string };
 
-const API = process.env.DISCORD_API_BASE ?? 'https://discord.com/api/v10'; // the override is only for local tests
 const okEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const clip = (s: unknown, n: number) => (typeof s === 'string' ? s.trim().slice(0, n) : '');
 
@@ -100,13 +99,18 @@ const post = async (url: string, body: object, auth?: string) => {
 };
 
 /* the bot opens (or reuses) its DM with Adarsh, then sends the note there */
-let dmChannel: string | null = null;
+const dmChannels = new Map<string, string>(); // user ID → DM channel, so the DM is opened once
 async function dm(token: string, userId: string, note: object) {
+  const api = process.env.DISCORD_API_BASE ?? 'https://discord.com/api/v10'; // the override is only for local tests
   const auth = `Bot ${token}`;
-  if (!dmChannel) {
-    const res = await post(`${API}/users/@me/channels`, { recipient_id: userId }, auth);
-    dmChannel = ((await res?.json()) as { id?: string } | undefined)?.id ?? null;
-    if (!dmChannel) return null;
+  let channel = dmChannels.get(userId);
+  if (!channel) {
+    const res = await post(`${api}/users/@me/channels`, { recipient_id: userId }, auth);
+    channel = ((await res?.json()) as { id?: string } | undefined)?.id;
+    if (!channel) return null;
+    dmChannels.set(userId, channel);
   }
-  return post(`${API}/channels/${dmChannel}/messages`, note, auth);
+  const sent = await post(`${api}/channels/${channel}/messages`, note, auth);
+  if (!sent) dmChannels.delete(userId); // open it afresh next time
+  return sent;
 }
