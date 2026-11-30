@@ -5,10 +5,12 @@
 
 import { DarkroomDevelop } from './games/DarkroomDevelop';
 import { HallucinationHunt } from './games/HallucinationHunt';
+import { SprintPlanner } from './games/SprintPlanner';
 
 const PLAY: Record<string, () => React.ReactNode> = {
   'hallucination-hunt': () => <HallucinationHunt />,
   'darkroom-develop': () => <DarkroomDevelop />,
+  'sprint-planner': () => <SprintPlanner />,
 };
 
 export function GameScreen({ id }: { id: string }) {
