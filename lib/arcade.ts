@@ -42,7 +42,8 @@ export function shuffle<T>(list: readonly T[]): T[] {
 export function bringIntoView(el: HTMLElement | null) {
   if (!el) return;
   const top = el.getBoundingClientRect().top;
-  if (top < 60 || top > window.innerHeight * 0.3) window.scrollTo({ top: window.scrollY + top - 84, behavior: 'smooth' });
+  // an instant jump: the site's smooth scrolling (Lenis) fights a native smooth scroll and overshoots
+  if (top < 60 || top > window.innerHeight * 0.3) window.scrollTo(0, window.scrollY + top - 84);
 }
 
 /** colours the site's top bar to match a game while its page is open */

@@ -1,0 +1,707 @@
+/* Darkroom Develop: a black room under a red safelight. Everything in the tray is seen through the
+   light's red (a multiply layer); when a print comes out, the lights go on and you see it true. */
+.room {
+  --ink: #ffb9ad;
+  --dim: rgba(255, 185, 173, 0.55);
+  --red: #e8382b;
+  --line: rgba(255, 120, 100, 0.18);
+  position: relative;
+  min-height: 100vh;
+  padding: 84px clamp(14px, 4vw, 48px) 72px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% -8%, rgba(255, 46, 24, 0.32), transparent 70%),
+    #070404;
+  color: var(--ink);
+  font: 15px/1.55 var(--font-geist-sans), system-ui, sans-serif;
+}
+.room button {
+  font: inherit;
+  cursor: pointer;
+}
+.room kbd {
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: 600 10px/1.5 var(--font-geist-mono), monospace;
+  opacity: 0.7;
+}
+.small {
+  margin: 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+.kicker {
+  margin: 0 0 8px;
+  color: var(--red);
+  font: 600 11px var(--font-geist-mono), monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+/* the safelight's bulb, hanging from the ceiling */
+.lamp {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  width: 46px;
+  height: 22px;
+  border-radius: 0 0 46px 46px;
+  background: #ff3a22;
+  box-shadow:
+    0 0 30px 8px rgba(255, 50, 30, 0.55),
+    0 0 120px 40px rgba(255, 40, 20, 0.18);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* ---------- header ---------- */
+.top {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px 24px;
+  max-width: 1180px;
+  margin: 26px auto 22px;
+}
+.back {
+  color: var(--dim);
+  font: 13px var(--font-geist-mono), monospace;
+  text-decoration: none;
+}
+.back:hover {
+  color: var(--ink);
+}
+.title {
+  margin: 0;
+  font: 400 clamp(30px, 4.6vw, 48px) / 1 var(--font-serif), Georgia, serif;
+  letter-spacing: -0.01em;
+}
+.readout {
+  display: flex;
+  gap: 22px;
+  margin: 0 0 0 auto;
+  font-family: var(--font-geist-mono), monospace;
+}
+.readout dt {
+  color: var(--dim);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.readout dd {
+  margin: 0;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.bench {
+  position: relative;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+/* ---------- a sheet of photo paper ---------- */
+.paper {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: #fff;
+}
+.paper img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+.white {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+}
+/* the red of the safelight over everything in the tray and on the wall */
+.safelight {
+  position: absolute;
+  inset: 0;
+  background: #d9260f;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* ---------- the station: tray + wall ---------- */
+.station {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 28px;
+  align-items: start;
+}
+.tray {
+  position: relative;
+  padding: 16px;
+  border-radius: 16px;
+  background: linear-gradient(#2b1714, #1b0d0b);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 120, 100, 0.12),
+    inset 0 18px 40px rgba(0, 0, 0, 0.7),
+    0 30px 60px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+.liquid {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: min(62vh, 580px);
+  padding: clamp(14px, 3vw, 34px);
+  border-radius: 8px;
+  background:
+    linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.06) 45%, transparent 60%),
+    #120806;
+  overflow: hidden;
+}
+.liquid .paper {
+  height: min(54vh, 520px);
+  max-width: 100%;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+}
+.tray > .safelight {
+  inset: 16px;
+  border-radius: 8px;
+}
+.trayHint {
+  position: absolute;
+  bottom: 26px;
+  left: 50%;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.7);
+  color: var(--ink);
+  width: max-content;
+  max-width: calc(100% - 40px);
+  font: 12px var(--font-geist-mono), monospace;
+  text-align: center;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+/* the tray rocking: the print drifts and the liquid's sheen slides */
+.tray[data-ripple] .liquid .paper {
+  animation: rock 2.6s ease-in-out infinite;
+}
+.tray[data-ripple] .liquid {
+  background-size: 300% 100%;
+  animation: sheen 2.6s ease-in-out infinite;
+}
+@keyframes rock {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translate(6px, -3px) rotate(0.6deg) scale(1.01);
+  }
+  50% {
+    transform: translate(-4px, 4px) rotate(-0.5deg) scale(0.995);
+  }
+  75% {
+    transform: translate(3px, 2px) rotate(0.3deg) scale(1.005);
+  }
+}
+@keyframes sheen {
+  50% {
+    background-position: 100% 0;
+  }
+}
+/* a failing safelight: the tray goes dark in fits */
+.tray[data-flicker] .liquid {
+  animation:
+    sheen 2.6s ease-in-out infinite,
+    flicker 3.1s steps(1) infinite;
+}
+@keyframes flicker {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  8% {
+    filter: brightness(0.25);
+  }
+  11% {
+    filter: brightness(1);
+  }
+  37% {
+    filter: brightness(0.5);
+  }
+  39% {
+    filter: brightness(1);
+  }
+  41% {
+    filter: brightness(0.15);
+  }
+  46% {
+    filter: brightness(1);
+  }
+  72% {
+    filter: brightness(0.35);
+  }
+  76% {
+    filter: brightness(1);
+  }
+}
+
+/* the wall: proof, notes, the big button */
+.wall {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.proof {
+  position: relative;
+  margin: 0;
+  padding: 10px 10px 8px;
+  background: #160b09;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+  transform: rotate(1.2deg);
+}
+.pin {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 34px;
+  height: 18px;
+  border-radius: 3px;
+  background: #3a2420;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.4);
+  transform: translateX(-50%);
+  z-index: 2;
+}
+.proofFrame {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.proofFrame .paper {
+  height: 300px;
+  max-width: 100%;
+}
+.proof[data-blind] .proofFrame .paper {
+  opacity: 0;
+}
+.down {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  border: 1px dashed var(--line);
+  color: var(--dim);
+  font: 12px var(--font-geist-mono), monospace;
+  text-align: center;
+}
+.proof figcaption {
+  margin-top: 8px;
+  color: var(--dim);
+  font: 12px/1.4 var(--font-geist-mono), monospace;
+}
+.notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 12px/1.9 var(--font-geist-mono), monospace;
+  color: var(--dim);
+}
+.notes li::before {
+  content: '— ';
+}
+.hot {
+  color: var(--ink);
+}
+.action,
+.pull,
+.ghost {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 18px;
+  border: 1px solid var(--red);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 14px var(--font-geist-mono), monospace !important;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+.action:hover,
+.ghost:hover {
+  background: rgba(232, 56, 43, 0.15);
+}
+.ghost {
+  border-color: var(--line);
+}
+.pull {
+  padding: 20px;
+  border: 0;
+  background: var(--red);
+  color: #fff;
+  font-size: 16px !important;
+  box-shadow: 0 0 40px rgba(232, 56, 43, 0.45);
+}
+.pull:active {
+  transform: scale(0.98);
+}
+
+/* ---------- the roll so far ---------- */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 10px;
+  margin: 26px 0 0;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.strip li {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 4;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.strip li[data-now] {
+  border-color: var(--red);
+}
+.strip li .paper {
+  width: 100%;
+  height: 100%;
+}
+.strip li > span:last-child {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  padding: 1px 5px;
+  background: rgba(0, 0, 0, 0.75);
+  font: 600 9px var(--font-geist-mono), monospace;
+  text-transform: uppercase;
+}
+.strip i {
+  color: var(--dim);
+  font: 12px var(--font-geist-mono), monospace;
+  font-style: normal;
+}
+.room [data-grade='Perfect'] {
+  color: #ffd166;
+}
+.room [data-grade='Great'] {
+  color: #8ce99a;
+}
+.room [data-grade='Good'] {
+  color: #a5d8ff;
+}
+.room [data-grade='Fair'] {
+  color: #ffc9a8;
+}
+.room [data-grade='Muddy'],
+.room [data-grade='Burnt'] {
+  color: #ff8787;
+}
+
+/* ---------- lights on: the print beside the proof ---------- */
+.lights {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 28px;
+  padding: clamp(18px, 3vw, 30px);
+  border-radius: 12px;
+  background: #efe9e2;
+  color: #1c1412;
+  box-shadow: 0 0 120px rgba(255, 240, 220, 0.12);
+  animation: lightsOn 0.5s ease-out;
+}
+@keyframes lightsOn {
+  from {
+    filter: brightness(0.3) sepia(1) hue-rotate(-30deg) saturate(4);
+  }
+}
+.lightsOn {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #8a2a20;
+  font: 600 11px var(--font-geist-mono), monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: end;
+}
+.compare figure {
+  margin: 0;
+}
+.compare .paper {
+  width: 100%;
+  max-height: 440px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.25);
+}
+.compare figcaption {
+  margin-top: 8px;
+  font: 12px var(--font-geist-mono), monospace;
+  color: #6b5a55;
+}
+.verdict p {
+  margin: 0 0 10px;
+}
+.verdict .small {
+  color: #6b5a55;
+}
+.grade {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font: 400 clamp(34px, 4.4vw, 48px) / 1 var(--font-serif), Georgia, serif;
+}
+.grade b {
+  font: 600 18px var(--font-geist-mono), monospace;
+}
+.lights [data-grade='Perfect'] {
+  color: #b7791f;
+}
+.lights [data-grade='Great'] {
+  color: #2f855a;
+}
+.lights [data-grade='Good'] {
+  color: #2b6cb0;
+}
+.lights [data-grade='Fair'] {
+  color: #9c4221;
+}
+.lights [data-grade='Muddy'],
+.lights [data-grade='Burnt'] {
+  color: #c53030;
+}
+.lights .action {
+  border-color: #1c1412;
+  color: #1c1412;
+}
+.lights .action:hover {
+  background: #1c1412;
+  color: #efe9e2;
+}
+.curve {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  margin: 6px 0 18px;
+  overflow: visible;
+}
+.target {
+  stroke: #c53030;
+  stroke-dasharray: 4 4;
+}
+.line {
+  fill: none;
+  stroke: #1c1412;
+  stroke-width: 2;
+}
+.dot {
+  fill: #c53030;
+}
+.curveLabel {
+  fill: #6b5a55;
+  font: 10px var(--font-geist-mono), monospace;
+}
+
+/* ---------- intro ---------- */
+.intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 40px;
+  max-width: 980px;
+  padding: clamp(20px, 4vw, 40px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(20, 8, 6, 0.6);
+}
+.intro h2 {
+  margin: 0 0 14px;
+  font: 400 clamp(28px, 3.6vw, 40px) / 1.1 var(--font-serif), Georgia, serif;
+}
+.intro p {
+  margin: 0 0 14px;
+}
+.steps {
+  margin: 0 0 16px;
+  padding-left: 20px;
+}
+.steps li {
+  margin-bottom: 6px;
+}
+.steps b {
+  color: #fff0ec;
+}
+.introSide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+/* ---------- the drying line ---------- */
+.dry {
+  padding-top: 6px;
+}
+.dryHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+.dryHead h2 {
+  margin: 0 0 8px;
+  font: 400 clamp(36px, 5vw, 56px) / 1 var(--font-serif), Georgia, serif;
+}
+.dryHead p {
+  margin: 0;
+}
+.dryHead b {
+  color: #fff0ec;
+}
+.dryActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.line2 {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 40px 22px;
+  margin: 0;
+  padding: 26px 0 0;
+  list-style: none;
+}
+.line2 li {
+  position: relative;
+}
+/* the string each print hangs from, running across the row */
+.line2 li::before {
+  content: '';
+  position: absolute;
+  top: -14px;
+  right: -12px;
+  left: -12px;
+  height: 1px;
+  background: rgba(255, 185, 173, 0.35);
+}
+.line2 li > .paper,
+.line2 li > p {
+  transform: rotate(var(--tilt, 0deg));
+  transform-origin: 50% -14px;
+}
+.line2 .paper {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+}
+.line2 p {
+  margin: 8px 0 0;
+  color: var(--dim);
+  font: 12px/1.4 var(--font-geist-mono), monospace;
+}
+.line2 p span {
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.clip {
+  position: absolute;
+  top: -20px;
+  left: 50%;
+  width: 12px;
+  height: 28px;
+  border-radius: 2px;
+  background: #b08968;
+  box-shadow: inset -3px 0 0 rgba(0, 0, 0, 0.25);
+  transform: translateX(-50%);
+  z-index: 2;
+}
+
+/* ---------- small screens ---------- */
+@media (max-width: 900px) {
+  .station,
+  .intro,
+  .lights {
+    grid-template-columns: 1fr;
+  }
+  .wall {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 12px 16px;
+    align-items: start;
+  }
+  .wall .pull,
+  .wall .action {
+    grid-column: 1 / -1;
+  }
+  .proofFrame .paper {
+    height: 150px;
+  }
+  .line2 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .readout {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+  .liquid {
+    min-height: 0;
+  }
+  .liquid {
+    padding: 12px;
+  }
+  .liquid .paper {
+    height: min(40vh, 340px);
+  }
+  .proofFrame .paper {
+    height: 128px;
+  }
+  .top {
+    margin-top: 12px;
+  }
+  .lamp {
+    display: none;
+  }
+  .strip {
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+    padding: 8px 0;
+  }
+  .strip li > span:last-child {
+    display: none;
+  }
+  .compare .paper {
+    max-height: 260px;
+  }
+}
+@media (pointer: coarse) {
+  .room kbd {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tray[data-ripple] .liquid .paper,
+  .tray[data-ripple] .liquid,
+  .tray[data-flicker] .liquid,
+  .lights {
+    animation: none;
+  }
+}
