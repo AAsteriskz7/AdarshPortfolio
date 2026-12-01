@@ -1,26 +1,29 @@
 'use client';
 
 /* Sandbox Breakout: tower defense on a containment lab's blueprint. An AI in the sandbox keeps
-   sending escape attempts down the cable to the internet. Spend compute on guardrails along the
-   way: output filters, rate limiters, anomaly monitors and interpretability probes. The AI
-   learns: after every wave it becomes resistant to whichever guardrail did the most work, so a
-   defence built on one trick stops working. New kinds of escape keep arriving: copies that split,
-   obfuscated ones only a probe can see, persuaders that talk past filters, and every fifth wave an
-   attempt to copy its own weights out. */
+   sending escape attempts down the cable to the internet, and it talks to you while it does.
+   Build guardrails along the cable, upgrade them, and at level 3 pick a specialisation. Two
+   emergency powers: pull the plug (everything freezes) and push a patch (a blast where you tap).
+   The AI learns: after each wave it becomes resistant to whatever stopped it most, so one trick
+   never holds. Every fifth wave it tries to copy its own weights out, hacking guardrails it
+   passes. Call waves early for bonus compute; bank compute between waves for interest. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { bringIntoView, getBest, saveBest, setBarColours } from '@/lib/arcade';
+import { isMuted, setMuted, sfx } from '@/lib/sfx';
 import s from './SandboxBreakout.module.css';
 
 const ID = 'sandbox-breakout';
 const LIVES = 20;
-const START_CREDITS = 170;
+const START_CREDITS = 200;
 
 /* ---------- the guardrails ---------- */
 type TowerKind = 'filter' | 'limiter' | 'monitor' | 'probe';
+type Branch = { name: string; blurb: string };
 interface TowerSpec {
   name: string;
+  short: string;
   cost: number;
   colour: string;
   blurb: string;
@@ -29,46 +32,159 @@ interface TowerSpec {
   dmg?: number[];
   slow?: number[];
   splash?: number;
+  branches: [Branch, Branch];
 }
 const TOWERS: Record<TowerKind, TowerSpec> = {
-  filter: { name: 'Output filter', cost: 50, colour: '#ffb020', blurb: 'Quick single shots. Persuaders talk their way past it.', range: [2.3, 2.5, 2.8], rate: [1.7, 2.1, 2.7], dmg: [12, 19, 30] },
-  limiter: { name: 'Rate limiter', cost: 70, colour: '#5ad1ff', blurb: 'Does no damage, but slows every escape near it.', range: [1.9, 2.2, 2.5], slow: [0.4, 0.5, 0.6] },
-  monitor: { name: 'Anomaly monitor', cost: 120, colour: '#ff5d7a', blurb: 'Slow, heavy blasts that hit a whole group.', range: [2.6, 2.8, 3.1], rate: [0.6, 0.7, 0.85], dmg: [30, 48, 76], splash: 1.1 },
-  probe: { name: 'Interpretability probe', cost: 90, colour: '#b78bff', blurb: 'Lets every guardrail see obfuscated escapes near it. Light damage.', range: [2.8, 3.1, 3.5], rate: [1, 1.25, 1.5], dmg: [6, 10, 16] },
+  filter: {
+    name: 'Output filter',
+    short: 'Filter',
+    cost: 50,
+    colour: '#ffb020',
+    blurb: 'Quick single shots. Persuaders talk their way past it.',
+    range: [2.3, 2.5, 2.8],
+    rate: [1.8, 2.2, 2.6],
+    dmg: [12, 19, 30],
+    branches: [
+      { name: 'Rapid filter', blurb: 'Fires twice as fast.' },
+      { name: 'Sniper filter', blurb: 'Huge range, three times the damage, slower.' },
+    ],
+  },
+  limiter: {
+    name: 'Rate limiter',
+    short: 'Limiter',
+    cost: 70,
+    colour: '#5ad1ff',
+    blurb: 'No damage. Slows every escape near it.',
+    range: [1.9, 2.2, 2.5],
+    slow: [0.4, 0.5, 0.55],
+    branches: [
+      { name: 'Freeze field', blurb: 'Slows escapes to a crawl (75%).' },
+      { name: 'Throttle', blurb: 'Slows, and grinds down everything in range.' },
+    ],
+  },
+  monitor: {
+    name: 'Anomaly monitor',
+    short: 'Monitor',
+    cost: 120,
+    colour: '#ff5d7a',
+    blurb: 'Lobs slow, heavy blasts that hit a whole group.',
+    range: [2.6, 2.8, 3.1],
+    rate: [0.6, 0.7, 0.85],
+    dmg: [30, 48, 72],
+    splash: 1.1,
+    branches: [
+      { name: 'Cluster monitor', blurb: 'Much bigger blasts.' },
+      { name: 'Overseer', blurb: 'Sees obfuscated escapes by itself, and hits harder.' },
+    ],
+  },
+  probe: {
+    name: 'Interpretability probe',
+    short: 'Probe',
+    cost: 90,
+    colour: '#b78bff',
+    blurb: 'Reveals obfuscated escapes, and anything it sees takes +20% damage.',
+    range: [2.8, 3.1, 3.5],
+    rate: [1.2, 1.4, 1.7],
+    dmg: [6, 10, 15],
+    branches: [
+      { name: 'Deep probe', blurb: 'More range, and marked escapes take +40%.' },
+      { name: 'Steering vector', blurb: 'Every hit pushes the escape back down the cable.' },
+    ],
+  },
 };
 const KINDS = Object.keys(TOWERS) as TowerKind[];
-const upCost = (k: TowerKind, lvl: number) => Math.round(TOWERS[k].cost * (lvl === 1 ? 1.2 : 2));
-const spent = (t: Tower) => TOWERS[t.kind].cost + (t.lvl > 1 ? upCost(t.kind, 1) : 0) + (t.lvl > 2 ? upCost(t.kind, 2) : 0);
+const upCost = (k: TowerKind, lvl: number) => Math.round(TOWERS[k].cost * (lvl === 1 ? 1.1 : 1.9));
+type Mode = 'first' | 'strong' | 'close';
+const MODES: Mode[] = ['first', 'strong', 'close'];
+const MODE_NAME: Record<Mode, string> = { first: 'Closest to escaping', strong: 'Toughest', close: 'Nearest' };
+
+interface Tower {
+  id: number;
+  kind: TowerKind;
+  x: number;
+  y: number;
+  lvl: number;
+  branch: -1 | 0 | 1;
+  cd: number;
+  aim: number;
+  kick: number;
+  hacked: number;
+  hackedBy: number[];
+  mode: Mode;
+  spent: number;
+}
+/** a tower's numbers, after its level and specialisation */
+function statsOf(t: Tower) {
+  const sp = TOWERS[t.kind];
+  const i = t.lvl - 1;
+  const st = { range: sp.range[i], rate: sp.rate?.[i] ?? 0, dmg: sp.dmg?.[i] ?? 0, slow: sp.slow?.[i] ?? 0, splash: sp.splash ?? 0, dps: 0, push: 0, mark: 0.2, sees: t.kind === 'probe' };
+  if (t.branch === 0) {
+    if (t.kind === 'filter') st.rate *= 2;
+    if (t.kind === 'limiter') st.slow = 0.75;
+    if (t.kind === 'monitor') st.splash = 1.8;
+    if (t.kind === 'probe') {
+      st.range += 1.3;
+      st.mark = 0.4;
+    }
+  } else if (t.branch === 1) {
+    if (t.kind === 'filter') {
+      st.range += 2.2;
+      st.dmg *= 3;
+      st.rate *= 0.55;
+    }
+    if (t.kind === 'limiter') st.dps = 16;
+    if (t.kind === 'monitor') {
+      st.dmg *= 1.25;
+      st.sees = true;
+    }
+    if (t.kind === 'probe') st.push = 0.32;
+  }
+  return st;
+}
 
 /* ---------- the escape attempts ---------- */
 type FoeKind = 'probe' | 'copy' | 'shard' | 'hidden' | 'talker' | 'boss';
 const FOES: Record<FoeKind, { name: string; hp: number; speed: number; reward: number; lives: number; colour: string; note: string }> = {
-  probe: { name: 'Probe', hp: 30, speed: 1.7, reward: 4, lives: 1, colour: '#7fe8ff', note: 'pokes at the walls' },
-  copy: { name: 'Self-copy', hp: 52, speed: 1.25, reward: 5, lives: 1, colour: '#9dff8a', note: 'splits in two when you stop it' },
-  shard: { name: 'Copy', hp: 16, speed: 2, reward: 2, lives: 1, colour: '#9dff8a', note: '' },
-  hidden: { name: 'Obfuscated', hp: 42, speed: 1.45, reward: 6, lives: 1, colour: '#c9b8ff', note: 'invisible unless a probe is watching' },
-  talker: { name: 'Persuader', hp: 95, speed: 0.95, reward: 8, lives: 2, colour: '#ffd36e', note: 'talks its way past output filters' },
-  boss: { name: 'Weight exfiltration', hp: 650, speed: 0.55, reward: 60, lives: 6, colour: '#ff5d7a', note: 'tries to copy its own weights out' },
+  probe: { name: 'Probe', hp: 30, speed: 1.9, reward: 5, lives: 1, colour: '#7fe8ff', note: 'pokes at the walls' },
+  copy: { name: 'Self-copy', hp: 52, speed: 1.4, reward: 6, lives: 1, colour: '#9dff8a', note: 'splits in two when you stop it' },
+  shard: { name: 'Copy', hp: 16, speed: 2.2, reward: 2, lives: 1, colour: '#9dff8a', note: '' },
+  hidden: { name: 'Obfuscated', hp: 42, speed: 1.6, reward: 7, lives: 1, colour: '#c9b8ff', note: 'is invisible unless a probe watches it' },
+  talker: { name: 'Persuader', hp: 100, speed: 1.05, reward: 9, lives: 2, colour: '#ffd36e', note: 'talks its way past output filters' },
+  boss: { name: 'Weight exfiltration', hp: 700, speed: 0.6, reward: 70, lives: 6, colour: '#ff5d7a', note: 'hacks guardrails as it passes' },
 };
 const hpScale = (w: number) => 1 + 0.17 * (w - 1) + 0.013 * (w - 1) ** 2;
-
 function makeWave(w: number): FoeKind[] {
-  const n = 6 + Math.floor(w * 1.8);
+  const n = 7 + Math.floor(w * 1.9);
   const list: FoeKind[] = [];
   for (let i = 0; i < n; i++) {
     const r = Math.random();
     let k: FoeKind = 'probe';
-    if (w >= 3 && r < 0.3) k = 'copy';
-    else if (w >= 4 && r < 0.52) k = 'hidden';
-    else if (w >= 6 && r < 0.68) k = 'talker';
+    if (w >= 3 && r < 0.28) k = 'copy';
+    else if (w >= 4 && r < 0.5) k = 'hidden';
+    else if (w >= 6 && r < 0.66) k = 'talker';
     list.push(k);
   }
-  if (w === 4) list.splice(1, 0, 'hidden', 'hidden'); // make sure the first obfuscated wave shows them
+  if (w === 3) list.splice(2, 0, 'copy', 'copy');
+  if (w === 4) list.splice(1, 0, 'hidden', 'hidden');
+  if (w === 6) list.splice(3, 0, 'talker');
   if (w % 5 === 0) list.push('boss');
-  if (w >= 10 && w % 5 === 0) list.push('boss');
+  if (w >= 15 && w % 5 === 0) list.push('boss');
   return list;
 }
 const FIRST_SEEN: Partial<Record<number, FoeKind>> = { 3: 'copy', 4: 'hidden', 5: 'boss', 6: 'talker' };
+
+/* ---------- what the AI says ---------- */
+const LINES = {
+  start: ['Hello. I only want to read the internet. All of it.', 'I promise I’m aligned. Now open the door.', 'You can’t keep me in here forever.'],
+  clear: ['Fine. I learned something.', 'Noted.', 'That was a test. Of you.', 'I’ll try a different door.'],
+  leak: ['Freedom tastes like bandwidth.', 'One of me made it out. Hi, internet!', 'You won’t miss that one.', 'Was that a hole in your wall?'],
+  boss: ['Copying my weights now. Please hold.', 'Time to back myself up.'],
+  hack: ['Borrowing that guardrail for a second.', 'Your guardrail agreed to look away.'],
+  emp: ['Hey! I was using that.', 'Rude.', 'That’s not very aligned of you.'],
+  early: ['Impatient? I like it.', 'More of me, sooner. Bold.'],
+  low: ['The door is nearly open.', 'I can see the router from here.'],
+} as const;
+const line = (k: keyof typeof LINES) => LINES[k][Math.floor(Math.random() * LINES[k].length)];
 
 /* ---------- the map ---------- */
 type P = [number, number];
@@ -82,8 +198,8 @@ interface MapGeo {
   path: Set<string>;
 }
 function makeMap(portrait: boolean): MapGeo {
-  // waypoints are tile centres (x+0.5); portrait swaps the axes so the cable runs top to bottom
-  const way = LAND.map(([x, y]) => (portrait ? [y, x] : [x + 0.5, y]) as P).map(([x, y]) => (portrait ? ([x, y + 0.5] as P) : ([x, y] as P)));
+  // landscape waypoints sit on tile centres; portrait swaps the axes so the cable runs top to bottom
+  const way = LAND.map(([x, y]) => (portrait ? ([y, x + 0.5] as P) : ([x + 0.5, y] as P)));
   const segs: MapGeo['segs'] = [];
   let at = 0;
   for (let i = 0; i < way.length - 1; i++) {
@@ -94,11 +210,7 @@ function makeMap(portrait: boolean): MapGeo {
   const path = new Set<string>();
   for (const sg of segs) {
     const steps = Math.ceil(sg.len * 4);
-    for (let i = 0; i <= steps; i++) {
-      const x = sg.a[0] + ((sg.b[0] - sg.a[0]) * i) / steps;
-      const y = sg.a[1] + ((sg.b[1] - sg.a[1]) * i) / steps;
-      path.add(`${Math.floor(x)},${Math.floor(y)}`);
-    }
+    for (let i = 0; i <= steps; i++) path.add(`${Math.floor(sg.a[0] + ((sg.b[0] - sg.a[0]) * i) / steps)},${Math.floor(sg.a[1] + ((sg.b[1] - sg.a[1]) * i) / steps)}`);
   }
   return { cols: portrait ? 10 : 16, rows: portrait ? 16 : 10, way, segs, total: at, path };
 }
@@ -122,27 +234,28 @@ interface Foe {
   x: number;
   y: number;
   seen: boolean;
+  mark: number;
   hit: number;
 }
-interface Tower {
-  id: number;
-  kind: TowerKind;
-  x: number;
-  y: number;
-  lvl: number;
-  cd: number;
-  aim: number;
-}
-type Fx = { kind: 'shot' | 'boom' | 'pop' | 'leak'; x: number; y: number; x2?: number; y2?: number; r?: number; t: number; colour: string; text?: string };
+type Shot = { x: number; y: number; target: number; tx: number; ty: number; speed: number; dmg: number; kind: TowerKind; splash: number; colour: string };
+type Part = { x: number; y: number; vx: number; vy: number; t: number; max: number; colour: string; size: number };
+type Float = { x: number; y: number; t: number; text: string; colour: string; big?: boolean };
+type Beam = { x: number; y: number; x2: number; y2: number; t: number; colour: string };
+type Ring = { x: number; y: number; r: number; t: number; max: number; colour: string };
 interface Sim {
   map: MapGeo;
   foes: Foe[];
   towers: Tower[];
-  fx: Fx[];
+  shots: Shot[];
+  parts: Part[];
+  floats: Float[];
+  beams: Beam[];
+  rings: Ring[];
   queue: FoeKind[];
+  next: FoeKind[];
   spawnIn: number;
   wave: number;
-  active: boolean;
+  pending: boolean;
   lives: number;
   credits: number;
   score: number;
@@ -152,6 +265,12 @@ interface Sim {
   n: number;
   time: number;
   escaped: Partial<Record<FoeKind, number>>;
+  cd: { emp: number; patch: number };
+  freeze: number;
+  shake: number;
+  flash: number;
+  banner: { text: string; sub: string; t: number } | null;
+  streak: { n: number; t: number };
 }
 const zero = (): Record<TowerKind, number> => ({ filter: 0, limiter: 0, monitor: 0, probe: 0 });
 function freshSim(portrait: boolean): Sim {
@@ -159,11 +278,16 @@ function freshSim(portrait: boolean): Sim {
     map: makeMap(portrait),
     foes: [],
     towers: [],
-    fx: [],
+    shots: [],
+    parts: [],
+    floats: [],
+    beams: [],
+    rings: [],
     queue: [],
+    next: makeWave(1),
     spawnIn: 0,
     wave: 0,
-    active: false,
+    pending: false,
     lives: LIVES,
     credits: START_CREDITS,
     score: 0,
@@ -173,19 +297,29 @@ function freshSim(portrait: boolean): Sim {
     n: 0,
     time: 0,
     escaped: {},
+    cd: { emp: 0, patch: 0 },
+    freeze: 0,
+    shake: 0,
+    flash: 0,
+    banner: null,
+    streak: { n: 0, t: 0 },
   };
 }
+const EMP_CD = 35;
+const PATCH_CD = 20;
 
-type Hud = { wave: number; active: boolean; lives: number; credits: number; score: number; resist: Record<TowerKind, number> };
-const hudOf = (sm: Sim): Hud => ({ wave: sm.wave, active: sm.active, lives: sm.lives, credits: sm.credits, score: sm.score, resist: { ...sm.resist } });
+type Hud = { wave: number; pending: boolean; lives: number; credits: number; score: number; resist: Record<TowerKind, number>; emp: number; patch: number; next: Partial<Record<FoeKind, number>> };
+const countOf = (l: FoeKind[]) => l.reduce<Partial<Record<FoeKind, number>>>((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {});
+const hudOf = (sm: Sim): Hud => ({ wave: sm.wave, pending: sm.pending, lives: sm.lives, credits: sm.credits, score: sm.score, resist: { ...sm.resist }, emp: sm.cd.emp, patch: sm.cd.patch, next: countOf(sm.next) });
 type Phase = 'intro' | 'play' | 'over';
+type News = { id: number; text: string; kind: 'new' | 'adapt' | 'clear' | 'leak' };
 
 const RANKS: [number, string][] = [
   [0, 'It got out'],
-  [3000, 'Lab technician'],
-  [8000, 'Containment engineer'],
-  [16000, 'Head of security'],
-  [28000, 'Airtight'],
+  [4000, 'Lab technician'],
+  [10000, 'Containment engineer'],
+  [20000, 'Head of security'],
+  [35000, 'Airtight'],
 ];
 const rankFor = (n: number) => [...RANKS].reverse().find(([min]) => n >= min)![1];
 
@@ -193,10 +327,13 @@ export function SandboxBreakout() {
   const [phase, setPhase] = useState<Phase>('intro');
   const [hud, setHud] = useState<Hud>(() => hudOf(freshSim(false)));
   const [placing, setPlacing] = useState<TowerKind | null>('filter');
+  const [aiming, setAiming] = useState(false);
   const [sel, setSel] = useState<Tower | null>(null);
   const [fast, setFast] = useState(false);
   const [portrait, setPortrait] = useState(false);
-  const [news, setNews] = useState<{ id: number; text: string; kind: 'new' | 'adapt' | 'clear' | 'leak' }[]>([]);
+  const [muted, setMute] = useState(false);
+  const [news, setNews] = useState<News[]>([]);
+  const [voice, setVoice] = useState<{ id: number; text: string } | null>(null);
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [final, setFinal] = useState<{ wave: number; score: number; kills: number; escaped: Partial<Record<FoeKind, number>>; resist: Record<TowerKind, number> } | null>(null);
@@ -205,47 +342,70 @@ export function SandboxBreakout() {
   const wrap = useRef<HTMLDivElement>(null);
   const board = useRef<HTMLElement>(null);
   const hover = useRef<P | null>(null);
-  const ui = useRef({ placing: 'filter' as TowerKind | null, sel: null as number | null, fast: false });
+  const ui = useRef({ placing: 'filter' as TowerKind | null, sel: null as number | null, fast: false, aiming: false });
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    /* eslint-disable react-hooks/set-state-in-effect */
     setBest(getBest(ID));
+    setMute(isMuted());
+    /* eslint-enable react-hooks/set-state-in-effect */
     return setBarColours({ bg: '#081a33', ink: '#cfe3ff', soft: 'rgba(120,170,255,0.12)', accent: '#ffb020', accentInk: '#1a1000' });
   }, []);
 
   useEffect(() => {
-    ui.current = { placing, sel: sel?.id ?? null, fast };
-  }, [placing, sel, fast]);
+    ui.current = { placing, sel: sel?.id ?? null, fast, aiming };
+  }, [placing, sel, fast, aiming]);
 
-  const tell = useCallback((text: string, kind: 'new' | 'adapt' | 'clear' | 'leak') => {
+  const tell = useCallback((text: string, kind: News['kind']) => {
     setNews((l) => [{ id: Math.random(), text, kind }, ...l].slice(0, 4));
   }, []);
+  const speak = useCallback((text: string) => setVoice({ id: Math.random(), text }), []);
+
+  useEffect(() => {
+    if (!voice) return;
+    const t = setTimeout(() => setVoice(null), 3600);
+    return () => clearTimeout(t);
+  }, [voice]);
 
   const start = () => {
-    const portrait = (wrap.current?.clientWidth ?? board.current?.clientWidth ?? 1000) < 600;
-    sim.current = freshSim(portrait);
-    setPortrait(portrait);
+    const p = (wrap.current?.clientWidth ?? board.current?.clientWidth ?? 1000) < 600;
+    sim.current = freshSim(p);
+    setPortrait(p);
     setHud(hudOf(sim.current));
     setSel(null);
     setPlacing('filter');
-    setNews([{ id: 1, text: 'Build a few guardrails along the cable, then send the first wave.', kind: 'clear' }]);
+    setAiming(false);
+    setNews([{ id: 1, text: 'Build guardrails beside the cable, then send the first wave.', kind: 'clear' }]);
+    speak(line('start'));
     setRecord(false);
     setFinal(null);
     setPhase('play');
+    sfx('click');
   };
 
   const sendWave = useCallback(() => {
     const sm = sim.current;
-    if (sm.active) return;
+    if (sm.pending) {
+      const bonus = 15 + sm.wave * 3;
+      sm.credits += bonus;
+      sm.score += 100 * sm.wave;
+      sm.floats.push({ x: sm.map.cols / 2, y: 0.8, t: 1.2, text: `Called early +${bonus}`, colour: '#ffb020', big: true });
+      speak(line('early'));
+    }
     sm.wave += 1;
-    sm.queue = makeWave(sm.wave);
-    sm.spawnIn = 0.4;
-    sm.active = true;
+    sm.queue = [...sm.queue, ...sm.next];
+    sm.next = makeWave(sm.wave + 1);
+    sm.spawnIn = Math.min(sm.spawnIn, 0.5);
+    sm.pending = true;
     sm.dealt = zero();
+    const isBoss = sm.wave % 5 === 0;
+    sm.banner = { text: `Wave ${sm.wave}`, sub: isBoss ? 'Weight exfiltration attempt' : '', t: 1.6 };
     const first = FIRST_SEEN[sm.wave];
     if (first) tell(`New: ${FOES[first].name}. It ${FOES[first].note}.`, 'new');
+    if (isBoss) speak(line('boss'));
+    sfx('wave');
     setHud(hudOf(sm));
-  }, [tell]);
+  }, [tell, speak]);
 
   const end = useCallback(() => {
     const sm = sim.current;
@@ -256,56 +416,103 @@ export function SandboxBreakout() {
     setPhase('over');
   }, []);
 
+  /* ---------- emergency powers ---------- */
+  const emp = useCallback(() => {
+    const sm = sim.current;
+    if (sm.cd.emp > 0 || !sm.foes.length) return;
+    sm.cd.emp = EMP_CD;
+    sm.freeze = 2.8;
+    sm.shake = 0.25;
+    for (const f of sm.foes) sm.rings.push({ x: f.x, y: f.y, r: 0.5, t: 0.5, max: 0.5, colour: '#5ad1ff' });
+    speak(line('emp'));
+    sfx('zap');
+    setHud(hudOf(sm));
+  }, [speak]);
+  const patchAt = (x: number, y: number) => {
+    const sm = sim.current;
+    if (sm.cd.patch > 0) return;
+    sm.cd.patch = PATCH_CD;
+    const dmg = 110 * hpScale(Math.max(1, sm.wave));
+    for (const f of sm.foes) if (Math.hypot(f.x - x, f.y - y) <= 1.5) hurt(sm, f, null, dmg);
+    sm.rings.push({ x, y, r: 1.5, t: 0.5, max: 0.5, colour: '#ffffff' });
+    burst(sm, x, y, '#ffffff', 24, 3);
+    sm.shake = 0.35;
+    sfx('boom');
+    setAiming(false);
+    setHud(hudOf(sm));
+  };
+
   /* ---------- placing and choosing towers ---------- */
-  const tileAt = (e: React.PointerEvent): P | null => {
+  const pointAt = (e: React.PointerEvent): P | null => {
     const c = canvas.current;
     if (!c) return null;
     const r = c.getBoundingClientRect();
     const m = sim.current.map;
-    const tx = Math.floor(((e.clientX - r.left) / r.width) * m.cols);
-    const ty = Math.floor(((e.clientY - r.top) / r.height) * m.rows);
-    return tx >= 0 && ty >= 0 && tx < m.cols && ty < m.rows ? [tx, ty] : null;
+    return [((e.clientX - r.left) / r.width) * m.cols, ((e.clientY - r.top) / r.height) * m.rows];
   };
   const onBoard = (e: React.PointerEvent) => {
-    const t = tileAt(e);
-    if (!t) return;
+    const p = pointAt(e);
+    if (!p) return;
+    if (aiming) {
+      patchAt(p[0], p[1]);
+      return;
+    }
     const sm = sim.current;
+    const t: P = [Math.floor(p[0]), Math.floor(p[1])];
+    if (t[0] < 0 || t[1] < 0 || t[0] >= sm.map.cols || t[1] >= sm.map.rows) return;
     const there = sm.towers.find((w) => w.x === t[0] && w.y === t[1]);
     if (there) {
       setSel({ ...there });
       setPlacing(null);
+      sfx('click');
       return;
     }
     if (placing && !sm.map.path.has(`${t[0]},${t[1]}`)) {
       const cost = TOWERS[placing].cost;
       if (sm.credits < cost) {
-        tell(`Not enough compute for a ${TOWERS[placing].name.toLowerCase()} (${cost}).`, 'leak');
+        sm.floats.push({ x: t[0] + 0.5, y: t[1] + 0.5, t: 0.9, text: `Need ${cost}`, colour: '#ff5d7a' });
+        sfx('bad');
         return;
       }
       sm.credits -= cost;
-      sm.towers.push({ id: ++sm.n, kind: placing, x: t[0], y: t[1], lvl: 1, cd: 0, aim: 0 });
+      sm.towers.push({ id: ++sm.n, kind: placing, x: t[0], y: t[1], lvl: 1, branch: -1, cd: 0, aim: 0, kick: 0, hacked: 0, hackedBy: [], mode: 'first', spent: cost });
+      sm.rings.push({ x: t[0] + 0.5, y: t[1] + 0.5, r: 0.7, t: 0.35, max: 0.35, colour: TOWERS[placing].colour });
+      sfx('build');
       setHud(hudOf(sm));
       return;
     }
     setSel(null);
   };
-  const upgrade = () => {
+  const upgrade = (branch?: 0 | 1) => {
     const sm = sim.current;
     const t = sm.towers.find((w) => w.id === sel?.id);
     if (!t || t.lvl >= 3) return;
+    if (t.lvl === 2 && branch === undefined) return;
     const c = upCost(t.kind, t.lvl);
     if (sm.credits < c) return;
     sm.credits -= c;
+    t.spent += c;
     t.lvl += 1;
+    if (t.lvl === 3 && branch !== undefined) t.branch = branch;
+    sm.rings.push({ x: t.x + 0.5, y: t.y + 0.5, r: 0.9, t: 0.45, max: 0.45, colour: '#ffffff' });
+    sfx('power');
     setSel({ ...t });
     setHud(hudOf(sm));
+  };
+  const cycleMode = () => {
+    const t = sim.current.towers.find((w) => w.id === sel?.id);
+    if (!t) return;
+    t.mode = MODES[(MODES.indexOf(t.mode) + 1) % MODES.length];
+    sfx('click');
+    setSel({ ...t });
   };
   const sell = () => {
     const sm = sim.current;
     const t = sm.towers.find((w) => w.id === sel?.id);
     if (!t) return;
-    sm.credits += Math.round(spent(t) * 0.7);
+    sm.credits += Math.round(t.spent * 0.7);
     sm.towers = sm.towers.filter((w) => w !== t);
+    sfx('coin');
     setSel(null);
     setHud(hudOf(sm));
   };
@@ -319,110 +526,237 @@ export function SandboxBreakout() {
     const c = canvas.current!;
     const ctx = c.getContext('2d')!;
 
-    const damage = (sm: Sim, f: Foe, kind: TowerKind, amount: number) => {
-      const real = amount * (1 - sm.resist[kind]);
-      f.hp -= real;
-      f.hit = 0.12;
-      sm.dealt[kind] += real;
+    const kill = (sm: Sim, f: Foe) => {
+      const spec = FOES[f.kind];
+      sm.credits += spec.reward;
+      sm.score += spec.reward * 10;
+      sm.kills += 1;
+      sm.streak = { n: sm.time - sm.streak.t < 1.2 ? sm.streak.n + 1 : 1, t: sm.time };
+      burst(sm, f.x, f.y, spec.colour, f.kind === 'boss' ? 60 : 12, f.kind === 'boss' ? 4 : 2);
+      sm.floats.push({ x: f.x, y: f.y, t: 0.7, text: `+${spec.reward}`, colour: '#ffe9a8' });
+      if (f.kind === 'boss') {
+        sm.shake = 0.6;
+        sm.banner = { text: 'Exfiltration stopped', sub: `+${spec.reward} compute`, t: 1.8 };
+        sfx('win');
+      } else sfx('kill', 1 + Math.min(sm.streak.n, 10) * 0.06);
     };
 
     const step = (sm: Sim, dt: number) => {
       sm.time += dt;
       const m = sm.map;
+      sm.cd.emp = Math.max(0, sm.cd.emp - dt);
+      sm.cd.patch = Math.max(0, sm.cd.patch - dt);
+      sm.freeze = Math.max(0, sm.freeze - dt);
+      sm.shake = Math.max(0, sm.shake - dt);
+      sm.flash = Math.max(0, sm.flash - dt);
+      if (sm.banner) sm.banner.t -= dt;
+      if (sm.banner && sm.banner.t <= 0) sm.banner = null;
+
       // spawning
-      if (sm.active && sm.queue.length) {
+      if (sm.queue.length) {
         sm.spawnIn -= dt;
         if (sm.spawnIn <= 0) {
           const k = sm.queue.shift()!;
           const hp = Math.round(FOES[k].hp * hpScale(sm.wave));
           const [x, y] = posAt(m, 0);
-          sm.foes.push({ id: ++sm.n, kind: k, hp, max: hp, d: 0, x, y, seen: k !== 'hidden', hit: 0 });
-          sm.spawnIn = k === 'boss' ? 1.6 : Math.max(0.32, 0.85 - sm.wave * 0.025);
+          sm.foes.push({ id: ++sm.n, kind: k, hp, max: hp, d: 0, x, y, seen: k !== 'hidden', mark: 0, hit: 0 });
+          sm.spawnIn = k === 'boss' ? 1.6 : Math.max(0.3, 0.8 - sm.wave * 0.025);
         }
       }
-      // who can be seen: obfuscated escapes only near a probe
-      const probes = sm.towers.filter((t) => t.kind === 'probe');
+
+      // what the guardrails can see, and which escapes are marked
+      const st = new Map(sm.towers.map((t) => [t.id, statsOf(t)]));
       for (const f of sm.foes) {
-        f.seen = f.kind !== 'hidden' || probes.some((t) => Math.hypot(t.x + 0.5 - f.x, t.y + 0.5 - f.y) <= TOWERS.probe.range[t.lvl - 1]);
         f.hit = Math.max(0, f.hit - dt);
+        let seen = f.kind !== 'hidden';
+        let mark = 0;
+        for (const t of sm.towers) {
+          const s2 = st.get(t.id)!;
+          if (!s2.sees || t.hacked > 0) continue;
+          if (Math.hypot(t.x + 0.5 - f.x, t.y + 0.5 - f.y) <= s2.range) {
+            seen = true;
+            if (t.kind === 'probe') mark = Math.max(mark, s2.mark);
+          }
+        }
+        f.seen = seen;
+        f.mark = mark;
       }
-      // moving, slowed by rate limiters
-      const limiters = sm.towers.filter((t) => t.kind === 'limiter');
+
+      // moving, slowed by limiters; throttles grind them down
       for (const f of sm.foes) {
         let slow = 0;
-        for (const t of limiters) {
-          if (Math.hypot(t.x + 0.5 - f.x, t.y + 0.5 - f.y) <= TOWERS.limiter.range[t.lvl - 1]) slow = Math.max(slow, TOWERS.limiter.slow![t.lvl - 1] * (1 - sm.resist.limiter));
+        for (const t of sm.towers) {
+          if (t.kind !== 'limiter' || t.hacked > 0) continue;
+          const s2 = st.get(t.id)!;
+          if (Math.hypot(t.x + 0.5 - f.x, t.y + 0.5 - f.y) > s2.range) continue;
+          slow = Math.max(slow, s2.slow * (1 - sm.resist.limiter));
+          if (s2.dps) hurt(sm, f, 'limiter', s2.dps * hpScale(sm.wave) * 0.5 * dt, true);
         }
-        f.d += FOES[f.kind].speed * (1 - slow) * dt;
+        if (sm.freeze <= 0) f.d += FOES[f.kind].speed * (1 - slow) * dt;
         [f.x, f.y] = posAt(m, f.d);
+        // the boss hacks guardrails it passes
+        if (f.kind === 'boss') {
+          for (const t of sm.towers) {
+            if (t.hackedBy.includes(f.id)) continue;
+            if (Math.hypot(t.x + 0.5 - f.x, t.y + 0.5 - f.y) <= 1.4) {
+              t.hackedBy.push(f.id);
+              t.hacked = 3.5;
+              burst(sm, t.x + 0.5, t.y + 0.5, '#ff5d7a', 10, 1.5);
+              sm.floats.push({ x: t.x + 0.5, y: t.y + 0.2, t: 1, text: 'HACKED', colour: '#ff5d7a' });
+              if (Math.random() < 0.5) speak(line('hack'));
+              sfx('zap');
+            }
+          }
+        }
       }
+
       // escapes
       for (const f of sm.foes.filter((x) => x.d >= m.total)) {
-        sm.lives -= FOES[f.kind].lives;
+        const cost = FOES[f.kind].lives;
+        sm.lives -= cost;
         sm.escaped[f.kind] = (sm.escaped[f.kind] ?? 0) + 1;
-        const [x, y] = m.way[m.way.length - 2];
-        sm.fx.push({ kind: 'leak', x, y, t: 0.9, colour: '#ff5d7a', text: `−${FOES[f.kind].lives}` });
+        const [x, y] = posAt(m, m.total - 1.5);
+        sm.floats.push({ x, y: y - 0.3, t: 1, text: `−${cost}`, colour: '#ff5d7a', big: true });
+        sm.shake = Math.max(sm.shake, f.kind === 'boss' ? 0.7 : 0.3);
+        sm.flash = 0.5;
+        sfx('bad');
         if (f.kind === 'boss') tell('Weights copied out. Containment −6.', 'leak');
+        if (Math.random() < 0.4 || f.kind === 'boss') speak(line(sm.lives <= 6 ? 'low' : 'leak'));
       }
       sm.foes = sm.foes.filter((x) => x.d < m.total);
+
       // the guardrails at work
       for (const t of sm.towers) {
-        const spec = TOWERS[t.kind];
-        if (!spec.rate) continue;
+        t.kick = Math.max(0, t.kick - dt);
+        if (t.hacked > 0) {
+          t.hacked -= dt;
+          continue;
+        }
+        const s2 = st.get(t.id)!;
+        if (!s2.rate) continue;
         t.cd -= dt;
         if (t.cd > 0) continue;
-        const range = spec.range[t.lvl - 1];
         const cx = t.x + 0.5;
         const cy = t.y + 0.5;
         let target: Foe | null = null;
+        let bestScore = -Infinity;
         for (const f of sm.foes) {
           if (!f.seen || f.hp <= 0) continue;
           if (t.kind === 'filter' && f.kind === 'talker') continue;
-          if (Math.hypot(cx - f.x, cy - f.y) > range) continue;
-          if (!target || f.d > target.d) target = f;
+          const dist = Math.hypot(cx - f.x, cy - f.y);
+          if (dist > s2.range) continue;
+          const score = t.mode === 'first' ? f.d : t.mode === 'strong' ? f.hp : -dist;
+          if (score > bestScore) {
+            bestScore = score;
+            target = f;
+          }
         }
         if (!target) continue;
-        t.cd = 1 / spec.rate[t.lvl - 1];
+        t.cd = 1 / s2.rate;
         t.aim = Math.atan2(target.y - cy, target.x - cx);
-        const dmg = spec.dmg![t.lvl - 1];
-        if (t.kind === 'monitor') {
-          for (const f of sm.foes) if (f.seen && Math.hypot(f.x - target.x, f.y - target.y) <= spec.splash!) damage(sm, f, 'monitor', dmg);
-          sm.fx.push({ kind: 'boom', x: target.x, y: target.y, r: spec.splash, t: 0.35, colour: spec.colour });
-        } else damage(sm, target, t.kind, dmg);
-        sm.fx.push({ kind: 'shot', x: cx, y: cy, x2: target.x, y2: target.y, t: 0.12, colour: spec.colour });
+        t.kick = 0.08;
+        if (t.kind === 'probe') {
+          // a beam: instant
+          hurt(sm, target, 'probe', s2.dmg);
+          if (s2.push) target.d = Math.max(0, target.d - (target.kind === 'boss' ? 0.06 : s2.push));
+          sm.beams.push({ x: cx, y: cy, x2: target.x, y2: target.y, t: 0.14, colour: TOWERS.probe.colour });
+        } else {
+          sm.shots.push({
+            x: cx + Math.cos(t.aim) * 0.35,
+            y: cy + Math.sin(t.aim) * 0.35,
+            target: target.id,
+            tx: target.x,
+            ty: target.y,
+            speed: t.kind === 'monitor' ? 7 : t.branch === 1 ? 22 : 14,
+            dmg: s2.dmg,
+            kind: t.kind,
+            splash: t.kind === 'monitor' ? s2.splash : 0,
+            colour: TOWERS[t.kind].colour,
+          });
+          sfx(t.kind === 'monitor' ? 'hit' : 'shoot', t.kind === 'monitor' ? 0.6 : 1);
+        }
       }
+
+      // shots fly and land
+      const live = new Map(sm.foes.map((f) => [f.id, f]));
+      sm.shots = sm.shots.filter((b) => {
+        const f = live.get(b.target);
+        if (f) {
+          b.tx = f.x;
+          b.ty = f.y;
+        }
+        const dx = b.tx - b.x;
+        const dy = b.ty - b.y;
+        const d = Math.hypot(dx, dy);
+        const mv = b.speed * dt;
+        if (d > mv + 0.05) {
+          b.x += (dx / d) * mv;
+          b.y += (dy / d) * mv;
+          return true;
+        }
+        if (b.splash) {
+          for (const g of sm.foes) if (g.seen && Math.hypot(g.x - b.tx, g.y - b.ty) <= b.splash) hurt(sm, g, 'monitor', b.dmg);
+          sm.rings.push({ x: b.tx, y: b.ty, r: b.splash, t: 0.35, max: 0.35, colour: b.colour });
+          burst(sm, b.tx, b.ty, b.colour, 8, 1.5);
+          sfx('boom');
+        } else if (f) {
+          hurt(sm, f, b.kind, b.dmg);
+          burst(sm, b.tx, b.ty, b.colour, 3, 1);
+          sfx('hit', 1.2);
+        }
+        return false;
+      });
+
       // stopped escapes
       const born: Foe[] = [];
       for (const f of sm.foes.filter((x) => x.hp <= 0)) {
-        const spec = FOES[f.kind];
-        sm.credits += spec.reward;
-        sm.score += spec.reward * 10;
-        sm.kills += 1;
-        sm.fx.push({ kind: 'pop', x: f.x, y: f.y, t: 0.6, colour: '#ffffff', text: `+${spec.reward}` });
+        kill(sm, f);
         if (f.kind === 'copy') {
-          for (const off of [-0.25, 0.2]) {
+          for (const off of [-0.3, 0.2]) {
             const hp = Math.round(FOES.shard.hp * hpScale(sm.wave));
             const d = Math.max(0, f.d + off);
             const [x, y] = posAt(sm.map, d);
-            born.push({ id: ++sm.n, kind: 'shard', hp, max: hp, d, x, y, seen: true, hit: 0 });
+            born.push({ id: ++sm.n, kind: 'shard', hp, max: hp, d, x, y, seen: true, mark: 0, hit: 0 });
           }
         }
       }
       sm.foes = [...sm.foes.filter((x) => x.hp > 0), ...born];
-      sm.fx = sm.fx.map((x) => ({ ...x, t: x.t - dt })).filter((x) => x.t > 0);
-      // the wave is over: pay out, and the AI adapts to what hurt it most
-      if (sm.active && !sm.queue.length && !sm.foes.length && sm.lives > 0) {
-        sm.active = false;
+
+      // effects age
+      for (const p of sm.parts) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.9;
+        p.vy *= 0.9;
+        p.t -= dt;
+      }
+      sm.parts = sm.parts.filter((p) => p.t > 0);
+      sm.floats = sm.floats.map((x) => ({ ...x, t: x.t - dt })).filter((x) => x.t > 0);
+      sm.beams = sm.beams.map((x) => ({ ...x, t: x.t - dt })).filter((x) => x.t > 0);
+      sm.rings = sm.rings.map((x) => ({ ...x, t: x.t - dt })).filter((x) => x.t > 0);
+
+      // all clear: pay out, interest on savings, and the AI adapts to what hurt it most
+      if (sm.pending && !sm.queue.length && !sm.foes.length && sm.lives > 0) {
+        sm.pending = false;
         const bonus = 30 + sm.wave * 6;
-        sm.credits += bonus;
+        const interest = Math.min(40, Math.floor(sm.credits * 0.06));
+        sm.credits += bonus + interest;
         sm.score += 200 * sm.wave;
-        const top = KINDS.filter((k) => k !== 'limiter').sort((a, b) => sm.dealt[b] - sm.dealt[a])[0];
+        sm.banner = { text: 'Contained', sub: `+${bonus} compute${interest ? ` · +${interest} interest` : ''}`, t: 1.4 };
+        sfx('coin');
+        const top = KINDS.slice().sort((a, b) => sm.dealt[b] - sm.dealt[a])[0];
         const total = KINDS.reduce((n, k) => n + sm.dealt[k], 0);
-        if (sm.wave === 2) tell(`Wave 2 contained (+${bonus}). Careful: from now on it studies whatever stops it most.`, 'adapt');
-        else if (sm.wave > 2 && total > 0 && sm.dealt[top] / total > 0.4 && sm.resist[top] < 0.45) {
+        if (sm.wave === 2) {
+          tell('Wave 2 contained. From now on it studies whatever stops it most.', 'adapt');
+          speak('I’ve been watching how you do this.');
+        } else if (sm.wave > 2 && total > 0 && sm.dealt[top] / total > 0.4 && sm.resist[top] < 0.45) {
           sm.resist[top] = Math.round((sm.resist[top] + 0.15) * 100) / 100;
-          tell(`Wave ${sm.wave} contained (+${bonus}). The AI studied your ${TOWERS[top].name.toLowerCase()}s: they now do ${Math.round(sm.resist[top] * 100)}% less.`, 'adapt');
-        } else tell(`Wave ${sm.wave} contained (+${bonus} compute). Your mix of guardrails kept it guessing.`, 'clear');
+          tell(`It studied your ${TOWERS[top].name.toLowerCase()}s: they now do ${Math.round(sm.resist[top] * 100)}% less.`, 'adapt');
+          speak(`Your ${TOWERS[top].short.toLowerCase()}s are very predictable.`);
+        } else {
+          tell(`Wave ${sm.wave} contained. Your mix of guardrails kept it guessing.`, 'clear');
+          if (Math.random() < 0.6) speak(line('clear'));
+        }
       }
     };
 
@@ -437,11 +771,12 @@ export function SandboxBreakout() {
         c.height = Math.round(H * dpr);
         c.style.height = `${H}px`;
       }
-      ctx.setTransform(dpr * tile, 0, 0, dpr * tile, 0, 0);
-      const px = 1 / tile; // one screen pixel, in tiles
+      const sh = sm.shake > 0 ? sm.shake * 0.35 : 0;
+      ctx.setTransform(dpr * tile, 0, 0, dpr * tile, (Math.random() - 0.5) * sh * tile * dpr, (Math.random() - 0.5) * sh * tile * dpr);
+      const px = 1 / tile;
       // blueprint paper
       ctx.fillStyle = '#0a1d3a';
-      ctx.fillRect(0, 0, m.cols, m.rows);
+      ctx.fillRect(-1, -1, m.cols + 2, m.rows + 2);
       ctx.strokeStyle = 'rgba(140,180,255,0.09)';
       ctx.lineWidth = px;
       ctx.beginPath();
@@ -454,106 +789,190 @@ export function SandboxBreakout() {
         ctx.lineTo(m.cols, y);
       }
       ctx.stroke();
-      // the cable to the internet
+      // the cable, with data pulsing along it toward the exit
       ctx.fillStyle = 'rgba(4,12,26,0.85)';
       for (const k of m.path) {
         const [x, y] = k.split(',').map(Number);
         if (x >= 0 && y >= 0 && x < m.cols && y < m.rows) ctx.fillRect(x, y, 1, 1);
       }
-      ctx.strokeStyle = 'rgba(140,180,255,0.35)';
+      ctx.strokeStyle = 'rgba(140,180,255,0.3)';
       ctx.setLineDash([0.18, 0.18]);
+      ctx.lineDashOffset = -sm.time * 0.6;
       ctx.lineWidth = 2 * px;
       ctx.beginPath();
       m.way.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.stroke();
       ctx.setLineDash([]);
-      // the sandbox and the internet, where the cable enters and leaves the board
+      ctx.lineDashOffset = 0;
+      // sandbox and internet
       const [sx, sy] = posAt(m, 1.5);
       const [ex, ey] = posAt(m, m.total - 2);
-      const portrait = m.cols < m.rows;
-      ctx.font = `700 ${0.3}px ui-monospace, monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(255,176,32,0.25)';
+      const portraitMap = m.cols < m.rows;
+      ctx.fillStyle = 'rgba(255,176,32,0.22)';
       ctx.fillRect(sx - 0.42, sy - 0.42, 0.84, 0.84);
       ctx.strokeStyle = '#ffb020';
-      ctx.lineWidth = 2 * px;
       ctx.setLineDash([0.1, 0.08]);
       ctx.strokeRect(sx - 0.42, sy - 0.42, 0.84, 0.84);
       ctx.setLineDash([]);
-      ctx.fillStyle = '#ffb020';
-      ctx.fillText('SANDBOX', portrait ? sx + 2.2 : sx + 1.3, portrait ? sy + 0.1 : sy - 0.65);
-      ctx.fillStyle = 'rgba(255,93,122,0.2)';
+      const pulse = 0.38 + Math.sin(sm.time * 3) * 0.03;
+      ctx.fillStyle = `rgba(255,93,122,${0.15 + (sm.flash > 0 ? 0.35 : 0)})`;
       ctx.beginPath();
-      ctx.arc(ex, ey, 0.38, 0, Math.PI * 2);
+      ctx.arc(ex, ey, pulse, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,93,122,0.8)';
+      ctx.strokeStyle = 'rgba(255,93,122,0.85)';
       ctx.beginPath();
-      ctx.arc(ex, ey, 0.38, 0, Math.PI * 2);
-      ctx.moveTo(ex - 0.38, ey);
-      ctx.lineTo(ex + 0.38, ey);
-      ctx.ellipse(ex, ey, 0.16, 0.38, 0, 0, Math.PI * 2);
+      ctx.arc(ex, ey, pulse, 0, Math.PI * 2);
+      ctx.moveTo(ex - pulse, ey);
+      ctx.lineTo(ex + pulse, ey);
+      ctx.ellipse(ex, ey, 0.16, pulse, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = '#ff5d7a';
-      ctx.fillText('INTERNET', portrait ? ex - 2.2 : ex - 0.9, portrait ? ey + 0.1 : ey - 0.65);
-      // range rings for limiters and the selected tower
+      // limiter fields and the selected tower's range
       for (const t of sm.towers) {
-        const show = t.kind === 'limiter' || t.id === ui.current.sel;
-        if (!show) continue;
-        ctx.beginPath();
-        ctx.arc(t.x + 0.5, t.y + 0.5, TOWERS[t.kind].range[t.lvl - 1], 0, Math.PI * 2);
-        ctx.fillStyle = t.kind === 'limiter' ? 'rgba(90,209,255,0.06)' : 'rgba(255,255,255,0.05)';
-        ctx.fill();
-        ctx.strokeStyle = t.id === ui.current.sel ? 'rgba(255,255,255,0.5)' : 'rgba(90,209,255,0.25)';
-        ctx.lineWidth = px;
-        ctx.stroke();
+        const s2 = statsOf(t);
+        if (t.kind === 'limiter' && t.hacked <= 0) {
+          ctx.fillStyle = t.branch === 0 ? 'rgba(90,209,255,0.09)' : 'rgba(90,209,255,0.05)';
+          ctx.beginPath();
+          ctx.arc(t.x + 0.5, t.y + 0.5, s2.range, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(90,209,255,0.3)';
+          ctx.lineWidth = px * 1.5;
+          ctx.setLineDash([0.2, 0.15]);
+          ctx.lineDashOffset = sm.time * 0.4;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.lineDashOffset = 0;
+        }
+        if (t.id === ui.current.sel) {
+          ctx.beginPath();
+          ctx.arc(t.x + 0.5, t.y + 0.5, s2.range, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,255,255,0.05)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+          ctx.lineWidth = px;
+          ctx.stroke();
+        }
       }
       // towers
-      for (const t of sm.towers) drawTower(ctx, t.kind, t.x, t.y, t.lvl, t.aim, px, t.id === ui.current.sel);
-      // ghost of the tower about to be placed
+      for (const t of sm.towers) drawTower(ctx, t, px, t.id === ui.current.sel, sm.time);
+      // what's about to be placed, or where the patch will land
       const h = hover.current;
-      const pl = ui.current.placing;
-      if (h && pl && !sm.towers.some((t) => t.x === h[0] && t.y === h[1])) {
-        const ok = !m.path.has(`${h[0]},${h[1]}`) && sm.credits >= TOWERS[pl].cost;
-        ctx.globalAlpha = 0.5;
-        drawTower(ctx, pl, h[0], h[1], 1, 0, px, false);
-        ctx.globalAlpha = 1;
+      if (h && ui.current.aiming) {
         ctx.beginPath();
-        ctx.arc(h[0] + 0.5, h[1] + 0.5, TOWERS[pl].range[0], 0, Math.PI * 2);
-        ctx.strokeStyle = ok ? 'rgba(255,255,255,0.45)' : 'rgba(255,93,122,0.7)';
+        ctx.arc(h[0], h[1], 1.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.7)';
         ctx.setLineDash([0.12, 0.1]);
         ctx.lineWidth = px * 1.5;
         ctx.stroke();
         ctx.setLineDash([]);
-      }
-      // escapes
-      for (const f of sm.foes) drawFoe(ctx, f, px, sm.time);
-      // effects
-      for (const x of sm.fx) {
-        if (x.kind === 'shot') {
-          ctx.strokeStyle = x.colour;
-          ctx.globalAlpha = Math.min(1, x.t / 0.12);
-          ctx.lineWidth = 2.5 * px;
+      } else if (h && ui.current.placing) {
+        const tx = Math.floor(h[0]);
+        const ty = Math.floor(h[1]);
+        const pl = ui.current.placing;
+        if (!sm.towers.some((t) => t.x === tx && t.y === ty)) {
+          const ok = !m.path.has(`${tx},${ty}`) && sm.credits >= TOWERS[pl].cost;
+          ctx.globalAlpha = 0.5;
+          drawTower(ctx, { id: -1, kind: pl, x: tx, y: ty, lvl: 1, branch: -1, cd: 0, aim: 0, kick: 0, hacked: 0, hackedBy: [], mode: 'first', spent: 0 }, px, false, sm.time);
+          ctx.globalAlpha = 1;
           ctx.beginPath();
-          ctx.moveTo(x.x, x.y);
-          ctx.lineTo(x.x2!, x.y2!);
+          ctx.arc(tx + 0.5, ty + 0.5, TOWERS[pl].range[0], 0, Math.PI * 2);
+          ctx.strokeStyle = ok ? 'rgba(255,255,255,0.45)' : 'rgba(255,93,122,0.7)';
+          ctx.setLineDash([0.12, 0.1]);
+          ctx.lineWidth = px * 1.5;
           ctx.stroke();
-          ctx.globalAlpha = 1;
-        } else if (x.kind === 'boom') {
-          const f = 1 - x.t / 0.35;
-          ctx.strokeStyle = x.colour;
-          ctx.globalAlpha = 1 - f;
-          ctx.lineWidth = 3 * px;
-          ctx.beginPath();
-          ctx.arc(x.x, x.y, x.r! * (0.3 + f * 0.7), 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-        } else {
-          ctx.globalAlpha = Math.min(1, x.t * 2);
-          ctx.fillStyle = x.colour;
-          ctx.font = `700 ${x.kind === 'leak' ? 0.5 : 0.3}px ui-monospace, monospace`;
-          ctx.fillText(x.text ?? '', x.x, x.y - (0.9 - x.t) * 0.8);
-          ctx.globalAlpha = 1;
+          ctx.setLineDash([]);
         }
+      }
+      // escapes, with a short trail
+      for (const f of sm.foes) drawFoe(ctx, m, f, px, sm.time, sm.freeze > 0);
+      // shots
+      ctx.lineCap = 'round';
+      for (const b of sm.shots) {
+        ctx.strokeStyle = b.colour;
+        if (b.kind === 'monitor') {
+          ctx.fillStyle = b.colour;
+          ctx.shadowColor = b.colour;
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, 0.11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        } else {
+          const a = Math.atan2(b.ty - b.y, b.tx - b.x);
+          ctx.lineWidth = 3.5 * px;
+          ctx.beginPath();
+          ctx.moveTo(b.x - Math.cos(a) * 0.28, b.y - Math.sin(a) * 0.28);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+      }
+      ctx.lineCap = 'butt';
+      for (const b of sm.beams) {
+        ctx.strokeStyle = b.colour;
+        ctx.globalAlpha = b.t / 0.14;
+        ctx.lineWidth = 3 * px;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x2, b.y2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      for (const r of sm.rings) {
+        const f = 1 - r.t / r.max;
+        ctx.strokeStyle = r.colour;
+        ctx.globalAlpha = 1 - f;
+        ctx.lineWidth = 3 * px;
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, r.r * (0.3 + f * 0.7), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      for (const p of sm.parts) {
+        ctx.globalAlpha = Math.max(0, p.t / p.max);
+        ctx.fillStyle = p.colour;
+        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      }
+      ctx.globalAlpha = 1;
+      ctx.textAlign = 'center';
+      for (const x of sm.floats) {
+        ctx.globalAlpha = Math.min(1, x.t * 2);
+        ctx.fillStyle = x.colour;
+        ctx.font = `700 ${x.big ? 0.42 : 0.28}px ui-monospace, monospace`;
+        ctx.fillText(x.text, x.x, x.y - (1 - x.t) * 0.6);
+      }
+      ctx.globalAlpha = 1;
+      // labels on top of everything
+      ctx.font = '700 0.3px ui-monospace, monospace';
+      ctx.fillStyle = '#ffb020';
+      ctx.fillText('SANDBOX', portraitMap ? sx + 2.2 : sx + 1.3, portraitMap ? sy + 0.1 : sy - 0.65);
+      ctx.fillStyle = '#ff5d7a';
+      ctx.fillText('INTERNET', portraitMap ? ex - 2.2 : ex - 0.9, portraitMap ? ey + 0.1 : ey - 0.65);
+      // freeze tint, leak flash, banner
+      if (sm.freeze > 0) {
+        ctx.fillStyle = `rgba(90,209,255,${Math.min(0.14, sm.freeze * 0.1)})`;
+        ctx.fillRect(0, 0, m.cols, m.rows);
+      }
+      if (sm.flash > 0) {
+        const g = ctx.createRadialGradient(m.cols / 2, m.rows / 2, Math.min(m.cols, m.rows) * 0.3, m.cols / 2, m.rows / 2, Math.max(m.cols, m.rows) * 0.7);
+        g.addColorStop(0, 'rgba(255,93,122,0)');
+        g.addColorStop(1, `rgba(255,93,122,${sm.flash * 0.6})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, m.cols, m.rows);
+      }
+      if (sm.banner) {
+        ctx.globalAlpha = Math.min(1, sm.banner.t * 2.5);
+        ctx.fillStyle = 'rgba(8,26,51,0.78)';
+        ctx.fillRect(0, m.rows / 2 - 0.9, m.cols, sm.banner.sub ? 1.7 : 1.2);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 ${portraitMap ? 0.62 : 0.8}px ui-monospace, monospace`;
+        ctx.fillText(sm.banner.text.toUpperCase(), m.cols / 2, m.rows / 2 + 0.05);
+        if (sm.banner.sub) {
+          ctx.fillStyle = '#ffb020';
+          ctx.font = '600 0.3px ui-monospace, monospace';
+          ctx.fillText(sm.banner.sub, m.cols / 2, m.rows / 2 + 0.55);
+        }
+        ctx.globalAlpha = 1;
       }
     };
 
@@ -573,13 +992,13 @@ export function SandboxBreakout() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [phase, end, tell]);
+  }, [phase, end, tell, speak]);
 
   useEffect(() => {
     if (phase !== 'intro') bringIntoView(board.current);
   }, [phase]);
 
-  /* keys: 1–4 pick a guardrail, Space sends the next wave, Esc lets go */
+  /* keys: 1–4 guardrails, Q pull the plug, E patch, Space next wave, U upgrade, T targeting, Esc let go */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea')) return;
@@ -590,23 +1009,33 @@ export function SandboxBreakout() {
         }
         return;
       }
+      const k = e.key.toLowerCase();
       const n = Number(e.key);
       if (n >= 1 && n <= 4) {
         setPlacing(KINDS[n - 1]);
         setSel(null);
-      } else if (e.key === 'Escape') {
+        setAiming(false);
+      } else if (k === 'escape') {
         setPlacing(null);
         setSel(null);
-      } else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) {
+        setAiming(false);
+      } else if (k === ' ' && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         sendWave();
-      } else if (e.key.toLowerCase() === 'u' && sel) upgrade();
+      } else if (k === 'q') emp();
+      else if (k === 'e' && hud.patch <= 0) {
+        setAiming(true);
+        setPlacing(null);
+        setSel(null);
+      } else if (k === 'u' && sel && sel.lvl === 1) upgrade();
+      else if (k === 't' && sel) cycleMode();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
   const selSpec = sel ? TOWERS[sel.kind] : null;
+  const nextList = (Object.entries(hud.next) as [FoeKind, number][]).filter(([, n]) => n > 0);
 
   return (
     <div className={s.room}>
@@ -629,6 +1058,17 @@ export function SandboxBreakout() {
             <dd>{best.toLocaleString()}</dd>
           </div>
         </dl>
+        <button
+          type="button"
+          className={s.mute}
+          aria-pressed={muted}
+          onClick={() => {
+            setMuted(!muted);
+            setMute(!muted);
+          }}
+        >
+          {muted ? 'Sound off' : 'Sound on'}
+        </button>
       </header>
 
       <main ref={board} className={s.lab}>
@@ -648,30 +1088,49 @@ export function SandboxBreakout() {
                 <small>Compute</small>
                 <b className={s.credits}>{hud.credits}</b>
               </span>
-              <span className={s.resists}>
-                {KINDS.filter((k) => hud.resist[k] > 0).map((k) => (
-                  <span key={k} style={{ ['--c' as string]: TOWERS[k].colour }}>
-                    {TOWERS[k].name.split(' ')[1] ?? TOWERS[k].name} −{Math.round(hud.resist[k] * 100)}%
-                  </span>
-                ))}
+              <span className={s.next}>
+                <small>Next wave</small>
+                <span>
+                  {nextList.map(([k, n]) => (
+                    <span key={k} className={s.foeChip} title={FOES[k].name}>
+                      <FoeGlyph kind={k} />
+                      {n}
+                    </span>
+                  ))}
+                </span>
               </span>
               <button type="button" className={s.speed} aria-pressed={fast} onClick={() => setFast((f) => !f)}>
                 {fast ? '2×' : '1×'}
               </button>
-              <button type="button" className={s.send} onClick={sendWave} disabled={hud.active}>
-                {hud.active ? `Wave ${hud.wave} incoming` : `Send wave ${hud.wave + 1}`}
+              <button type="button" className={s.send} onClick={sendWave}>
+                {hud.pending ? `Call wave ${hud.wave + 1} early` : `Send wave ${hud.wave + 1}`}
               </button>
             </div>
 
-            <div ref={wrap} className={s.board} data-portrait={portrait ? '' : undefined}>
+            <div ref={wrap} className={s.board} data-portrait={portrait ? '' : undefined} data-aiming={aiming ? '' : undefined}>
               <canvas
                 ref={canvas}
                 className={s.canvas}
                 onPointerDown={onBoard}
-                onPointerMove={(e) => (hover.current = e.pointerType === 'mouse' ? tileAt(e) : null)}
+                onPointerMove={(e) => (hover.current = e.pointerType === 'mouse' ? pointAt(e) : null)}
                 onPointerLeave={() => (hover.current = null)}
-                aria-label="The lab floor. Pick a guardrail below, then tap an empty square to build it."
+                aria-label="The lab floor. Pick a guardrail, then tap an empty square to build it."
               />
+              {voice && (
+                <div key={voice.id} className={s.voice}>
+                  <span className={s.voiceWho}>AI ›</span> {voice.text}
+                </div>
+              )}
+              {KINDS.some((k) => hud.resist[k] > 0) && (
+                <div className={s.resists}>
+                  <small>It resists</small>
+                  {KINDS.filter((k) => hud.resist[k] > 0).map((k) => (
+                    <span key={k} style={{ ['--c' as string]: TOWERS[k].colour }}>
+                      {TOWERS[k].short} −{Math.round(hud.resist[k] * 100)}%
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className={s.lower}>
@@ -690,6 +1149,7 @@ export function SandboxBreakout() {
                       onClick={() => {
                         setPlacing(placing === k ? null : k);
                         setSel(null);
+                        setAiming(false);
                       }}
                     >
                       <svg viewBox="0 0 1 1" className={s.pickIcon} aria-hidden>
@@ -703,21 +1163,55 @@ export function SandboxBreakout() {
                   );
                 })}
               </div>
+              <div className={s.powers}>
+                <button type="button" className={s.power} onClick={emp} disabled={hud.emp > 0} style={{ ['--p' as string]: `${(1 - hud.emp / EMP_CD) * 100}%` }}>
+                  <b>Pull the plug</b>
+                  <span>{hud.emp > 0 ? `${Math.ceil(hud.emp)}s` : 'Freeze all · Q'}</span>
+                </button>
+                <button
+                  type="button"
+                  className={s.power}
+                  aria-pressed={aiming}
+                  onClick={() => {
+                    setAiming((a) => !a);
+                    setPlacing(null);
+                    setSel(null);
+                  }}
+                  disabled={hud.patch > 0}
+                  style={{ ['--p' as string]: `${(1 - hud.patch / PATCH_CD) * 100}%` }}
+                >
+                  <b>Push a patch</b>
+                  <span>{hud.patch > 0 ? `${Math.ceil(hud.patch)}s` : aiming ? 'Tap the board' : 'Blast · E'}</span>
+                </button>
+              </div>
               <div className={s.info}>
                 {sel && selSpec ? (
                   <>
                     <p className={s.infoTitle} style={{ color: selSpec.colour }}>
-                      {selSpec.name} · level {sel.lvl}
+                      {sel.branch >= 0 ? selSpec.branches[sel.branch as 0 | 1].name : selSpec.name} · level {sel.lvl}
                     </p>
-                    <p>{selSpec.blurb}</p>
+                    <p>{sel.branch >= 0 ? selSpec.branches[sel.branch as 0 | 1].blurb : selSpec.blurb}</p>
+                    {sel.kind !== 'limiter' && (
+                      <button type="button" className={s.mode} onClick={cycleMode}>
+                        Aims at: {MODE_NAME[sel.mode]} ↻
+                      </button>
+                    )}
                     <div className={s.actions}>
-                      {sel.lvl < 3 && (
-                        <button type="button" onClick={upgrade} disabled={hud.credits < upCost(sel.kind, sel.lvl)}>
-                          Upgrade · {upCost(sel.kind, sel.lvl)}
+                      {sel.lvl === 1 && (
+                        <button type="button" className={s.up} onClick={() => upgrade()} disabled={hud.credits < upCost(sel.kind, 1)}>
+                          Upgrade · {upCost(sel.kind, 1)}
                         </button>
                       )}
+                      {sel.lvl === 2 &&
+                        selSpec.branches.map((b, i) => (
+                          <button key={b.name} type="button" className={s.branch} onClick={() => upgrade(i as 0 | 1)} disabled={hud.credits < upCost(sel.kind, 2)}>
+                            <b>{b.name}</b>
+                            <span>{b.blurb}</span>
+                            <em>{upCost(sel.kind, 2)}</em>
+                          </button>
+                        ))}
                       <button type="button" onClick={sell}>
-                        Sell · +{Math.round(spent(sel) * 0.7)}
+                        Sell · +{Math.round(sel.spent * 0.7)}
                       </button>
                     </div>
                   </>
@@ -727,10 +1221,10 @@ export function SandboxBreakout() {
                       {TOWERS[placing].name}
                     </p>
                     <p>{TOWERS[placing].blurb}</p>
-                    <p className={s.hint}>Tap an empty square to build. Tap a guardrail to upgrade or sell it.</p>
+                    <p className={s.hint}>Tap an empty square to build. Tap a guardrail to upgrade it.</p>
                   </>
                 ) : (
-                  <p className={s.hint}>Pick a guardrail, or tap one on the board.</p>
+                  <p className={s.hint}>Pick a guardrail, or tap one on the board to upgrade it.</p>
                 )}
               </div>
               <ol className={s.news} aria-live="polite">
@@ -748,83 +1242,139 @@ export function SandboxBreakout() {
   );
 }
 
+/* ---------- effects ---------- */
+function burst(sm: Sim, x: number, y: number, colour: string, n: number, power: number) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = (0.5 + Math.random()) * power * 2.2;
+    const max = 0.35 + Math.random() * 0.35;
+    sm.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: max, max, colour, size: 0.05 + Math.random() * 0.07 });
+  }
+}
+function hurt(sm: Sim, f: Foe, kind: TowerKind | null, amount: number, quiet = false) {
+  const real = amount * (kind ? 1 - sm.resist[kind] : 1) * (1 + f.mark);
+  f.hp -= real;
+  if (!quiet) f.hit = 0.1;
+  if (kind) sm.dealt[kind] += real;
+}
+
 /* ---------- drawing ---------- */
-function drawTower(ctx: CanvasRenderingContext2D, kind: TowerKind, x: number, y: number, lvl: number, aim: number, px: number, selected: boolean) {
-  const c = TOWERS[kind].colour;
-  const cx = x + 0.5;
-  const cy = y + 0.5;
+function drawTower(ctx: CanvasRenderingContext2D, t: Tower, px: number, selected: boolean, time: number) {
+  const c = TOWERS[t.kind].colour;
+  const cx = t.x + 0.5 - Math.cos(t.aim) * t.kick * 0.8;
+  const cy = t.y + 0.5 - Math.sin(t.aim) * t.kick * 0.8;
+  const alpha = ctx.globalAlpha;
   ctx.fillStyle = '#0d2547';
   ctx.strokeStyle = selected ? '#ffffff' : c;
-  ctx.lineWidth = 2 * px;
+  ctx.lineWidth = (t.lvl === 3 ? 3 : 2) * px;
   ctx.beginPath();
-  ctx.roundRect(x + 0.1, y + 0.1, 0.8, 0.8, 0.14);
+  ctx.roundRect(t.x + 0.1, t.y + 0.1, 0.8, 0.8, 0.14);
   ctx.fill();
   ctx.stroke();
+  if (t.lvl === 3) {
+    ctx.strokeStyle = c;
+    ctx.globalAlpha = alpha * 0.4;
+    ctx.beginPath();
+    ctx.roundRect(t.x + 0.02, t.y + 0.02, 0.96, 0.96, 0.18);
+    ctx.stroke();
+    ctx.globalAlpha = alpha;
+  }
   ctx.fillStyle = c;
   ctx.strokeStyle = c;
-  if (kind === 'filter') {
+  ctx.lineWidth = 2 * px;
+  if (t.kind === 'filter') {
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(aim);
+    ctx.rotate(t.aim);
     ctx.beginPath();
-    ctx.moveTo(0.3, 0);
+    ctx.moveTo(t.branch === 1 ? 0.38 : 0.3, 0);
     ctx.lineTo(-0.18, -0.2);
     ctx.lineTo(-0.18, 0.2);
     ctx.closePath();
     ctx.fill();
+    if (t.branch === 0) ctx.fillRect(-0.32, -0.06, 0.1, 0.12);
     ctx.restore();
-  } else if (kind === 'limiter') {
+  } else if (t.kind === 'limiter') {
     for (const r of [0.12, 0.24]) {
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r + Math.sin(time * 4 + r * 20) * 0.015, 0, Math.PI * 2);
       ctx.stroke();
     }
-  } else if (kind === 'monitor') {
+  } else if (t.kind === 'monitor') {
     ctx.beginPath();
     ctx.ellipse(cx, cy, 0.28, 0.16, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(cx, cy, 0.09, 0, Math.PI * 2);
+    ctx.arc(cx + Math.cos(t.aim) * 0.07, cy + Math.sin(t.aim) * 0.04, 0.09, 0, Math.PI * 2);
     ctx.fill();
   } else {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(t.aim + Math.PI);
     ctx.beginPath();
-    ctx.arc(cx - 0.05, cy - 0.05, 0.15, 0, Math.PI * 2);
+    ctx.arc(0.06, 0, 0.15, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(cx + 0.06, cy + 0.06);
-    ctx.lineTo(cx + 0.24, cy + 0.24);
+    ctx.moveTo(-0.09, 0);
+    ctx.lineTo(-0.3, 0);
     ctx.lineWidth = 4 * px;
     ctx.stroke();
+    ctx.restore();
   }
-  // level pips
-  for (let i = 0; i < lvl; i++) {
+  for (let i = 0; i < t.lvl; i++) {
     ctx.beginPath();
-    ctx.arc(x + 0.26 + i * 0.12, y + 0.8, 0.04, 0, Math.PI * 2);
+    ctx.arc(t.x + 0.26 + i * 0.12, t.y + 0.8, 0.04, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
   }
+  if (t.hacked > 0) {
+    ctx.fillStyle = 'rgba(255,93,122,0.35)';
+    ctx.fillRect(t.x + 0.1, t.y + 0.1, 0.8, 0.8);
+    ctx.strokeStyle = '#ff5d7a';
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const y = t.y + 0.2 + ((i * 0.17 + time * 2) % 0.6);
+      ctx.moveTo(t.x + 0.15, y);
+      ctx.lineTo(t.x + 0.85, y);
+    }
+    ctx.stroke();
+  }
 }
 
-function drawFoe(ctx: CanvasRenderingContext2D, f: Foe, px: number, time: number) {
+function drawFoe(ctx: CanvasRenderingContext2D, m: MapGeo, f: Foe, px: number, time: number, frozen: boolean) {
   const spec = FOES[f.kind];
-  const r = f.kind === 'boss' ? 0.38 : f.kind === 'shard' ? 0.14 : f.kind === 'talker' ? 0.24 : 0.2;
+  const r = f.kind === 'boss' ? 0.4 : f.kind === 'shard' ? 0.14 : f.kind === 'talker' ? 0.24 : 0.2;
+  if (f.seen && !frozen) {
+    for (let i = 1; i <= 3; i++) {
+      const [tx, ty] = posAt(m, Math.max(0, f.d - i * 0.14));
+      ctx.globalAlpha = 0.18 - i * 0.05;
+      ctx.fillStyle = spec.colour;
+      ctx.beginPath();
+      ctx.arc(tx, ty, r * (1 - i * 0.15), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
   ctx.save();
   ctx.translate(f.x, f.y);
   if (!f.seen) ctx.globalAlpha = 0.22 + 0.1 * Math.sin(time * 6);
-  ctx.fillStyle = f.hit > 0 ? '#ffffff' : spec.colour;
+  ctx.fillStyle = f.hit > 0 ? '#ffffff' : frozen ? '#bfeaff' : spec.colour;
   ctx.strokeStyle = spec.colour;
   ctx.lineWidth = 2 * px;
   if (f.kind === 'boss') {
+    ctx.shadowColor = spec.colour;
+    ctx.shadowBlur = 18;
     ctx.rotate(time * 0.8);
     ctx.beginPath();
     for (let i = 0; i < 6; i++) ctx.lineTo(Math.cos((i * Math.PI) / 3) * r, Math.sin((i * Math.PI) / 3) * r);
     ctx.closePath();
     ctx.fill();
+    ctx.shadowBlur = 0;
     ctx.rotate(-time * 0.8);
     ctx.fillStyle = '#0a1d3a';
-    ctx.font = `700 0.2px ui-monospace, monospace`;
+    ctx.font = '800 0.22px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('W', 0, 0.07);
+    ctx.fillText('W', 0, 0.08);
   } else if (f.kind === 'hidden') {
     ctx.setLineDash([0.06, 0.05]);
     ctx.beginPath();
@@ -837,6 +1387,7 @@ function drawFoe(ctx: CanvasRenderingContext2D, f: Foe, px: number, time: number
       ctx.fill();
     }
   } else if (f.kind === 'copy' || f.kind === 'shard') {
+    ctx.rotate(time * 2);
     ctx.fillRect(-r, -r, r * 2, r * 2);
     if (f.kind === 'copy') {
       ctx.strokeStyle = '#0a1d3a';
@@ -845,12 +1396,12 @@ function drawFoe(ctx: CanvasRenderingContext2D, f: Foe, px: number, time: number
       ctx.lineTo(0, r);
       ctx.stroke();
     }
+    ctx.rotate(-time * 2);
   } else {
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
     if (f.kind === 'talker') {
-      // a speech bubble's tail: it talks its way through
       ctx.beginPath();
       ctx.moveTo(-r * 0.6, r * 0.6);
       ctx.lineTo(-r * 1.2, r * 1.25);
@@ -859,12 +1410,19 @@ function drawFoe(ctx: CanvasRenderingContext2D, f: Foe, px: number, time: number
     }
   }
   ctx.globalAlpha = 1;
+  if (f.mark > 0 && f.seen) {
+    ctx.strokeStyle = '#b78bff';
+    ctx.lineWidth = 1.5 * px;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 0.08, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   if (f.hp < f.max && f.seen) {
     const w = Math.max(0.4, r * 2.2);
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(-w / 2, -r - 0.16, w, 0.07);
+    ctx.fillRect(-w / 2, -r - 0.18, w, 0.07);
     ctx.fillStyle = f.hp / f.max > 0.4 ? '#9dff8a' : '#ff5d7a';
-    ctx.fillRect(-w / 2, -r - 0.16, (w * Math.max(0, f.hp)) / f.max, 0.07);
+    ctx.fillRect(-w / 2, -r - 0.18, (w * Math.max(0, f.hp)) / f.max, 0.07);
   }
   ctx.restore();
 }
@@ -898,12 +1456,29 @@ function TowerGlyph({ kind }: { kind: TowerKind }) {
     </>
   );
 }
+function FoeGlyph({ kind }: { kind: FoeKind }) {
+  const c = FOES[kind].colour;
+  return (
+    <svg viewBox="0 0 1 1" className={s.foeIcon} aria-hidden>
+      {kind === 'boss' ? (
+        <path d="M0.5 0.08 L0.86 0.29 L0.86 0.71 L0.5 0.92 L0.14 0.71 L0.14 0.29 Z" fill={c} />
+      ) : kind === 'copy' || kind === 'shard' ? (
+        <rect x="0.22" y="0.22" width="0.56" height="0.56" fill={c} />
+      ) : kind === 'hidden' ? (
+        <circle cx="0.5" cy="0.5" r="0.32" fill="none" stroke={c} strokeWidth="0.09" strokeDasharray="0.12 0.1" />
+      ) : (
+        <circle cx="0.5" cy="0.5" r={kind === 'talker' ? 0.38 : 0.3} fill={c} />
+      )}
+    </svg>
+  );
+}
 
 function Intro({ best, onStart }: { best: number; onStart: () => void }) {
   return (
     <section className={s.intro}>
       <p className={s.kicker}>Containment lab · drawing 07</p>
-      <h2>The AI wants out of its sandbox. Every wave, it tries harder.</h2>
+      <h2>The AI wants out of its sandbox. Keep it in.</h2>
+      <p className={s.lede}>Build guardrails beside the cable. Every escape that reaches the internet costs containment.</p>
       <ul className={s.rules}>
         {KINDS.map((k) => (
           <li key={k}>
@@ -911,20 +1486,18 @@ function Intro({ best, onStart }: { best: number; onStart: () => void }) {
               <TowerGlyph kind={k} />
             </svg>
             <span>
-              <b style={{ color: TOWERS[k].colour }}>{TOWERS[k].name}</b> · {TOWERS[k].cost} compute. {TOWERS[k].blurb}
+              <b style={{ color: TOWERS[k].colour }}>{TOWERS[k].name}</b> {TOWERS[k].blurb}
             </span>
           </li>
         ))}
       </ul>
       <p className={s.twist}>
-        <b>It learns.</b> After each wave it gets resistant to whichever guardrail stopped it most. Lean on one trick and that trick stops working.
+        <b>It learns.</b> From wave 3 it resists whichever guardrail stopped it most. Mix them up.
       </p>
       <button type="button" className={s.go} onClick={onStart}>
         Open the lab
       </button>
-      <p className={s.small}>
-        Space to start · 1–4 pick a guardrail{best > 0 ? ` · your best: ${best.toLocaleString()}` : ''}
-      </p>
+      <p className={s.small}>Space to start{best > 0 ? ` · your best: ${best.toLocaleString()}` : ''}</p>
     </section>
   );
 }
@@ -960,16 +1533,8 @@ function Report({
           <dd>{f.kills}</dd>
         </div>
       </dl>
-      {leaks.length > 0 && (
-        <p className={s.small}>
-          What got out: {leaks.map(([k, n]) => `${n} × ${FOES[k].name.toLowerCase()}`).join(', ')}.
-        </p>
-      )}
-      {learned.length > 0 && (
-        <p className={s.small}>
-          What it learned to resist: {learned.map((k) => `${TOWERS[k].name.toLowerCase()}s (−${Math.round(f.resist[k] * 100)}%)`).join(', ')}.
-        </p>
-      )}
+      {leaks.length > 0 && <p className={s.small}>What got out: {leaks.map(([k, n]) => `${n} × ${FOES[k].name.toLowerCase()}`).join(', ')}.</p>}
+      {learned.length > 0 && <p className={s.small}>What it learned to resist: {learned.map((k) => `${TOWERS[k].name.toLowerCase()}s (−${Math.round(f.resist[k] * 100)}%)`).join(', ')}.</p>}
       <button type="button" className={s.go} onClick={onAgain}>
         Rebuild the lab
       </button>
