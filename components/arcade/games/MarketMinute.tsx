@@ -114,6 +114,7 @@ interface Sim {
   lo: number;
   hi: number;
   lastSec: number;
+  toast: { text: string; tone: 'up' | 'down' | 'info'; at: number } | null;
 }
 const equity = (sm: Sim) => sm.cash + sm.shares * sm.price;
 const fill = (tpl: string, co: Company) => tpl.replaceAll('{name}', co.name).replaceAll('{ticker}', co.ticker);
@@ -161,10 +162,11 @@ function freshSim(co: Company): Sim {
     lo: price * 0.97,
     hi: price * 1.03,
     lastSec: 0,
+    toast: null,
   };
 }
 
-type Hud = { t: number; price: number; change: number; equity: number; side: Side; lev: number; entry: number; news: Headline[]; marginCall: boolean };
+type Hud = { t: number; price: number; change: number; equity: number; side: Side; lev: number; entry: number; news: Headline[]; marginCall: boolean; toast: Sim['toast'] };
 const hudOf = (sm: Sim, marginCall = false): Hud => ({
   t: sm.t,
   price: sm.price,
@@ -175,6 +177,7 @@ const hudOf = (sm: Sim, marginCall = false): Hud => ({
   entry: sm.entryPrice,
   news: sm.news.slice(0, 3),
   marginCall,
+  toast: sm.toast && sm.t - sm.toast.at < 1.8 ? sm.toast : null,
 });
 type Phase = 'intro' | 'play' | 'over';
 type Result = { co: Company; pnl: number; hold: number; trades: Trade[]; fees: number; candles: Candle[]; marks: Mark[]; start: number; margin: boolean };
@@ -234,6 +237,7 @@ export function MarketMinute() {
     const pnl = sm.cash - sm.entryEquity;
     sm.trades.push({ side: sm.side, entry: sm.entryPrice, exit: sm.price, pnl });
     sm.marks.push({ t: sm.t, price: sm.price, kind });
+    sm.toast = { text: `${kind === 'margin' ? 'Margin call! Closed' : 'Closed'} ${pnl >= 0 ? '+' : '−'}$${Math.abs(Math.round(pnl)).toLocaleString()}`, tone: pnl >= 0 ? 'up' : 'down', at: sm.t };
     sm.side = 'flat';
     if (kind !== 'margin') sfx(pnl >= 0 ? 'coin' : 'bad', pnl >= 0 ? 1.1 : 1);
   }, []);
@@ -241,9 +245,17 @@ export function MarketMinute() {
   const go = useCallback(
     (side: Side) => {
       const sm = sim.current;
-      if (phase !== 'play' || sm.side === side) return;
+      if (phase !== 'play') return;
+      if (sm.side === side) {
+        sm.toast = { text: side === 'flat' ? 'Nothing to close' : `Already ${side}. Close or flip.`, tone: 'info', at: sm.t };
+        setHud(hudOf(sm));
+        return;
+      }
       close(sm);
-      if (side === 'flat') return;
+      if (side === 'flat') {
+        setHud(hudOf(sm));
+        return;
+      }
       const eq = equity(sm);
       const value = eq * sm.lev;
       const fee = value * FEE;
@@ -254,6 +266,7 @@ export function MarketMinute() {
       sm.entryEquity = eq;
       sm.entryPrice = sm.price;
       sm.marks.push({ t: sm.t, price: sm.price, kind: side });
+      sm.toast = { text: `${side === 'long' ? 'Bought' : 'Shorted'}${sm.lev > 1 ? ` ${sm.lev}×` : ''} at $${sm.price.toFixed(2)}`, tone: side === 'long' ? 'up' : 'down', at: sm.t };
       sfx('click');
       sfx('shoot', side === 'long' ? 1.2 : 0.8);
       setHud(hudOf(sm));
@@ -400,6 +413,10 @@ export function MarketMinute() {
         }
         return;
       }
+      if (e.repeat) {
+        e.preventDefault();
+        return;
+      }
       if (k === 'arrowup' || k === 'w') go('long');
       else if (k === 'arrowdown' || k === 's') go('short');
       else if (k === ' ' || k === 'arrowleft' || k === 'arrowright' || k === 'c') go('flat');
@@ -485,6 +502,11 @@ export function MarketMinute() {
             <div className={s.chartWrap} data-margin={hud.marginCall ? '' : undefined}>
               <canvas ref={canvas} className={s.chart} aria-label={`${co.ticker} price chart`} />
               {hud.marginCall && <div className={s.margin}>Margin call · position closed</div>}
+              {hud.toast && !hud.marginCall && (
+                <div key={hud.toast.at} className={s.toast} data-tone={hud.toast.tone}>
+                  {hud.toast.text}
+                </div>
+              )}
               <ol className={s.news} aria-live="polite">
                 {hud.news.map((n, i) => (
                   <li key={n.id} data-tone={n.tone} data-new={i === 0 && hud.t - n.at < 2.5 ? '' : undefined}>
@@ -513,15 +535,9 @@ export function MarketMinute() {
               </div>
             </div>
             <div className={s.controls}>
-              <button type="button" className={s.short} aria-pressed={hud.side === 'short'} onClick={() => go('short')}>
-                Short <kbd>↓</kbd>
-              </button>
-              <button type="button" className={s.flat} disabled={hud.side === 'flat'} onClick={() => go('flat')}>
-                Close <kbd>Space</kbd>
-              </button>
-              <button type="button" className={s.long} aria-pressed={hud.side === 'long'} onClick={() => go('long')}>
-                Buy <kbd>↑</kbd>
-              </button>
+              <TradeButton cls={s.short} pressed={hud.side === 'short'} onGo={() => go('short')} label={hud.side === 'short' ? 'Short ✓' : hud.side === 'long' ? 'Flip short' : 'Short'} k="↓" />
+              <TradeButton cls={s.flat} pressed={false} dim={hud.side === 'flat'} onGo={() => go('flat')} label={hud.side === 'flat' ? 'No position' : 'Close'} k="Space" />
+              <TradeButton cls={s.long} pressed={hud.side === 'long'} onGo={() => go('long')} label={hud.side === 'long' ? 'Long ✓' : hud.side === 'short' ? 'Flip long' : 'Buy'} k="↑" />
             </div>
           </section>
         )}
@@ -539,6 +555,27 @@ export function MarketMinute() {
         )}
       </main>
     </div>
+  );
+}
+
+/** a trade button: fires on press, keeps focus off itself so Space and Enter can't fire it again */
+function TradeButton({ cls, pressed, dim, onGo, label, k }: { cls: string; pressed: boolean; dim?: boolean; onGo: () => void; label: string; k: string }) {
+  return (
+    <button
+      type="button"
+      className={cls}
+      aria-pressed={pressed}
+      data-dim={dim ? '' : undefined}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        onGo();
+      }}
+      onClick={(e) => {
+        if (e.detail === 0) onGo(); // keyboard activation only; pointer presses were handled above
+      }}
+    >
+      {label} <kbd>{k}</kbd>
+    </button>
   );
 }
 
