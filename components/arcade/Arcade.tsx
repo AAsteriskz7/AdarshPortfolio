@@ -99,12 +99,8 @@ function Hero({ className }: { className: string }) {
         const r = ref.current?.getBoundingClientRect();
         if (!r) return;
         const cx = r.left + r.width / 2;
-        const cy = r.top + r.height * 0.28;
         const ax = e.clientX - cx;
-        const ay = e.clientY - cy;
-        const dx = Math.abs(ax) < 30 ? 0 : Math.sign(ax);
-        const dy = Math.abs(ay) < 30 ? 0 : Math.sign(ay);
-        setLook({ dx, dy, lean: Math.max(-1, Math.min(1, ax / 400)) * 0.5 });
+        setLook({ dx: 0, dy: 0, lean: Math.max(-1, Math.min(1, ax / 400)) * 0.5 });
       });
     };
     window.addEventListener('pointermove', onMove);
