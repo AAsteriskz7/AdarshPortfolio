@@ -50,7 +50,7 @@ export function FocusPull() {
   const [shots, setShots] = useState<Shot[]>([]);
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
-  const [muted, setMute] = useState(true);
+  const [muted, setMute] = useState(false);
   const run = useRef({ ring: 0, target: 0.5, t: 0, last: 0, keys: { left: false, right: false }, sumSharp: 0, n: 0, wasSharp: false, seed: 0 });
   const board = useRef<HTMLElement>(null);
   const ringEl = useRef<HTMLDivElement>(null);

@@ -1,12 +1,13 @@
 'use client';
 
-/* Type Test: thirty seconds of typing on a sheet of paper, using the one-line summaries of my
-   projects as the text. The remix: you race a ghost. Its caret moves at your best speed so far
-   (or 40 WPM the first time), so every run is a race against yourself. Mistakes stay in red ink;
-   backspace to fix them. At the end: words per minute, accuracy, a speed graph, and which projects
-   you just typed about. */
+/* Type Test: a typing test on a sheet of paper, using the one-line summaries of my projects (or a
+   shuffle of the words in them). Type word by word: Space moves on, so a slip stays inside its word;
+   extra letters show in red, and Backspace can step back into a word you got wrong. Pick a mode: a
+   15, 30 or 60 second sprint, or 25 or 50 words. Tab restarts at any moment. A grey ghost caret
+   races you at your best speed so far. At the end: speed, accuracy, raw speed, consistency, a
+   breakdown of every letter, and a graph of the run. */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { projects } from '@/data/profile';
 import { bringIntoView, getBest, saveBest, setBarColours, shuffle } from '@/lib/arcade';
@@ -14,21 +15,49 @@ import { isMuted, setMuted, sfx } from '@/lib/sfx';
 import s from './TypeTest.module.css';
 
 const ID = 'type-test';
-const SECONDS = 30;
 const FIRST_GHOST = 40;
 
-/** a run's text: project summaries, in a random order, plain enough to type */
-function makeText() {
-  const picks = shuffle(projects.filter((p) => p.summary)).slice(0, 8);
-  const clean = (t: string) => t.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/~/g, 'about ').replace(/\s+/g, ' ').trim();
-  const parts = picks.map((p) => clean(p.summary));
-  // where each project's line starts, so the results can name only the ones you reached
-  const starts = parts.map((_, k) => parts.slice(0, k).join(' ').length + (k ? 1 : 0));
-  return { text: parts.join(' '), sources: picks.map((p, k) => ({ title: p.title, at: starts[k] })) };
+type Mode = { kind: 'time'; n: 15 | 30 | 60 } | { kind: 'words'; n: 25 | 50 };
+const MODES: Mode[] = [
+  { kind: 'time', n: 15 },
+  { kind: 'time', n: 30 },
+  { kind: 'time', n: 60 },
+  { kind: 'words', n: 25 },
+  { kind: 'words', n: 50 },
+];
+type Source = 'sentences' | 'words';
+
+const clean = (t: string) =>
+  t
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—]/g, '-')
+    .replace(/~/g, 'about ')
+    .replace(/\s+/g, ' ')
+    .trim();
+const SUMMARIES = projects.filter((p) => p.summary).map((p) => ({ title: p.title, text: clean(p.summary) }));
+const WORD_BANK = [...new Set(SUMMARIES.flatMap((x) => x.text.toLowerCase().replace(/[^a-z0-9' -]/g, ' ').split(/\s+/)).filter((w) => w.length > 1 && w.length < 12))];
+
+/** the words for a run, and which projects they came from */
+function makeWords(source: Source, need: number) {
+  if (source === 'words') {
+    const out: string[] = [];
+    while (out.length < need) out.push(...shuffle(WORD_BANK));
+    return { words: out.slice(0, need), from: [] as { title: string; at: number }[] };
+  }
+  const words: string[] = [];
+  const from: { title: string; at: number }[] = [];
+  for (const p of shuffle(SUMMARIES)) {
+    from.push({ title: p.title, at: words.length });
+    words.push(...p.text.split(' '));
+    if (words.length >= need) break;
+  }
+  return { words: words.slice(0, Math.max(need, 1)), from };
 }
 
-type Phase = 'intro' | 'play' | 'over';
-type Result = { wpm: number; raw: number; acc: number; errors: number; samples: number[]; beatGhost: boolean; ghost: number; sources: string[] };
+type Counts = { correct: number; incorrect: number; extra: number; missed: number };
+type Sample = { wpm: number; raw: number; errs: number };
+type Result = { wpm: number; raw: number; acc: number; consistency: number; counts: Counts; samples: Sample[]; secs: number; mode: Mode; source: Source; ghost: number; beat: boolean; about: string[] };
 
 const RANKS: [number, string][] = [
   [0, 'Hunt and peck'],
@@ -38,130 +67,260 @@ const RANKS: [number, string][] = [
   [100, 'Court stenographer'],
 ];
 const rankFor = (n: number) => [...RANKS].reverse().find(([min]) => n >= min)![1];
+const modeName = (m: Mode) => (m.kind === 'time' ? `${m.n}s` : `${m.n} words`);
+
+/** letters you got right, plus the spaces after fully correct finished words (the usual way to count WPM) */
+function score(words: string[], typed: string[]) {
+  let good = 0;
+  let all = 0;
+  typed.forEach((t, k) => {
+    const w = words[k] ?? '';
+    const done = k < typed.length - 1;
+    for (let i = 0; i < t.length; i++) if (t[i] === w[i]) good++;
+    all += t.length + (done ? 1 : 0);
+    if (done && t === w) good++;
+  });
+  return { good, all };
+}
 
 export function TypeTest() {
-  const [phase, setPhase] = useState<Phase>('intro');
-  const [text, setText] = useState('');
-  const [sources, setSources] = useState<{ title: string; at: number }[]>([]);
-  const [typed, setTyped] = useState('');
+  const [phase, setPhase] = useState<'ready' | 'typing' | 'over'>('ready');
+  const [mode, setMode] = useState<Mode>({ kind: 'time', n: 30 });
+  const [source, setSource] = useState<Source>('sentences');
+  const [words, setWords] = useState<string[]>([]);
+  const [from, setFrom] = useState<{ title: string; at: number }[]>([]);
+  const [typed, setTyped] = useState<string[]>(['']);
   const [elapsed, setElapsed] = useState(0);
-  const [started, setStarted] = useState(false);
+  const [result, setResult] = useState<Result | null>(null);
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
-  const [result, setResult] = useState<Result | null>(null);
-  const [muted, setMute] = useState(true);
+  const [muted, setMute] = useState(false);
+  const [caretPos, setCaretPos] = useState({ x: 0, y: 0, h: 0 });
+  const [ghostPos, setGhostPos] = useState<{ x: number; y: number } | null>(null);
+  const [offset, setOffset] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const lines = useRef<HTMLDivElement>(null);
-  const caret = useRef<HTMLSpanElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const board = useRef<HTMLElement>(null);
   const t0 = useRef(0);
-  const samples = useRef<number[]>([]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setBest(getBest(ID));
-    setMute(isMuted());
-    return setBarColours({ bg: '#f4efe4', ink: '#1c1a17', soft: 'rgba(28,26,23,0.06)', accent: '#c0392b', accentInk: '#ffffff' });
-  }, []);
+  const keys = useRef({ total: 0, wrong: 0 });
+  const samples = useRef<Sample[]>([]);
+  const errsThisSec = useRef(0);
 
   const ghostWpm = best > 0 ? best : FIRST_GHOST;
-  const correct = [...typed].filter((ch, k) => ch === text[k]).length;
-  const errors = typed.length - correct;
-  const minutes = Math.max(elapsed, 3) / 60; // no wild numbers in the first seconds
-  const wpm = Math.round(correct / 5 / minutes);
-  const ghostAt = Math.min(text.length, Math.floor((elapsed / 60) * ghostWpm * 5));
 
-  const start = () => {
-    const t = makeText();
-    setText(t.text);
-    setSources(t.sources);
-    setTyped('');
+  /** a fresh text for a mode */
+  const reset = useCallback((m: Mode, src: Source) => {
+    const need = m.kind === 'words' ? m.n : Math.ceil((m.n / 60) * 140) + 10;
+    const r = makeWords(src, need);
+    setWords(r.words);
+    setFrom(r.from);
+    setTyped(['']);
     setElapsed(0);
-    setStarted(false);
-    setRecord(false);
     setResult(null);
+    setRecord(false);
+    setOffset(0);
+    keys.current = { total: 0, wrong: 0 };
     samples.current = [];
-    setPhase('play');
-    sfx('click');
-    setTimeout(() => input.current?.focus(), 30);
-  };
+    errsThisSec.current = 0;
+    setPhase('ready');
+    setTimeout(() => input.current?.focus(), 20);
+  }, []);
+  const restart = () => reset(mode, source);
+
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setBest(getBest(ID));
+    setMute(isMuted());
+    reset({ kind: 'time', n: 30 }, 'sentences');
+    /* eslint-enable react-hooks/set-state-in-effect */
+    return setBarColours({ bg: '#f4efe4', ink: '#1c1a17', soft: 'rgba(28,26,23,0.06)', accent: '#c0392b', accentInk: '#ffffff' });
+  }, [reset]);
 
   const finish = useCallback(() => {
-    const secs = Math.max(1, Math.min(SECONDS, (performance.now() - t0.current) / 1000));
-    const good = [...typed].filter((ch, k) => ch === text[k]).length;
-    const w = Math.round(good / 5 / (secs / 60));
-    const raw = Math.round(typed.length / 5 / (secs / 60));
-    const acc = typed.length ? Math.round((good / typed.length) * 100) : 0;
-    const r = saveBest(ID, w);
+    const secs = Math.max(1, (performance.now() - t0.current) / 1000);
+    const { good, all } = score(words, typed);
+    const wpm = Math.round(good / 5 / (secs / 60));
+    const raw = Math.round(all / 5 / (secs / 60));
+    const acc = keys.current.total ? Math.round(((keys.current.total - keys.current.wrong) / keys.current.total) * 100) : 0;
+    const rs = samples.current.map((x) => x.raw);
+    const mean = rs.reduce((a, b) => a + b, 0) / Math.max(1, rs.length);
+    const sd = Math.sqrt(rs.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, rs.length));
+    const consistency = mean ? Math.max(0, Math.round(100 - (sd / mean) * 100)) : 0;
+    // every letter sorted into right, wrong, extra and missed
+    const counts: Counts = { correct: 0, incorrect: 0, extra: 0, missed: 0 };
+    typed.forEach((t, k) => {
+      const w = words[k] ?? '';
+      const done = k < typed.length - 1;
+      const len = done ? Math.max(t.length, w.length) : t.length;
+      for (let i = 0; i < len; i++) {
+        if (i >= w.length) counts.extra++;
+        else if (i >= t.length) counts.missed++;
+        else if (t[i] === w[i]) counts.correct++;
+        else counts.incorrect++;
+      }
+    });
+    const r = saveBest(ID, wpm);
     setBest(r.best);
     setRecord(r.record);
-    setResult({ wpm: w, raw, acc, errors: typed.length - good, samples: samples.current, beatGhost: w > ghostWpm, ghost: ghostWpm, sources: sources.filter((x) => x.at < typed.length).map((x) => x.title) });
+    setResult({ wpm, raw, acc, consistency, counts, samples: samples.current, secs, mode, source, ghost: ghostWpm, beat: wpm > ghostWpm, about: from.filter((f) => f.at < typed.length).map((f) => f.title) });
     setPhase('over');
-    sfx(r.record ? 'win' : 'coin');
-  }, [typed, text, ghostWpm, sources]);
-
-  /* the clock runs from your first keystroke */
+    if (r.record) sfx('win');
+  }, [words, typed, mode, source, ghostWpm, from]);
+  const finishRef = useRef(finish);
   useEffect(() => {
-    if (phase !== 'play' || !started) return;
-    const id = window.setInterval(() => {
-      const e = (performance.now() - t0.current) / 1000;
-      setElapsed(e);
-    }, 100);
+    finishRef.current = finish;
+  }, [finish]);
+
+  /* the clock, from the first key */
+  useEffect(() => {
+    if (phase !== 'typing') return;
+    const id = window.setInterval(() => setElapsed((performance.now() - t0.current) / 1000), 100);
     return () => window.clearInterval(id);
-  }, [phase, started]);
-
-  /* a speed sample every second, for the graph */
-  useEffect(() => {
-    if (phase !== 'play' || !started) return;
-    const sec = Math.floor(elapsed);
-    if (sec > samples.current.length && sec <= SECONDS) samples.current.push(wpm);
-    if (elapsed >= SECONDS) finish();
-  }, [elapsed, phase, started, wpm, finish]);
-
-  /* keep the current line in view */
-  useEffect(() => {
-    const c = caret.current;
-    const l = lines.current;
-    if (!c || !l) return;
-    const lineH = parseFloat(getComputedStyle(l).lineHeight) || 40;
-    const row = Math.floor(c.offsetTop / lineH);
-    l.style.transform = `translateY(${-Math.max(0, row - 1) * lineH}px)`;
-  }, [typed, text]);
-
-  useEffect(() => {
-    if (phase !== 'intro') bringIntoView(board.current);
   }, [phase]);
 
-  /* Space or Enter starts from the intro and the results */
+  /* once a second: a sample for the graph; and the time limit */
+  useEffect(() => {
+    if (phase !== 'typing') return;
+    const sec = Math.floor(elapsed);
+    if (sec > samples.current.length) {
+      const { good, all } = score(words, typed);
+      const m = Math.max(elapsed, 1) / 60;
+      samples.current.push({ wpm: Math.round(good / 5 / m), raw: Math.round(all / 5 / m), errs: errsThisSec.current });
+      errsThisSec.current = 0;
+    }
+    if (mode.kind === 'time' && elapsed >= mode.n) finish();
+  }, [elapsed, phase, mode, words, typed, finish]);
+
+  /** one letter */
+  const type1 = (ch: string) => {
+    if (phase === 'over' || !words.length) return;
+    if (phase === 'ready') {
+      setPhase('typing');
+      t0.current = performance.now();
+    }
+    const k = typed.length - 1;
+    const cur = typed[k];
+    const w = words[k] ?? '';
+    keys.current.total++;
+    if (ch !== w[cur.length]) {
+      keys.current.wrong++;
+      errsThisSec.current++;
+    }
+    if (cur.length >= w.length + 10) return;
+    setTyped([...typed.slice(0, -1), cur + ch]);
+    // the last word ends the run the moment it's right
+    if (k === words.length - 1 && cur + ch === w) setTimeout(() => finishRef.current(), 0);
+  };
+  /** space: on to the next word */
+  const space = () => {
+    if (phase === 'over') return;
+    const cur = typed[typed.length - 1];
+    if (!cur) return; // no empty words
+    keys.current.total++;
+    if (cur !== words[typed.length - 1]) {
+      keys.current.wrong++;
+      errsThisSec.current++;
+    }
+    if (typed.length >= words.length) {
+      finish();
+      return;
+    }
+    setTyped([...typed, '']);
+  };
+  const back = (whole: boolean) => {
+    const cur = typed[typed.length - 1];
+    if (cur.length) setTyped([...typed.slice(0, -1), whole ? '' : cur.slice(0, -1)]);
+    else if (typed.length > 1 && typed[typed.length - 2] !== words[typed.length - 2]) setTyped(typed.slice(0, -1)); // step back into a wrong word
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      restart();
+      return;
+    }
+    if (e.key === ' ') {
+      e.preventDefault();
+      space();
+    } else if (e.key === 'Backspace') {
+      e.preventDefault();
+      back(e.ctrlKey || e.altKey || e.metaKey);
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      type1(e.key);
+    }
+  };
+  /* phones: soft keyboards don't always send key events, so read what lands in the input */
+  const onInput = (e: React.FormEvent<HTMLInputElement>) => {
+    const v = e.currentTarget.value;
+    e.currentTarget.value = '';
+    for (const ch of v) {
+      if (ch === ' ') space();
+      else type1(ch);
+    }
+  };
+
+  /* where the caret is, and keeping its line in view */
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const k = typed.length - 1;
+    const wordEl = el.querySelector<HTMLElement>(`[data-w="${k}"]`);
+    if (!wordEl) return;
+    const letters = wordEl.querySelectorAll<HTMLElement>('[data-l]');
+    const n = typed[k].length;
+    const at = letters[n];
+    const lastL = letters[letters.length - 1];
+    const x = wordEl.offsetLeft + (at ? at.offsetLeft : lastL ? lastL.offsetLeft + lastL.offsetWidth : 0);
+    const h = wordEl.offsetHeight;
+     
+    setCaretPos({ x, y: wordEl.offsetTop, h });
+    setOffset(Math.max(0, wordEl.offsetTop - h));
+     
+  }, [typed, words]);
+
+  /* the ghost walks the text at its speed, a word at a time */
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || phase !== 'typing') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setGhostPos(null);
+      return;
+    }
+    let chars = (elapsed / 60) * ghostWpm * 5;
+    let k = 0;
+    while (k < words.length - 1 && chars > words[k].length + 1) {
+      chars -= words[k].length + 1;
+      k++;
+    }
+    const wordEl = el.querySelector<HTMLElement>(`[data-w="${k}"]`);
+    if (wordEl) setGhostPos({ x: wordEl.offsetLeft, y: wordEl.offsetTop });
+  }, [elapsed, phase, ghostWpm, words]);
+
+  useEffect(() => {
+    if (phase === 'over') bringIntoView(board.current);
+  }, [phase]);
+
+  /* Tab or Enter on the results screen: next test */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (phase === 'play') return;
-      if ((e.key === ' ' || e.key === 'Enter') && !(e.target instanceof HTMLButtonElement)) {
+      if (phase !== 'over' || e.target instanceof HTMLButtonElement) return;
+      if (e.key === 'Tab' || e.key === 'Enter') {
         e.preventDefault();
-        start();
+        reset(mode, source);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [phase, mode, source, reset]);
 
-  const onType = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (phase !== 'play') return;
-    const v = e.target.value.slice(0, text.length);
-    if (!started && v.length) {
-      setStarted(true);
-      t0.current = performance.now();
-    }
-    if (v.length > typed.length) {
-      const k = v.length - 1;
-      sfx(v[k] === text[k] ? 'click' : 'hit', v[k] === text[k] ? 1 + Math.random() * 0.2 : 0.5);
-    }
-    setTyped(v);
-    if (v.length >= text.length) setTimeout(finish, 0);
-  };
+  const live = score(words, typed);
+  const liveWpm = elapsed > 1 ? Math.round(live.good / 5 / (elapsed / 60)) : 0;
+  const counter = mode.kind === 'time' ? Math.max(0, Math.ceil(mode.n - elapsed)) : `${typed.length - 1}/${mode.n}`;
+  const typing = phase === 'typing';
 
   return (
-    <div className={s.room}>
+    <div className={s.room} data-focus={typing ? '' : undefined}>
       <header className={s.top}>
         <Link href="/arcade" className={s.back}>
           ← Arcade
@@ -187,60 +346,80 @@ export function TypeTest() {
       </header>
 
       <main ref={board} className={s.desk}>
-        {phase === 'intro' && (
-          <section className={s.card}>
-            <h2>Thirty seconds. Race your own ghost.</h2>
-            <ol className={s.steps}>
-              <li>Type the lines, which are about things I’ve built</li>
-              <li>The grey caret is your ghost: your best speed so far</li>
-              <li>Mistakes stay red until you backspace</li>
-            </ol>
-            <button type="button" className={s.go} onClick={start}>
-              Feed the paper
-            </button>
-            <p className={s.small}>{best ? `Your ghost types at ${best} wpm` : `First run: the ghost types at ${FIRST_GHOST} wpm`}</p>
-          </section>
-        )}
-
-        {phase === 'play' && (
-          <section className={s.play}>
-            <div className={s.stats}>
-              <div>
-                <small>Time</small>
-                <b>{Math.max(0, Math.ceil(SECONDS - elapsed))}</b>
+        {phase !== 'over' && (
+          <>
+            <div className={s.settings}>
+              <div className={s.group} role="radiogroup" aria-label="Text">
+                {(['sentences', 'words'] as Source[]).map((src) => (
+                  <button
+                    key={src}
+                    type="button"
+                    role="radio"
+                    aria-checked={source === src}
+                    onClick={() => {
+                      setSource(src);
+                      reset(mode, src);
+                    }}
+                  >
+                    {src === 'sentences' ? 'My projects' : 'Word mix'}
+                  </button>
+                ))}
               </div>
-              <div>
-                <small>WPM</small>
-                <b>{started ? wpm : '–'}</b>
-              </div>
-              <div>
-                <small>Mistakes</small>
-                <b data-bad={errors > 0 ? '' : undefined}>{errors}</b>
-              </div>
-              <div>
-                <small>Ghost</small>
-                <b data-ahead={started && typed.length >= ghostAt ? '' : undefined}>{!started ? `${ghostWpm} wpm` : typed.length >= ghostAt ? 'Behind you' : 'Ahead'}</b>
+              <div className={s.group} role="radiogroup" aria-label="Length">
+                {MODES.map((m) => (
+                  <button
+                    key={modeName(m)}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode.kind === m.kind && mode.n === m.n}
+                    onClick={() => {
+                      setMode(m);
+                      reset(m, source);
+                    }}
+                  >
+                    {modeName(m)}
+                  </button>
+                ))}
               </div>
             </div>
+
+            <div className={s.live}>
+              <b>{counter}</b>
+              <span>{typing ? `${liveWpm} wpm` : `ghost: ${ghostWpm} wpm`}</span>
+            </div>
+
             <div className={s.paper} onClick={() => input.current?.focus()}>
               <div className={s.window}>
-                <div ref={lines} className={s.lines}>
-                  {[...text].map((ch, k) => {
-                    const state = k < typed.length ? (typed[k] === ch ? 'ok' : 'bad') : undefined;
+                <div ref={box} className={s.words} style={{ transform: `translateY(${-offset}px)` }}>
+                  {words.map((w, k) => {
+                    const t = typed[k];
+                    const wrong = t !== undefined && k < typed.length - 1 && t !== w;
                     return (
-                      <span key={k} ref={k === typed.length ? caret : undefined} data-s={state} data-caret={k === typed.length ? '' : undefined} data-ghost={started && k === ghostAt ? '' : undefined}>
-                        {state === 'bad' && ch === ' ' ? '·' : ch}
+                      <span key={k} className={s.word} data-w={k} data-wrong={wrong ? '' : undefined}>
+                        {[...w].map((ch, i) => (
+                          <span key={i} data-l data-s={t === undefined || i >= t.length ? undefined : t[i] === ch ? 'ok' : 'bad'}>
+                            {ch}
+                          </span>
+                        ))}
+                        {t !== undefined &&
+                          t.length > w.length &&
+                          [...t.slice(w.length)].map((ch, i) => (
+                            <span key={`x${i}`} data-l data-s="extra">
+                              {ch}
+                            </span>
+                          ))}
                       </span>
                     );
                   })}
+                  <span className={s.caret} data-moving={typing ? '' : undefined} style={{ transform: `translate(${caretPos.x}px, ${caretPos.y}px)`, height: caretPos.h }} />
+                  {ghostPos && <span className={s.ghost} style={{ transform: `translate(${ghostPos.x}px, ${ghostPos.y}px)`, height: caretPos.h }} />}
                 </div>
               </div>
-              {!started && <p className={s.hint}>Start typing. The clock starts with your first key.</p>}
               <input
                 ref={input}
                 className={s.input}
-                value={typed}
-                onChange={onType}
+                onKeyDown={onKeyDown}
+                onInput={onInput}
                 autoCapitalize="off"
                 autoCorrect="off"
                 autoComplete="off"
@@ -248,63 +427,110 @@ export function TypeTest() {
                 aria-label="Type the text here"
               />
             </div>
-            <button type="button" className={s.restart} onClick={start}>
-              New text
-            </button>
-          </section>
+            <p className={s.hint}>
+              {phase === 'ready' ? 'Start typing to begin. ' : ''}
+              <kbd>Tab</kbd> restarts · <kbd>Space</kbd> moves to the next word
+            </p>
+          </>
         )}
 
-        {phase === 'over' && result && (
-          <section className={s.card}>
-            <p className={s.kicker}>{result.beatGhost ? 'You beat your ghost' : `Your ghost (${result.ghost} wpm) won this one`}</p>
-            <h2>{rankFor(result.wpm)}</h2>
-            <p className={s.big}>
-              {result.wpm}
-              <span>wpm</span>
-              {record && <em>New best</em>}
-            </p>
-            <Graph samples={result.samples} ghost={result.ghost} />
-            <dl className={s.results}>
-              <div>
-                <dt>Accuracy</dt>
-                <dd>{result.acc}%</dd>
-              </div>
-              <div>
-                <dt>Raw speed</dt>
-                <dd>{result.raw} wpm</dd>
-              </div>
-              <div>
-                <dt>Mistakes</dt>
-                <dd>{result.errors}</dd>
-              </div>
-            </dl>
-            {result.sources.length > 0 && <p className={s.sources}>You typed about: {result.sources.join(', ')}.</p>}
-            <button type="button" className={s.go} onClick={start}>
-              Again
-            </button>
-          </section>
-        )}
+        {phase === 'over' && result && <Results r={result} record={record} onAgain={restart} />}
       </main>
     </div>
   );
 }
 
-/** speed over the run, against the ghost's line */
-function Graph({ samples, ghost }: { samples: number[]; ghost: number }) {
-  if (samples.length < 2) return null;
-  const W = 600;
-  const H = 120;
-  const max = Math.max(ghost, ...samples) * 1.15;
-  const x = (k: number) => (k / (samples.length - 1)) * W;
-  const y = (v: number) => H - (v / max) * H;
-  const pts = samples.map((v, k) => `${x(k)},${y(v)}`).join(' ');
+function Results({ r, record, onAgain }: { r: Result; record: boolean; onAgain: () => void }) {
   return (
-    <svg viewBox={`0 0 ${W} ${H + 4}`} className={s.graph} role="img" aria-label="Your speed over the run">
-      <line x1="0" x2={W} y1={y(ghost)} y2={y(ghost)} className={s.ghostLine} />
-      <text x={W - 4} y={y(ghost) - 6} textAnchor="end" className={s.ghostLabel}>
-        ghost {ghost}
+    <section className={s.results}>
+      <div className={s.headline}>
+        <div>
+          <p className={s.kicker}>{r.beat ? 'You beat your ghost' : `Your ghost (${r.ghost} wpm) won this one`}</p>
+          <h2>{rankFor(r.wpm)}</h2>
+        </div>
+        <div className={s.bigs}>
+          <div>
+            <small>wpm</small>
+            <b>{r.wpm}</b>
+          </div>
+          <div>
+            <small>acc</small>
+            <b>{r.acc}%</b>
+          </div>
+        </div>
+      </div>
+      {record && <p className={s.record}>New best</p>}
+      <Graph samples={r.samples} ghost={r.ghost} />
+      <dl className={s.grid}>
+        <div>
+          <dt>Mode</dt>
+          <dd>
+            {modeName(r.mode)} · {r.source === 'sentences' ? 'projects' : 'mix'}
+          </dd>
+        </div>
+        <div>
+          <dt>Raw</dt>
+          <dd>{r.raw}</dd>
+        </div>
+        <div>
+          <dt>Consistency</dt>
+          <dd>{r.consistency}%</dd>
+        </div>
+        <div>
+          <dt>Letters</dt>
+          <dd title="correct / incorrect / extra / missed">
+            {r.counts.correct}/<em>{r.counts.incorrect}</em>/<em>{r.counts.extra}</em>/{r.counts.missed}
+          </dd>
+        </div>
+        <div>
+          <dt>Time</dt>
+          <dd>{Math.round(r.secs)}s</dd>
+        </div>
+      </dl>
+      {r.about.length > 0 && <p className={s.about}>You typed about: {r.about.join(', ')}.</p>}
+      <button type="button" className={s.go} onClick={onAgain}>
+        Next test
+      </button>
+      <p className={s.hint}>
+        <kbd>Tab</kbd> or <kbd>Enter</kbd> for the next test
+      </p>
+    </section>
+  );
+}
+
+/** speed and raw speed over the run, mistakes as red marks, the ghost as a dashed line */
+function Graph({ samples, ghost }: { samples: Sample[]; ghost: number }) {
+  if (samples.length < 2) return null;
+  const W = 640;
+  const H = 150;
+  const max = Math.max(ghost, ...samples.map((x) => Math.max(x.wpm, x.raw))) * 1.15;
+  const x = (k: number) => 34 + (k / (samples.length - 1)) * (W - 44);
+  const y = (v: number) => 10 + (H - 30) * (1 - v / max);
+  const line = (key: 'wpm' | 'raw') => samples.map((v, k) => `${x(k)},${y(v[key])}`).join(' ');
+  const ticks = [0, Math.round(max / 2), Math.round(max * 0.87)];
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className={s.graph} role="img" aria-label="Your speed over the test">
+      {ticks.map((v) => (
+        <g key={v}>
+          <line x1="34" x2={W - 10} y1={y(v)} y2={y(v)} className={s.grid1} />
+          <text x="28" y={y(v) + 4} textAnchor="end" className={s.axis}>
+            {v}
+          </text>
+        </g>
+      ))}
+      <line x1="34" x2={W - 10} y1={y(ghost)} y2={y(ghost)} className={s.ghostLine} />
+      <polyline points={line('raw')} className={s.rawLine} />
+      <polyline points={line('wpm')} className={s.speedLine} />
+      {samples.map((v, k) =>
+        v.errs ? (
+          <text key={k} x={x(k)} y={y(v.wpm) - 10} textAnchor="middle" className={s.err}>
+            ×
+          </text>
+        ) : null,
+      )}
+      <text x={W - 10} y={H - 2} textAnchor="end" className={s.axis}>
+        {samples.length}s
       </text>
-      <polyline points={pts} className={s.speedLine} />
     </svg>
   );
 }

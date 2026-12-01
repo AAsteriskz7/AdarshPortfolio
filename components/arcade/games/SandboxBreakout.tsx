@@ -430,7 +430,7 @@ export function SandboxBreakout() {
   const [sel, setSel] = useState<Tower | null>(null);
   const [fast, setFast] = useState(false);
   const [portrait, setPortrait] = useState(false);
-  const [muted, setMute] = useState(true);
+  const [muted, setMute] = useState(false);
   const [news, setNews] = useState<News[]>([]);
   const [voice, setVoice] = useState<{ id: number; text: string } | null>(null);
   const [offers, setOffers] = useState<typeof GRANTS | null>(null);

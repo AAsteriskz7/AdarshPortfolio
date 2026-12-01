@@ -3,7 +3,7 @@
 /* The arcade page, as an 8-bit world: every category is a world, every game a level (data/games.ts).
    Visitors filter by category and see their best scores, which each game saves in their browser. */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CATEGORIES, GAMES, type Game, type GameCategory } from '@/data/games';
 import { GameArt } from './GameArt';
@@ -65,6 +65,7 @@ const ME = [
   '..khhhhhhk..',
   '.khhhhhhhhk.',
   '.khsssssshk.',
+  '.kssssssssk.',
   '.kssksskssk.',
   '.kssssssssk.',
   '..kssssssk..',
@@ -79,6 +80,65 @@ const ME = [
   '.kkkk..kkkk.',
 ];
 const ME_COLOURS = { k: '#14213d', h: '#2b1d14', s: '#c98b5e', v: '#6a4dd6', c: '#222222', g: '#7ec8f2', d: '#2d4f8a' };
+
+/** me, drawn without eyes: the eyes are added on top so they can look around */
+const EYE_ROW = 5;
+const FACE = ME.map((r, y) => (y === EYE_ROW ? [...r].map((ch, x) => (x === 4 || x === 7 ? 's' : ch)).join('') : r));
+const HEAD_ROWS = 9;
+
+/** the little me on the arcade page: eyes follow your cursor, the head leans a touch, and it blinks */
+function Hero({ className }: { className: string }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [look, setLook] = useState({ dx: 0, dy: 0, lean: 0 });
+  const [blink, setBlink] = useState(false);
+  useEffect(() => {
+    let raf = 0;
+    const onMove = (e: PointerEvent) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const r = ref.current?.getBoundingClientRect();
+        if (!r) return;
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height * 0.28;
+        const ax = e.clientX - cx;
+        const ay = e.clientY - cy;
+        const dx = Math.abs(ax) < 30 ? 0 : Math.sign(ax);
+        const dy = Math.abs(ay) < 30 ? 0 : Math.sign(ay);
+        setLook({ dx, dy, lean: Math.max(-1, Math.min(1, ax / 400)) * 0.5 });
+      });
+    };
+    window.addEventListener('pointermove', onMove);
+    let t = 0;
+    const blinkLoop = () => {
+      t = window.setTimeout(
+        () => {
+          setBlink(true);
+          window.setTimeout(() => setBlink(false), 140);
+          blinkLoop();
+        },
+        2500 + Math.random() * 3500,
+      );
+    };
+    blinkLoop();
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+    };
+  }, []);
+  const cell = (ch: string, x: number, y: number) => (ch === '.' ? null : <rect key={`${x}-${y}`} x={x} y={y} width="1.02" height="1.02" fill={ME_COLOURS[ch as keyof typeof ME_COLOURS]} />);
+  return (
+    <svg ref={ref} viewBox={`-1 0 ${ME[0].length + 2} ${ME.length}`} className={`${s.sprite} ${className}`} aria-hidden>
+      <g>{FACE.slice(HEAD_ROWS).flatMap((row, y) => [...row].map((ch, x) => cell(ch, x, y + HEAD_ROWS)))}</g>
+      <g style={{ transform: `translateX(${look.lean}px)`, transition: 'transform 0.25s' }}>
+        {FACE.slice(0, HEAD_ROWS).flatMap((row, y) => [...row].map((ch, x) => cell(ch, x, y)))}
+        {!blink &&
+          [4, 7].map((x) => <rect key={x} x={x + look.dx} y={EYE_ROW + look.dy} width="1.02" height="1.02" fill={ME_COLOURS.k} />)}
+        {blink && [4, 7].map((x) => <rect key={x} x={x - 0.1} y={EYE_ROW + 0.6} width="1.2" height="0.4" fill={ME_COLOURS.k} />)}
+      </g>
+    </svg>
+  );
+}
 
 export function Arcade() {
   const [cat, setCat] = useState<GameCategory | 'all'>('all');
@@ -119,7 +179,7 @@ export function Arcade() {
           </p>
           <p className={`${s.start} ${s.pixFont}`}>Press start ▸</p>
         </div>
-        <Sprite rows={ME} colours={ME_COLOURS} className={s.hero1} />
+        <Hero className={s.hero1} />
       </header>
 
       <Filters cat={cat} setCat={setCat} className={s.pixTabs} />
