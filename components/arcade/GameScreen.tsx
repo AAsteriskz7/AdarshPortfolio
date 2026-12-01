@@ -10,6 +10,7 @@ import { GAMES } from '@/data/games';
 import { DarkroomDevelop } from './games/DarkroomDevelop';
 import { HallucinationHunt } from './games/HallucinationHunt';
 import { JailbreakInvaders } from './games/JailbreakInvaders';
+import { LatencyBudget } from './games/LatencyBudget';
 import { MarketMinute } from './games/MarketMinute';
 import { SandboxBreakout } from './games/SandboxBreakout';
 import { SprintPlanner } from './games/SprintPlanner';
@@ -22,6 +23,7 @@ const PLAY: Record<string, () => React.ReactNode> = {
   'sandbox-breakout': () => <SandboxBreakout />,
   'jailbreak-invaders': () => <JailbreakInvaders />,
   'market-minute': () => <MarketMinute />,
+  'latency-budget': () => <LatencyBudget />,
 };
 
 const SMALL = '(max-width: 700px)';

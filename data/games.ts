@@ -28,7 +28,7 @@ export const GAMES: Game[] = [
   { id: 'jailbreak-invaders', title: 'Jailbreak Invaders', tagline: 'Shoot the jailbreaks raining on the model. Let the real questions land.', category: 'ai', endless: true, desktopOnly: true, status: 'live' },
   { id: 'hallucination-hunt', title: 'Hallucination Hunt', tagline: 'True facts about me, or a model making things up? Call it.', category: 'ai', status: 'live' },
   { id: 'market-minute', title: 'Market Minute', tagline: 'Sixty seconds, ten grand of pretend money, one random market.', category: 'markets', status: 'live' },
-  { id: 'latency-budget', title: 'Latency Budget', tagline: 'Get the order out in under 50ms without dropping reliability.', category: 'markets', status: 'soon' },
+  { id: 'latency-budget', title: 'Latency Budget', tagline: 'Get the order out in under 50ms without dropping reliability.', category: 'markets', status: 'live' },
   { id: 'founder-mode', title: 'Founder Mode', tagline: '$50k and twelve months to find product-market fit.', category: 'product', status: 'soon' },
   { id: 'sprint-planner', title: 'Sprint Planner', tagline: 'Too many tickets, not enough sprint. Ship what users want.', category: 'product', status: 'live' },
   { id: 'darkroom-develop', title: 'Darkroom Develop', tagline: 'Pull the print at the perfect moment. Real photos, real tray.', category: 'photo', status: 'live' },
