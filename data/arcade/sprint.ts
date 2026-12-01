@@ -2,7 +2,7 @@
    Every ticket shows clues (user votes, points, who asked); its real worth stays hidden until it
    ships. All of this is a made-up product for the game. */
 
-export type Kind = 'feature' | 'bug' | 'debt' | 'polish' | 'pet';
+export type Kind = 'feature' | 'bug' | 'debt' | 'polish' | 'pet' | 'chore';
 
 export interface Ticket {
   id: string;
@@ -127,3 +127,29 @@ export function bugFrom(feature: Ticket, n: number): Ticket {
     severity,
   };
 }
+
+/* ---------- the cast: who reacts on the board ---------- */
+export type Who = 'ceo' | 'eng' | 'user' | 'inv';
+export const CAST: Record<Who, { name: string; role: string; colour: string }> = {
+  ceo: { name: 'Dana', role: 'CEO', colour: '#f97316' },
+  eng: { name: 'Raj', role: 'Lead engineer', colour: '#0ea5e9' },
+  user: { name: 'Mia', role: 'Power user', colour: '#16a34a' },
+  inv: { name: 'Theo', role: 'Investor', colour: '#9333ea' },
+};
+
+/* ---------- mid-sprint interruptions ---------- */
+export type InterruptKind = 'ceo' | 'outage' | 'scope' | 'security';
+export interface Interrupt {
+  kind: InterruptKind;
+  who: Who;
+  title: string;
+  ask: string;
+  yes: string;
+  no: string;
+  /** the pet project the CEO wants, or the feature that grew */
+  ticket?: Ticket;
+}
+
+/** extra work that can land in a sprint: firefighting and patches */
+export const OUTAGE: Ticket = { id: 'c-outage', title: 'Firefight the outage', kind: 'chore', points: 3, from: 'On call' };
+export const PATCH: Ticket = { id: 'c-patch', title: 'Patch the security hole', kind: 'chore', points: 2, from: 'Security' };
