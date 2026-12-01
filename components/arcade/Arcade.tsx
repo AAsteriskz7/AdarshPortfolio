@@ -42,6 +42,7 @@ function Filters({ cat, setCat, className }: { cat: Cat; setCat: (c: Cat) => voi
 const Badges = ({ g, className }: { g: Game; className: string }) => (
   <span className={className}>
     {g.endless && <i>Endless</i>}
+    {g.desktopOnly && <i title="Best on a laptop or bigger screen">Laptop</i>}
     <i>{g.status === 'live' ? 'Play' : 'Coming soon'}</i>
   </span>
 );
