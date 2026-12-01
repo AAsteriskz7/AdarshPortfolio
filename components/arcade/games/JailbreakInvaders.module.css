@@ -380,10 +380,6 @@
   .readout {
     gap: 14px;
   }
-  .mute {
-    order: -1;
-    margin-left: auto;
-  }
   .hud {
     grid-template-columns: auto 1fr;
   }

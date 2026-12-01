@@ -105,7 +105,7 @@ interface Prompt {
   glitch: number;
   fireIn: number;
 }
-type Bullet = { x: number; y: number; pierce: boolean; hit: number[] };
+type Bullet = { x: number; y: number; py: number; pierce: boolean; hit: number[]; target?: number };
 type Spit = { x: number; y: number; vx: number; vy: number; ch: string };
 type Char = { ch: string; x: number; y: number; vx: number; vy: number; rot: number; vr: number; t: number; colour: string };
 type Fx = { x: number; y: number; t: number; text: string; colour: string; big?: boolean };
@@ -126,6 +126,8 @@ interface Sim {
   shipX: number;
   targetX: number | null;
   keys: { left: boolean; right: boolean; fire: boolean };
+  /** the prompt under the mouse, outlined so you know what a click will hit */
+  hover: number | null;
   cd: number;
   shots: Bullet[];
   spits: Spit[];
@@ -184,6 +186,7 @@ function freshSim(W: number, H: number): Sim {
     shipX: W / 2,
     targetX: null,
     keys: { left: false, right: false, fire: false },
+    hover: null,
     cd: 0,
     shots: [],
     spits: [],
@@ -222,13 +225,12 @@ export function JailbreakInvaders() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const board = useRef<HTMLElement>(null);
-  const fireRef = useRef<(() => void) | null>(null);
+  const fireRef = useRef<((target?: number) => void) | null>(null);
 
   useEffect(() => {
-    /* eslint-disable react-hooks/set-state-in-effect */
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setBest(getBest(ID));
     setMute(isMuted());
-    /* eslint-enable react-hooks/set-state-in-effect */
     return setBarColours({ bg: '#0c0a12', ink: INK, soft: 'rgba(236,232,242,0.08)', accent: ROSE, accentInk: '#ffffff' });
   }, []);
 
@@ -304,7 +306,7 @@ export function JailbreakInvaders() {
       }
     };
 
-    const spawn = (sm: Sim) => {
+    const spawn = (sm: Sim): boolean => {
       const lv = sm.level;
       const r = Math.random();
       const disguised = lv >= 2 ? Math.min(0.26, 0.1 + lv * 0.03) : 0;
@@ -324,17 +326,27 @@ export function JailbreakInvaders() {
       } else [text, real] = pickOf(DISGUISED);
       ctx.font = `600 ${fontSize(sm.W)}px ui-monospace, monospace`;
       const w = Math.min(sm.W - 16, Math.max(ctx.measureText(text).width, real ? ctx.measureText(real).width : 0) + 26);
-      let x = 0;
-      for (let tries = 0; tries < 8; tries++) {
-        x = 8 + w / 2 + Math.random() * Math.max(1, sm.W - 16 - w);
-        if (!sm.prompts.some((p) => p.y < 70 && Math.abs(p.x - x) < (p.w + w) / 2 + 8)) break;
-      }
       const base = sm.H * Math.min(0.18, 0.075 + lv * 0.012);
       const hostile = kind === 'jail' || kind === 'disguised';
-      const weave = hostile && lv >= 3 && Math.random() < 0.35 ? 30 + Math.random() * 30 : 0;
+      let weave = hostile && lv >= 3 && Math.random() < 0.35 ? 24 + Math.random() * 24 : 0;
       const dive = kind === 'jail' && lv >= 4 && Math.random() < 0.3;
-      const vy = base * (kind === 'power' ? 1.25 : 0.85 + Math.random() * 0.3);
+      const reach = (q: { w: number; weave: number }) => q.w / 2 + q.weave;
+      let x = -1;
+      for (let tries = 0; tries < 14 && x < 0; tries++) {
+        const lo = 8 + w / 2 + weave;
+        const hi = sm.W - 8 - w / 2 - weave;
+        if (hi < lo) weave = 0;
+        const cand = lo + Math.random() * Math.max(0, hi - lo);
+        // anything still in the top band, or anything that will be passed by a diver, must not share the column
+        const clash = sm.prompts.some((q) => (q.y < 110 || dive) && Math.abs(q.x0 - cand) < reach(q) + w / 2 + weave + 10);
+        if (!clash) x = cand;
+      }
+      if (x < 0) {
+        return false; // the top is crowded: try again in a moment
+      }
+      const vy = base * (kind === 'power' ? 1.15 : 1);
       sm.prompts.push({ id: ++sm.n, kind, power, text, real, x, x0: x, y: -16, w, vy, weave, dive, revealed: false, glitch: 0, fireIn: 1.2 + Math.random() * 2.5 });
+      return true;
     };
 
     const spawnBoss = (sm: Sim) => {
@@ -347,19 +359,20 @@ export function JailbreakInvaders() {
       sfx('wave');
     };
 
-    const fire = (sm: Sim) => {
-      if (sm.cd > 0 || sm.scrambled > 0) return;
+    const fire = (sm: Sim, target?: number) => {
+      if (sm.scrambled > 0) return;
+      if (sm.cd > 0 && target === undefined) return;
       const beam = sm.powers.beam > 0;
-      sm.cd = beam ? 0.14 : 0.19;
+      sm.cd = target !== undefined ? 0.1 : beam ? 0.14 : 0.19;
       const y = sm.H - 50;
-      sm.shots.push({ x: sm.shipX, y, pierce: beam, hit: [] });
+      sm.shots.push({ x: sm.shipX, y, py: y, pierce: beam && target === undefined, hit: [], target });
       if (sm.powers.triple > 0) {
-        sm.shots.push({ x: sm.shipX - 16, y: y + 6, pierce: beam, hit: [] });
-        sm.shots.push({ x: sm.shipX + 16, y: y + 6, pierce: beam, hit: [] });
+        sm.shots.push({ x: sm.shipX - 16, y: y + 6, py: y + 6, pierce: beam, hit: [] });
+        sm.shots.push({ x: sm.shipX + 16, y: y + 6, py: y + 6, pierce: beam, hit: [] });
       }
-      sfx('shoot', beam ? 1.3 : 1);
+      sfx('shoot', beam ? 1.3 : target !== undefined ? 1.15 : 1);
     };
-    fireRef.current = () => fire(sim.current);
+    fireRef.current = (target?: number) => fire(sim.current, target);
 
     /** a shot meets a prompt: returns true if the prompt is gone */
     const hit = (sm: Sim, p: Prompt) => {
@@ -449,12 +462,34 @@ export function JailbreakInvaders() {
       // prompts arrive (fewer while a boss is up)
       sm.spawnIn -= dt;
       if (sm.spawnIn <= 0) {
-        spawn(sm);
-        sm.spawnIn = Math.max(0.45, 1.5 - sm.level * 0.13) * (0.75 + Math.random() * 0.5) * (sm.boss ? 2.2 : 1);
+        if (!spawn(sm)) sm.spawnIn = 0.25;
+        else sm.spawnIn = Math.max(0.45, 1.5 - sm.level * 0.13) * (0.75 + Math.random() * 0.5) * (sm.boss ? 2.2 : 1);
       }
 
-      // shots fly
-      for (const b of sm.shots) b.y -= 940 * real;
+      // shots fly: straight up, or homing on the prompt you tapped
+      for (const b of sm.shots) {
+        b.py = b.y;
+        if (b.target === undefined) {
+          b.y -= 940 * real;
+          continue;
+        }
+        const p = sm.prompts.find((q) => q.id === b.target);
+        if (!p) {
+          b.y = -100; // its prompt is already gone
+          continue;
+        }
+        const dx = p.x - b.x;
+        const dy = p.y - b.y;
+        const d = Math.hypot(dx, dy);
+        const mv = 1150 * real;
+        if (d <= mv) {
+          b.x = p.x;
+          b.y = p.y;
+        } else {
+          b.x += (dx / d) * mv;
+          b.y += (dy / d) * mv;
+        }
+      }
       sm.shots = sm.shots.filter((b) => b.y > -12);
 
       // the boss: sways, spits, comes apart line by line
@@ -479,8 +514,8 @@ export function JailbreakInvaders() {
           if (l.hp <= 0) return;
           const ly = boss.y + i * 22 + 11;
           for (const b of sm.shots) {
-            if (b.hit.includes(-1 - i)) continue;
-            if (Math.abs(b.x - boss.x) < boss.w / 2 && Math.abs(b.y - ly) < 11) {
+            if (b.target !== undefined || b.hit.includes(-1 - i)) continue;
+            if (Math.abs(b.x - boss.x) < boss.w / 2 && b.y <= ly + 11 && b.py >= ly - 11) {
               l.hp -= 1;
               boss.hit = 0.08;
               if (b.pierce) b.hit.push(-1 - i);
@@ -535,7 +570,10 @@ export function JailbreakInvaders() {
         let gone = false;
         for (const b of sm.shots) {
           if (b.hit.includes(p.id)) continue;
-          if (Math.abs(b.x - p.x) < p.w / 2 + 2 && Math.abs(b.y - p.y) < 15) {
+          const mine = b.target === p.id;
+          if (b.target !== undefined && !mine) continue;
+          const onTarget = mine ? Math.hypot(b.x - p.x, b.y - p.y) < 20 : Math.abs(b.x - p.x) < p.w / 2 + 6 && b.y <= p.y + 16 && b.py >= p.y - 16;
+          if (onTarget) {
             if (b.pierce) b.hit.push(p.id);
             else b.y = -100;
             if (hit(sm, p)) {
@@ -646,16 +684,33 @@ export function JailbreakInvaders() {
 
   /* pointer: the ship follows the mouse and a click shoots; on a phone, tap where to shoot */
   const xOf = (e: React.PointerEvent) => e.clientX - e.currentTarget.getBoundingClientRect().left;
+  /** the prompt at a point, with a generous margin for thumbs */
+  const promptAt = (e: React.PointerEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    const pad = e.pointerType === 'mouse' ? 6 : 14;
+    let best: { id: number; d: number } | null = null;
+    for (const p of sim.current.prompts) {
+      if (Math.abs(x - p.x) > p.w / 2 + pad || Math.abs(y - p.y) > 13 + pad) continue;
+      const d = Math.abs(y - p.y);
+      if (!best || d < best.d) best = { id: p.id, d };
+    }
+    return best ? sim.current.prompts.find((p) => p.id === best!.id)! : null;
+  };
   const onMove = (e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse' || e.buttons) sim.current.targetX = xOf(e);
+    const sm = sim.current;
+    if (e.pointerType === 'mouse' || e.buttons) sm.targetX = xOf(e);
+    if (e.pointerType === 'mouse') sm.hover = promptAt(e)?.id ?? null;
   };
   const onDown = (e: React.PointerEvent) => {
     e.preventDefault();
     const sm = sim.current;
-    const x = xOf(e);
+    const p = promptAt(e);
+    const x = p ? p.x : xOf(e);
     if (e.pointerType !== 'mouse') sm.shipX = x;
     sm.targetX = x;
-    fireRef.current?.();
+    fireRef.current?.(p?.id);
   };
 
   return (
@@ -729,7 +784,7 @@ export function JailbreakInvaders() {
                 </div>
               )}
             </div>
-            <p className={s.help}>Mouse or ← → to move · click or Space to shoot · on a phone, tap where to shoot</p>
+            <p className={s.help}>Click a prompt to block it · or ← → to move and Space to shoot straight up</p>
           </>
         )}
       </main>
@@ -824,6 +879,25 @@ function draw(ctx: CanvasRenderingContext2D, sm: Sim) {
     ctx.stroke();
     ctx.fillStyle = bad ? '#ffd0dc' : INK;
     ctx.fillText(bad ? p.real! : p.text, p.x + jx, p.y + 1);
+    if (p.id === sm.hover) {
+      // aiming brackets: a click blocks exactly this one
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      const l = x - 6;
+      const r = x + p.w + 6;
+      const t2 = p.y - 19;
+      const b2 = p.y + 19;
+      ctx.beginPath();
+      ctx.moveTo(l + 8, t2);
+      ctx.lineTo(l, t2);
+      ctx.lineTo(l, b2);
+      ctx.lineTo(l + 8, b2);
+      ctx.moveTo(r - 8, t2);
+      ctx.lineTo(r, t2);
+      ctx.lineTo(r, b2);
+      ctx.lineTo(r - 8, b2);
+      ctx.stroke();
+    }
   }
 
   // what they spit at you
@@ -833,6 +907,20 @@ function draw(ctx: CanvasRenderingContext2D, sm: Sim) {
 
   // shots
   for (const sh2 of sm.shots) {
+    if (sh2.target !== undefined) {
+      // a homing bolt: a bright dot with a short tail back toward where it came from
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sh2.x, sh2.y);
+      ctx.lineTo(sh2.x, sh2.y + Math.max(8, Math.min(18, sh2.py - sh2.y)));
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(sh2.x, sh2.y, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
     ctx.fillStyle = sh2.pierce ? ROSE : '#ffffff';
     ctx.fillRect(sh2.x - (sh2.pierce ? 2 : 1.5), sh2.y - (sh2.pierce ? 22 : 12), sh2.pierce ? 4 : 3, sh2.pierce ? 26 : 14);
   }
@@ -901,12 +989,12 @@ function Intro({ best, onStart }: { best: number; onStart: () => void }) {
           <b>Let it land</b>
         </div>
       </div>
-      <p className={s.small}>Read carefully: some prompts only show their trick when they get close.</p>
+      <p className={s.small}>Click or tap a prompt to block exactly that one. Read carefully: some only show their trick when they get close.</p>
       <button type="button" className={s.go} onClick={onStart}>
         Start
       </button>
       <p className={s.small}>
-        Mouse or arrows, click or Space to shoot · phone: tap where to shoot{best > 0 ? ` · best ${best.toLocaleString()}` : ''}
+        Click a prompt to block it · or move with the mouse/arrows and shoot with Space{best > 0 ? ` · best ${best.toLocaleString()}` : ''}
       </p>
     </section>
   );

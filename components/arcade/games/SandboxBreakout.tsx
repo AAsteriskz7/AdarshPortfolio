@@ -96,7 +96,7 @@ const KINDS = Object.keys(TOWERS) as TowerKind[];
 const upCost = (k: TowerKind, lvl: number) => Math.round(TOWERS[k].cost * (lvl === 1 ? 1.1 : 1.9));
 type Mode = 'first' | 'strong' | 'close';
 const MODES: Mode[] = ['first', 'strong', 'close'];
-const MODE_NAME: Record<Mode, string> = { first: 'Closest to escaping', strong: 'Toughest', close: 'Nearest' };
+const MODE_NAME: Record<Mode, string> = { first: 'Front', strong: 'Toughest', close: 'Nearest' };
 
 interface Tower {
   id: number;
@@ -308,9 +308,9 @@ function freshSim(portrait: boolean): Sim {
 const EMP_CD = 35;
 const PATCH_CD = 20;
 
-type Hud = { wave: number; pending: boolean; lives: number; credits: number; score: number; resist: Record<TowerKind, number>; emp: number; patch: number; next: Partial<Record<FoeKind, number>> };
+type Hud = { wave: number; pending: boolean; lives: number; credits: number; score: number; resist: Record<TowerKind, number>; emp: number; patch: number; next: Partial<Record<FoeKind, number>>; towers: number };
 const countOf = (l: FoeKind[]) => l.reduce<Partial<Record<FoeKind, number>>>((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {});
-const hudOf = (sm: Sim): Hud => ({ wave: sm.wave, pending: sm.pending, lives: sm.lives, credits: sm.credits, score: sm.score, resist: { ...sm.resist }, emp: sm.cd.emp, patch: sm.cd.patch, next: countOf(sm.next) });
+const hudOf = (sm: Sim): Hud => ({ wave: sm.wave, pending: sm.pending, lives: sm.lives, credits: sm.credits, score: sm.score, resist: { ...sm.resist }, emp: sm.cd.emp, patch: sm.cd.patch, next: countOf(sm.next), towers: sm.towers.length });
 type Phase = 'intro' | 'play' | 'over';
 type News = { id: number; text: string; kind: 'new' | 'adapt' | 'clear' | 'leak' };
 
@@ -345,10 +345,8 @@ export function SandboxBreakout() {
   const ui = useRef({ placing: 'filter' as TowerKind | null, sel: null as number | null, fast: false, aiming: false });
 
   useEffect(() => {
-    /* eslint-disable react-hooks/set-state-in-effect */
     setBest(getBest(ID));
     setMute(isMuted());
-    /* eslint-enable react-hooks/set-state-in-effect */
     return setBarColours({ bg: '#081a33', ink: '#cfe3ff', soft: 'rgba(120,170,255,0.12)', accent: '#ffb020', accentInk: '#1a1000' });
   }, []);
 
@@ -761,8 +759,9 @@ export function SandboxBreakout() {
     };
 
     const draw = (sm: Sim) => {
+      if (!wrap.current) return; // the board can unmount between frames
       const m = sm.map;
-      const W = wrap.current!.clientWidth;
+      const W = wrap.current.clientWidth;
       const tile = W / m.cols;
       const H = tile * m.rows;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -852,8 +851,30 @@ export function SandboxBreakout() {
           ctx.stroke();
         }
       }
+      // while placing, mark every free square you can build on
+      if (ui.current.placing) {
+        ctx.fillStyle = 'rgba(255,255,255,0.07)';
+        for (let x = 0; x < m.cols; x++)
+          for (let y = 0; y < m.rows; y++) {
+            if (m.path.has(`${x},${y}`) || sm.towers.some((t) => t.x === x && t.y === y)) continue;
+            ctx.fillRect(x + 0.42, y + 0.42, 0.16, 0.16);
+          }
+      }
       // towers
       for (const t of sm.towers) drawTower(ctx, t, px, t.id === ui.current.sel, sm.time);
+      // first time here: say what to do
+      if (sm.wave === 0) {
+        const msg = sm.towers.length === 0 ? 'Tap a square beside the cable to build' : 'Build more, or press Send wave';
+        ctx.font = `700 ${portraitMap ? 0.34 : 0.36}px ui-monospace, monospace`;
+        ctx.textAlign = 'center';
+        const w = ctx.measureText(msg).width + 0.6;
+        ctx.globalAlpha = 0.75 + Math.sin(sm.time * 4) * 0.25;
+        ctx.fillStyle = 'rgba(8,26,51,0.9)';
+        ctx.fillRect(m.cols / 2 - w / 2, m.rows / 2 - 0.42, w, 0.75);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(msg, m.cols / 2, m.rows / 2 + 0.07);
+        ctx.globalAlpha = 1;
+      }
       // what's about to be placed, or where the patch will land
       const h = hover.current;
       if (h && ui.current.aiming) {
@@ -1102,100 +1123,108 @@ export function SandboxBreakout() {
               <button type="button" className={s.speed} aria-pressed={fast} onClick={() => setFast((f) => !f)}>
                 {fast ? '2×' : '1×'}
               </button>
-              <button type="button" className={s.send} onClick={sendWave}>
+              <button type="button" className={s.send} onClick={sendWave} data-nudge={hud.wave === 0 && hud.towers > 0 ? '' : undefined}>
                 {hud.pending ? `Call wave ${hud.wave + 1} early` : `Send wave ${hud.wave + 1}`}
               </button>
             </div>
 
-            <div ref={wrap} className={s.board} data-portrait={portrait ? '' : undefined} data-aiming={aiming ? '' : undefined}>
-              <canvas
-                ref={canvas}
-                className={s.canvas}
-                onPointerDown={onBoard}
-                onPointerMove={(e) => (hover.current = e.pointerType === 'mouse' ? pointAt(e) : null)}
-                onPointerLeave={() => (hover.current = null)}
-                aria-label="The lab floor. Pick a guardrail, then tap an empty square to build it."
-              />
-              {voice && (
-                <div key={voice.id} className={s.voice}>
-                  <span className={s.voiceWho}>AI ›</span> {voice.text}
-                </div>
-              )}
-              {KINDS.some((k) => hud.resist[k] > 0) && (
-                <div className={s.resists}>
-                  <small>It resists</small>
-                  {KINDS.filter((k) => hud.resist[k] > 0).map((k) => (
-                    <span key={k} style={{ ['--c' as string]: TOWERS[k].colour }}>
-                      {TOWERS[k].short} −{Math.round(hud.resist[k] * 100)}%
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className={s.lower}>
-              <div className={s.palette} role="radiogroup" aria-label="Guardrails">
-                {KINDS.map((k, i) => {
-                  const t = TOWERS[k];
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      role="radio"
-                      aria-checked={placing === k}
-                      className={s.pick}
-                      style={{ ['--c' as string]: t.colour }}
-                      data-broke={hud.credits < t.cost ? '' : undefined}
-                      onClick={() => {
-                        setPlacing(placing === k ? null : k);
-                        setSel(null);
-                        setAiming(false);
-                      }}
-                    >
-                      <svg viewBox="0 0 1 1" className={s.pickIcon} aria-hidden>
-                        <TowerGlyph kind={k} />
-                      </svg>
-                      <span className={s.pickName}>
-                        <kbd>{i + 1}</kbd> {t.name}
+            <div className={s.stage} data-portrait={portrait ? '' : undefined}>
+              <div ref={wrap} className={s.board} data-aiming={aiming ? '' : undefined}>
+                <canvas
+                  ref={canvas}
+                  className={s.canvas}
+                  onPointerDown={onBoard}
+                  onPointerMove={(e) => (hover.current = e.pointerType === 'mouse' ? pointAt(e) : null)}
+                  onPointerLeave={() => (hover.current = null)}
+                  aria-label="The lab floor. Pick a guardrail, then tap an empty square to build it."
+                />
+                {voice && (
+                  <div key={voice.id} className={s.voice}>
+                    <span className={s.voiceWho}>AI ›</span> {voice.text}
+                  </div>
+                )}
+                {KINDS.some((k) => hud.resist[k] > 0) && (
+                  <div className={s.resists}>
+                    <small>It resists</small>
+                    {KINDS.filter((k) => hud.resist[k] > 0).map((k) => (
+                      <span key={k} style={{ ['--c' as string]: TOWERS[k].colour }}>
+                        {TOWERS[k].short} −{Math.round(hud.resist[k] * 100)}%
                       </span>
-                      <span className={s.cost}>{t.cost}</span>
-                    </button>
-                  );
-                })}
+                    ))}
+                  </div>
+                )}
               </div>
-              <div className={s.powers}>
-                <button type="button" className={s.power} onClick={emp} disabled={hud.emp > 0} style={{ ['--p' as string]: `${(1 - hud.emp / EMP_CD) * 100}%` }}>
-                  <b>Pull the plug</b>
-                  <span>{hud.emp > 0 ? `${Math.ceil(hud.emp)}s` : 'Freeze all · Q'}</span>
-                </button>
-                <button
-                  type="button"
-                  className={s.power}
-                  aria-pressed={aiming}
-                  onClick={() => {
-                    setAiming((a) => !a);
-                    setPlacing(null);
-                    setSel(null);
-                  }}
-                  disabled={hud.patch > 0}
-                  style={{ ['--p' as string]: `${(1 - hud.patch / PATCH_CD) * 100}%` }}
-                >
-                  <b>Push a patch</b>
-                  <span>{hud.patch > 0 ? `${Math.ceil(hud.patch)}s` : aiming ? 'Tap the board' : 'Blast · E'}</span>
-                </button>
+
+              <div className={s.dock}>
+                <div className={s.palette} role="radiogroup" aria-label="Guardrails">
+                  {KINDS.map((k, i) => {
+                    const t = TOWERS[k];
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        role="radio"
+                        aria-checked={placing === k}
+                        aria-label={`${t.name}, ${t.cost} compute`}
+                        title={`${t.name} (${i + 1})`}
+                        className={s.pick}
+                        style={{ ['--c' as string]: t.colour }}
+                        data-broke={hud.credits < t.cost ? '' : undefined}
+                        onClick={() => {
+                          setPlacing(placing === k ? null : k);
+                          setSel(null);
+                          setAiming(false);
+                        }}
+                      >
+                        <svg viewBox="0 0 1 1" className={s.pickIcon} aria-hidden>
+                          <TowerGlyph kind={k} />
+                        </svg>
+                        <span className={s.pickName}>{t.short}</span>
+                        <span className={s.cost}>{t.cost}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className={s.powers}>
+                  <button
+                    type="button"
+                    className={s.power}
+                    onClick={emp}
+                    disabled={hud.emp > 0}
+                    title="Pull the plug: freeze every escape for a few seconds (Q)"
+                    style={{ ['--p' as string]: `${(1 - hud.emp / EMP_CD) * 100}%` }}
+                  >
+                    <b>Pull plug</b>
+                    <span>{hud.emp > 0 ? `${Math.ceil(hud.emp)}s` : 'Freeze all'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={s.power}
+                    aria-pressed={aiming}
+                    title="Push a patch: a blast wherever you tap (E)"
+                    onClick={() => {
+                      setAiming((a) => !a);
+                      setPlacing(null);
+                      setSel(null);
+                    }}
+                    disabled={hud.patch > 0}
+                    style={{ ['--p' as string]: `${(1 - hud.patch / PATCH_CD) * 100}%` }}
+                  >
+                    <b>Patch</b>
+                    <span>{hud.patch > 0 ? `${Math.ceil(hud.patch)}s` : aiming ? 'Tap board' : 'Blast'}</span>
+                  </button>
+                </div>
               </div>
-              <div className={s.info}>
+
+              <div className={s.inspector}>
                 {sel && selSpec ? (
                   <>
-                    <p className={s.infoTitle} style={{ color: selSpec.colour }}>
-                      {sel.branch >= 0 ? selSpec.branches[sel.branch as 0 | 1].name : selSpec.name} · level {sel.lvl}
+                    <p>
+                      <b style={{ color: selSpec.colour }}>
+                        {sel.branch >= 0 ? selSpec.branches[sel.branch as 0 | 1].name : selSpec.name} · level {sel.lvl}
+                      </b>{' '}
+                      {sel.branch >= 0 ? selSpec.branches[sel.branch as 0 | 1].blurb : selSpec.blurb}
                     </p>
-                    <p>{sel.branch >= 0 ? selSpec.branches[sel.branch as 0 | 1].blurb : selSpec.blurb}</p>
-                    {sel.kind !== 'limiter' && (
-                      <button type="button" className={s.mode} onClick={cycleMode}>
-                        Aims at: {MODE_NAME[sel.mode]} ↻
-                      </button>
-                    )}
                     <div className={s.actions}>
                       {sel.lvl === 1 && (
                         <button type="button" className={s.up} onClick={() => upgrade()} disabled={hud.credits < upCost(sel.kind, 1)}>
@@ -1210,23 +1239,31 @@ export function SandboxBreakout() {
                             <em>{upCost(sel.kind, 2)}</em>
                           </button>
                         ))}
+                      {sel.kind !== 'limiter' && (
+                        <button type="button" className={s.mode} onClick={cycleMode}>
+                          Aim: {MODE_NAME[sel.mode]} ↻
+                        </button>
+                      )}
                       <button type="button" onClick={sell}>
                         Sell · +{Math.round(sel.spent * 0.7)}
                       </button>
                     </div>
                   </>
+                ) : aiming ? (
+                  <p>
+                    <b>Patch armed.</b> Tap anywhere on the board to blast every escape near that spot.
+                  </p>
                 ) : placing ? (
-                  <>
-                    <p className={s.infoTitle} style={{ color: TOWERS[placing].colour }}>
-                      {TOWERS[placing].name}
-                    </p>
-                    <p>{TOWERS[placing].blurb}</p>
-                    <p className={s.hint}>Tap an empty square to build. Tap a guardrail to upgrade it.</p>
-                  </>
+                  <p>
+                    <b style={{ color: TOWERS[placing].colour }}>{TOWERS[placing].name}</b> · {TOWERS[placing].cost} compute. {TOWERS[placing].blurb}{' '}
+                    <span className={s.hint}>Tap an empty square beside the cable to build.</span>
+                  </p>
                 ) : (
-                  <p className={s.hint}>Pick a guardrail, or tap one on the board to upgrade it.</p>
+                  <p className={s.hint}>Pick a guardrail below the board, or tap one you built to upgrade it.</p>
                 )}
               </div>
+            </div>
+
               <ol className={s.news} aria-live="polite">
                 {news.map((n) => (
                   <li key={n.id} data-kind={n.kind}>
@@ -1234,7 +1271,6 @@ export function SandboxBreakout() {
                   </li>
                 ))}
               </ol>
-            </div>
           </div>
         )}
       </main>
@@ -1476,9 +1512,38 @@ function FoeGlyph({ kind }: { kind: FoeKind }) {
 function Intro({ best, onStart }: { best: number; onStart: () => void }) {
   return (
     <section className={s.intro}>
-      <p className={s.kicker}>Containment lab · drawing 07</p>
+      <p className={s.kicker}>Tower defense · containment lab</p>
       <h2>The AI wants out of its sandbox. Keep it in.</h2>
-      <p className={s.lede}>Build guardrails beside the cable. Every escape that reaches the internet costs containment.</p>
+      <svg viewBox="0 0 320 70" className={s.diagram} aria-hidden>
+        <rect x="8" y="22" width="26" height="26" fill="rgba(255,176,32,0.2)" stroke="#ffb020" strokeDasharray="4 3" />
+        <text x="21" y="64" fill="#ffb020" fontSize="9" textAnchor="middle" fontFamily="monospace">
+          SANDBOX
+        </text>
+        <path d="M34 35 H286" stroke="rgba(4,12,26,0.9)" strokeWidth="14" />
+        <path d="M34 35 H286" stroke="rgba(140,180,255,0.5)" strokeDasharray="5 5" />
+        {[80, 168, 228].map((x, i) => (
+          <circle key={x} cx={x} cy="35" r={i === 1 ? 7 : 5} fill={i === 1 ? '#9dff8a' : '#7fe8ff'} />
+        ))}
+        <rect x="118" y="2" width="20" height="20" rx="4" fill="#0d2547" stroke="#ffb020" strokeWidth="2" />
+        <path d="M124 8 L134 12 L124 16 Z" fill="#ffb020" />
+        <path d="M138 18 L160 31" stroke="#ffb020" strokeWidth="2" strokeDasharray="3 3" />
+        <circle cx="298" cy="35" r="12" fill="none" stroke="#ff5d7a" strokeWidth="2" />
+        <path d="M286 35 H310 M298 23 V47" stroke="#ff5d7a" strokeWidth="1.5" />
+        <text x="298" y="64" fill="#ff5d7a" fontSize="9" textAnchor="middle" fontFamily="monospace">
+          INTERNET
+        </text>
+      </svg>
+      <ol className={s.steps}>
+        <li>
+          <b>Build.</b> Pick a guardrail and tap an empty square <em>beside</em> the cable.
+        </li>
+        <li>
+          <b>Send a wave.</b> Escape attempts run along the cable from the sandbox to the internet. Each one that gets out costs containment; lose all 20 and it’s over.
+        </li>
+        <li>
+          <b>Spend.</b> Stopping escapes earns compute. Build more, and tap a guardrail to upgrade it.
+        </li>
+      </ol>
       <ul className={s.rules}>
         {KINDS.map((k) => (
           <li key={k}>
@@ -1486,18 +1551,18 @@ function Intro({ best, onStart }: { best: number; onStart: () => void }) {
               <TowerGlyph kind={k} />
             </svg>
             <span>
-              <b style={{ color: TOWERS[k].colour }}>{TOWERS[k].name}</b> {TOWERS[k].blurb}
+              <b style={{ color: TOWERS[k].colour }}>{TOWERS[k].short}</b> {TOWERS[k].cost} · {TOWERS[k].blurb}
             </span>
           </li>
         ))}
       </ul>
       <p className={s.twist}>
-        <b>It learns.</b> From wave 3 it resists whichever guardrail stopped it most. Mix them up.
+        <b>It learns.</b> From wave 3 it gets resistant to whichever guardrail stopped it most, so mix them up.
       </p>
       <button type="button" className={s.go} onClick={onStart}>
         Open the lab
       </button>
-      <p className={s.small}>Space to start{best > 0 ? ` · your best: ${best.toLocaleString()}` : ''}</p>
+      <p className={s.small}>Space to start · keys 1–4 pick a guardrail{best > 0 ? ` · your best: ${best.toLocaleString()}` : ''}</p>
     </section>
   );
 }
