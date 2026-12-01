@@ -36,8 +36,24 @@ const COMPANIES: Company[] = [
     about: 'A study app for students. Yes, the one from Sprint Planner.',
     price: 24,
     vol: 0.01,
-    good: ['Cram hits a million students during finals', 'Cram signs a deal with 40 universities'],
-    bad: ['Cram app crashes on the night before exams', 'Students find a free Cram clone'],
+    good: [
+      'Cram hits a million students during finals',
+      'Cram signs a deal with {n} universities',
+      'Cram’s new flashcard AI goes viral on campus',
+      'Teachers vote Cram the best study tool of the year',
+      'Cram launches in {city} and tops the app charts',
+      'Cram study streaks feature doubles daily users',
+      'A school district rolls Cram out to every student',
+    ],
+    bad: [
+      'Cram app crashes the night before exams',
+      'Students find a free Cram clone',
+      'Cram accidentally emails every user’s grades to everyone',
+      'Summer break: Cram usage drops {pct}',
+      'A university bans Cram during exams',
+      'Cram’s AI tutor gives confidently wrong answers',
+      'Cram loses its biggest school contract to {rival}',
+    ],
   },
   {
     ticker: 'GPUX',
@@ -45,8 +61,22 @@ const COMPANIES: Company[] = [
     about: 'Rents out graphics cards to AI labs. Very hyped.',
     price: 138,
     vol: 0.017,
-    good: ['AI lab pre-orders every GPUX chip for a year', 'GPUX unveils a chip twice as fast'],
-    bad: ['GPUX data centre floods', 'A rival chip beats GPUX in benchmarks'],
+    good: [
+      'An AI lab pre-orders every GPUX chip for a year',
+      'GPUX unveils a chip twice as fast as the last one',
+      'GPUX opens a giant new data centre in {city}',
+      'Every big AI model this year trained on GPUX',
+      'GPUX demand outstrips supply for the {nth} quarter running',
+      'GPUX wins a ${n} billion cloud contract',
+    ],
+    bad: [
+      'GPUX data centre floods',
+      'A rival chip beats GPUX in benchmarks',
+      'GPUX chips found to overheat under load',
+      'AI labs say they need {pct} fewer GPUs than planned',
+      'Export rules block GPUX sales to {n} countries',
+      'GPUX’s biggest customer starts making its own chips',
+    ],
   },
   {
     ticker: 'BEAN',
@@ -54,8 +84,22 @@ const COMPANIES: Company[] = [
     about: 'A coffee chain. Usually calm. Usually.',
     price: 42,
     vol: 0.006,
-    good: ['Bean There’s new cold brew sells out nationwide', 'Bean There opens 300 new cafés'],
-    bad: ['Coffee bean prices double overnight', 'Bean There baristas go on strike'],
+    good: [
+      'Bean There’s new cold brew sells out nationwide',
+      'Bean There opens {n} new cafés',
+      'Bean There’s pumpkin latte returns early',
+      'Bean There loyalty app passes 10 million members',
+      'Bean There lands a deal to serve coffee on {partner}',
+      'A celebrity is photographed holding a Bean There cup',
+    ],
+    bad: [
+      'Coffee bean prices double overnight',
+      'Bean There baristas go on strike',
+      'Health inspectors close {n} Bean There cafés',
+      'Bean There’s new oat milk recipe is a flop',
+      'A viral video shows a Bean There latte made with tap water',
+      '{rival} opens a café next to every Bean There',
+    ],
   },
   {
     ticker: 'MOON',
@@ -63,8 +107,22 @@ const COMPANIES: Company[] = [
     about: 'Space start-up. Either the moon or the ground.',
     price: 9,
     vol: 0.022,
-    good: ['Moonshot lands its rocket on the first try', 'Moonshot wins a giant space agency contract'],
-    bad: ['Moonshot rocket explodes on the launch pad', 'Moonshot delays launch “indefinitely”'],
+    good: [
+      'Moonshot lands its rocket on the first try',
+      'Moonshot wins a giant space agency contract',
+      'Moonshot sells {n} seats on its first tourist flight',
+      'Moonshot rocket reaches orbit in record time',
+      'Moonshot’s satellite internet goes live in {city}',
+      'Moonshot reuses the same rocket for the {nth} time',
+    ],
+    bad: [
+      'Moonshot rocket explodes on the launch pad',
+      'Moonshot delays launch “indefinitely”',
+      'Moonshot loses contact with its satellite',
+      'Space agency grounds Moonshot after an engine fault',
+      'Moonshot founder tweets something regrettable',
+      '{rival} undercuts Moonshot’s launch price by {pct}',
+    ],
   },
   {
     ticker: 'TOFU',
@@ -72,14 +130,152 @@ const COMPANIES: Company[] = [
     about: 'Makes kitchen robots that cook dinner.',
     price: 67,
     vol: 0.012,
-    good: ['Tofu robot wins a cooking competition', 'Tofu Robotics partners with a big grocery chain'],
-    bad: ['Tofu robot sets a test kitchen on fire', 'Tofu Robotics recalls 50,000 units'],
+    good: [
+      'Tofu robot wins a cooking competition',
+      'Tofu Robotics partners with a big grocery chain',
+      'Tofu robot learns {n} new recipes overnight',
+      'Restaurants in {city} replace line cooks with Tofu robots',
+      'Tofu Robotics cuts its robot price by half and orders soar',
+    ],
+    bad: [
+      'Tofu robot sets a test kitchen on fire',
+      'Tofu Robotics recalls {n} units',
+      'Tofu robot serves spaghetti to a man who ordered soup',
+      'Tofu robots fail a food safety test',
+      'A chefs’ union campaigns against Tofu Robotics',
+    ],
+  },
+  {
+    ticker: 'QBTL',
+    name: 'Qubit Labs',
+    about: 'Builds quantum computers. Nobody is sure what for.',
+    price: 31,
+    vol: 0.019,
+    good: [
+      'Qubit Labs runs the first useful quantum program',
+      'Qubit Labs doubles its qubit count',
+      'A bank pays Qubit Labs to model {n} million trades',
+      'Qubit Labs keeps qubits stable for a record {n} seconds',
+    ],
+    bad: [
+      'Qubit Labs’ big result could not be reproduced',
+      'A normal laptop beats Qubit Labs’ quantum computer',
+      'Qubit Labs fridge breaks; quantum computer warms up',
+      'Qubit Labs pushes its roadmap back {n} years',
+    ],
+  },
+  {
+    ticker: 'PAWZ',
+    name: 'Pawz',
+    about: 'Smart collars that tell you what your dog is thinking.',
+    price: 18,
+    vol: 0.013,
+    good: [
+      'Pawz collar translates a dog’s bark on live TV',
+      'Pawz sells out before the holidays',
+      'Vets in {city} start recommending Pawz',
+      'Pawz launches a cat version; preorders crash the site',
+    ],
+    bad: [
+      'Pawz collar tells an owner their dog “hates Mondays”, sparks lawsuits',
+      'Pawz battery recall hits {n} collars',
+      'Study finds Pawz translations are mostly guesses',
+      'Dogs everywhere chew through Pawz collars',
+    ],
+  },
+  {
+    ticker: 'VOLT',
+    name: 'Voltwheel',
+    about: 'Electric scooters you rent with your phone.',
+    price: 12,
+    vol: 0.015,
+    good: [
+      'Voltwheel wins the scooter contract for {city}',
+      'Voltwheel finally turns a profit',
+      'Voltwheel’s new scooter goes {pct} further on a charge',
+      'Commuters in {n} cities switch to Voltwheel',
+    ],
+    bad: [
+      '{city} bans rental scooters from its streets',
+      'Hundreds of Voltwheel scooters found in a river',
+      'Voltwheel app outage strands riders across {city}',
+      'Voltwheel’s battery supplier raises prices {pct}',
+    ],
   },
 ];
-const GOOD = ['{name} beats earnings expectations', 'Analysts upgrade {ticker} to Buy', '{name} announces a share buyback', '{name} raises its forecast'];
-const BAD = ['{name} misses earnings', '{name} CEO resigns suddenly', 'Regulators open a probe into {name}', 'Analysts downgrade {ticker} to Sell'];
-const RUMOURS_UP = ['Rumour: {name} is about to be acquired', 'Rumour: a tech giant wants to buy {ticker}'];
-const RUMOURS_DOWN = ['Rumour: {name} is running out of cash', 'Rumour: {name} cooked its books'];
+
+/* headlines any company can get; {placeholders} are filled with something new each time */
+const GOOD = [
+  '{name} beats earnings by {pct}',
+  '{name} revenue jumps {pct} this quarter',
+  'Analysts at {bank} upgrade {ticker} to Buy',
+  '{name} announces a ${n} billion share buyback',
+  '{name} raises its forecast for the year',
+  '{name} signs a deal with {partner}',
+  '{name} expands into {city}',
+  '{name} wins its lawsuit against {rival}',
+  'Star investor {investor} buys a big stake in {ticker}',
+  '{rival} shuts down and its customers flock to {name}',
+  '{name} poaches a top executive from {rival}',
+  'Short sellers give up on {ticker}',
+  '{ticker} added to a major stock index',
+];
+const BAD = [
+  '{name} misses earnings by {pct}',
+  '{name} revenue falls {pct}',
+  'Analysts at {bank} downgrade {ticker} to Sell',
+  '{name} CEO resigns with immediate effect',
+  'Regulators open a probe into {name}',
+  '{name} cuts its forecast for the year',
+  '{name} loses its biggest customer to {rival}',
+  '{name} hit by a data breach',
+  '{name} delays its next product by {n} months',
+  '{rival} launches a cheaper copy of {name}',
+  'Star investor {investor} dumps all of {ticker}',
+  '{name} CFO quits after {n} weeks',
+  'Short seller {investor} publishes a report on {ticker}',
+];
+const RUMOURS_UP = [
+  'Rumour: {name} is about to be acquired',
+  'Rumour: {partner} wants to buy {ticker}',
+  'Rumour: {name} will beat earnings by a mile',
+  'Rumour: {investor} is quietly buying {ticker}',
+  'Rumour: {name} has a secret new product',
+];
+const RUMOURS_DOWN = [
+  'Rumour: {name} is running out of cash',
+  'Rumour: {name} cooked its books',
+  'Rumour: {name} CEO about to quit',
+  'Rumour: regulators are about to fine {name}',
+  'Rumour: {name} is losing its biggest customer',
+];
+const DENIALS = [
+  'Update: {name} denies it. The rumour was false.',
+  'Update: the source retracts the {ticker} story',
+  'Update: {name} calls the report “completely made up”',
+  'Update: false alarm on {ticker}',
+];
+const BANKS = ['Goldfinch & Co', 'Hedgehog Capital', 'Bramble Securities', 'Northpoint Research', 'Lantern Partners', 'Quill Brothers'];
+const INVESTORS = ['Margo Vance', 'Dex Ormond', 'Priya Calder', 'Hugo Brandt', 'Sela Okafor', 'Rita Quon'];
+const PARTNERS = ['a major airline', 'three hospital chains', 'the national rail service', 'a giant retailer', 'a top university', 'a big tech company', 'a car maker'];
+const CITIES = ['Tokyo', 'Berlin', 'São Paulo', 'Toronto', 'Lagos', 'Seoul', 'Mumbai', 'Mexico City', 'Sydney', 'Nairobi', 'Paris'];
+const RIVALS = ['Acme Labs', 'Brightside', 'Kettle & Co', 'Northwind', 'Pinecone', 'Skylark'];
+const NTH = ['third', 'fourth', 'fifth', 'sixth'];
+
+const pickOne = <T,>(l: readonly T[]) => l[Math.floor(Math.random() * l.length)];
+/** fills a template with this company and fresh random details */
+const fill = (tpl: string, co: Company) =>
+  tpl
+    .replaceAll('{name}', co.name)
+    .replaceAll('{ticker}', co.ticker)
+    .replaceAll('{pct}', `${8 + Math.floor(Math.random() * 35)}%`)
+    .replaceAll('{n}', String([2, 3, 4, 5, 6, 8, 12, 20, 40, 50, 120, 300][Math.floor(Math.random() * 12)]))
+    .replaceAll('{bank}', pickOne(BANKS))
+    .replaceAll('{investor}', pickOne(INVESTORS))
+    .replaceAll('{partner}', pickOne(PARTNERS))
+    .replaceAll('{city}', pickOne(CITIES))
+    .replaceAll('{rival}', pickOne(RIVALS))
+    .replaceAll('{nth}', pickOne(NTH));
 
 type Side = 'flat' | 'long' | 'short';
 type Candle = { o: number; h: number; l: number; c: number };
@@ -110,6 +306,8 @@ interface Sim {
   news: Headline[];
   nextNews: number;
   fakes: { at: number; text: string; mu: number }[];
+  /** headline templates already used this round */
+  used: Set<string>;
   n: number;
   lo: number;
   hi: number;
@@ -117,7 +315,6 @@ interface Sim {
   toast: { text: string; tone: 'up' | 'down' | 'info'; at: number } | null;
 }
 const equity = (sm: Sim) => sm.cash + sm.shares * sm.price;
-const fill = (tpl: string, co: Company) => tpl.replaceAll('{name}', co.name).replaceAll('{ticker}', co.ticker);
 const pick = <T,>(l: readonly T[]) => l[Math.floor(Math.random() * l.length)];
 const gauss = () => {
   let u = 0;
@@ -158,6 +355,7 @@ function freshSim(co: Company): Sim {
     news: [],
     nextNews: 3 + Math.random() * 2,
     fakes: [],
+    used: new Set(),
     n: 0,
     lo: price * 0.97,
     hi: price * 1.03,
@@ -317,16 +515,27 @@ export function MarketMinute() {
         const dir = Math.random() < 0.5 ? 1 : -1;
         let text: string;
         let tone: Headline['tone'];
-        const size = 0.016 + Math.random() * 0.016;
+        const breaking = r >= 0.3 && Math.random() < 0.15;
+        const size = (0.016 + Math.random() * 0.016) * (breaking ? 1.8 : 1);
+        /** a template nobody has seen yet this round */
+        const fresh = (pool: string[]) => {
+          const left = pool.filter((x) => !sm.used.has(x));
+          const tpl = pick(left.length ? left : pool);
+          sm.used.add(tpl);
+          return fill(tpl, co2);
+        };
         if (r < 0.3) {
-          text = fill(pick(dir > 0 ? RUMOURS_UP : RUMOURS_DOWN), co2);
+          text = fresh(dir > 0 ? RUMOURS_UP : RUMOURS_DOWN);
           tone = 'rumour';
           const fake = Math.random() < 0.5;
           sm.moves.push({ at: sm.t + 0.7, until: sm.t + 2.6, mu: dir * size * 0.9, jump: dir * size * 0.6, done: false });
-          if (fake) sm.fakes.push({ at: sm.t + 3.2 + Math.random(), text: `Update: ${co2.name} denies it. The rumour was false.`, mu: -dir * size * 1.1 });
+          if (fake) sm.fakes.push({ at: sm.t + 3.2 + Math.random(), text: fresh(DENIALS), mu: -dir * size * 1.1 });
         } else {
-          const pool = dir > 0 ? (Math.random() < 0.5 ? co2.good : GOOD) : Math.random() < 0.5 ? co2.bad : BAD;
-          text = fill(pick(pool), co2);
+          // the company's own stories first, then the general ones
+          const own = dir > 0 ? co2.good : co2.bad;
+          const general = dir > 0 ? GOOD : BAD;
+          const ownLeft = own.filter((x) => !sm.used.has(x)).length;
+          text = (breaking ? 'BREAKING: ' : '') + fresh(ownLeft && Math.random() < 0.6 ? own : general);
           tone = dir > 0 ? 'good' : 'bad';
           sm.moves.push({ at: sm.t + 0.7, until: sm.t + 3.4, mu: dir * size, jump: dir * size * 0.8, done: false });
         }
