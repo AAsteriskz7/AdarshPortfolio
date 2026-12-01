@@ -217,7 +217,7 @@ export function JailbreakInvaders() {
   const [phase, setPhase] = useState<Phase>('intro');
   const [hud, setHud] = useState<Hud>(() => hudOf(freshSim(800, 600)));
   const [banner, setBanner] = useState<{ id: number; title: string; sub: string } | null>(null);
-  const [muted, setMute] = useState(false);
+  const [muted, setMute] = useState(true);
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [final, setFinal] = useState<{ score: number; level: number; stats: Sim['stats'] } | null>(null);

@@ -1,5 +1,6 @@
 /* Tiny synthesized sound effects for the arcade games: no audio files, just WebAudio blips.
-   Muting is remembered per visitor (localStorage 'arcade-muted'). Sounds only start after the
+   Sound is off until a visitor turns it on; the choice is remembered (localStorage 'arcade-muted').
+   Sounds only start after the
    player has interacted with the page, as browsers require. */
 
 export type Sfx = 'shoot' | 'hit' | 'kill' | 'boom' | 'bad' | 'coin' | 'power' | 'wave' | 'zap' | 'build' | 'click' | 'win';
@@ -10,9 +11,10 @@ const lastAt: Partial<Record<Sfx, number>> = {};
 
 export function isMuted(): boolean {
   try {
-    return localStorage.getItem('arcade-muted') === '1';
+    // off until the visitor turns it on
+    return localStorage.getItem('arcade-muted') !== '0';
   } catch {
-    return false;
+    return true;
   }
 }
 export function setMuted(m: boolean) {

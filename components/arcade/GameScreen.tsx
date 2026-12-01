@@ -8,12 +8,14 @@ import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { GAMES } from '@/data/games';
 import { DarkroomDevelop } from './games/DarkroomDevelop';
+import { FocusPull } from './games/FocusPull';
 import { HallucinationHunt } from './games/HallucinationHunt';
 import { JailbreakInvaders } from './games/JailbreakInvaders';
 import { LatencyBudget } from './games/LatencyBudget';
 import { MarketMinute } from './games/MarketMinute';
 import { SandboxBreakout } from './games/SandboxBreakout';
 import { SprintPlanner } from './games/SprintPlanner';
+import { TypeTest } from './games/TypeTest';
 import s from './GameScreen.module.css';
 
 const PLAY: Record<string, () => React.ReactNode> = {
@@ -24,6 +26,8 @@ const PLAY: Record<string, () => React.ReactNode> = {
   'jailbreak-invaders': () => <JailbreakInvaders />,
   'market-minute': () => <MarketMinute />,
   'latency-budget': () => <LatencyBudget />,
+  'focus-pull': () => <FocusPull />,
+  'type-test': () => <TypeTest />,
 };
 
 const SMALL = '(max-width: 700px)';

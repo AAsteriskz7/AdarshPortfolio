@@ -32,7 +32,7 @@ export const GAMES: Game[] = [
   { id: 'founder-mode', title: 'Founder Mode', tagline: '$50k and twelve months to find product-market fit.', category: 'product', status: 'soon' },
   { id: 'sprint-planner', title: 'Sprint Planner', tagline: 'Too many tickets, not enough sprint. Ship what users want.', category: 'product', status: 'live' },
   { id: 'darkroom-develop', title: 'Darkroom Develop', tagline: 'Pull the print at the perfect moment. Real photos, real tray.', category: 'photo', status: 'live' },
-  { id: 'focus-pull', title: 'Focus Pull', tagline: 'Turn the ring until it’s sharp, then guess where it was shot.', category: 'photo', status: 'soon' },
-  { id: 'type-test', title: 'Type Test', tagline: 'Type lines from my projects and posts. How fast are you, really?', category: 'classics', endless: true, status: 'soon' },
+  { id: 'focus-pull', title: 'Focus Pull', tagline: 'Turn the ring until it’s sharp, then guess where it was shot.', category: 'photo', status: 'live' },
+  { id: 'type-test', title: 'Type Test', tagline: 'Thirty seconds of lines about my projects. Race your own ghost.', category: 'classics', status: 'live' },
   { id: 'bug-sweep', title: 'Bug Sweep', tagline: 'Number clues, hidden bugs. Clear the board without shipping one.', category: 'classics', status: 'soon' },
 ];

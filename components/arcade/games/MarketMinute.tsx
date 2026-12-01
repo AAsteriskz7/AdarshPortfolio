@@ -400,7 +400,7 @@ export function MarketMinute() {
   const [result, setResult] = useState<Result | null>(null);
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
-  const [muted, setMute] = useState(false);
+  const [muted, setMute] = useState(true);
   const sim = useRef<Sim>(freshSim(COMPANIES[0]));
   const canvas = useRef<HTMLCanvasElement>(null);
   const board = useRef<HTMLElement>(null);
