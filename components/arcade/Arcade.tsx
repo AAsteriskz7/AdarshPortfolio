@@ -100,7 +100,7 @@ function Hero({ className }: { className: string }) {
         if (!r) return;
         const cx = r.left + r.width / 2;
         const ax = e.clientX - cx;
-        setLook({ dx: 0, dy: 0, lean: Math.max(-1, Math.min(1, ax / 400)) * 0.5 });
+        setLook({ dx: Math.abs(ax) < 120 ? 0 : Math.sign(ax) * 0.4, dy: 0, lean: Math.max(-1, Math.min(1, ax / 400)) * 0.5 });
       });
     };
     window.addEventListener('pointermove', onMove);
