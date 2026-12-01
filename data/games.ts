@@ -22,6 +22,8 @@ export interface Game {
 }
 
 export const GAMES: Game[] = [
+  { id: 'sandbox-breakout', title: 'Sandbox Breakout', tagline: 'Tower defense against an AI that learns your guardrails.', category: 'ai', endless: true, status: 'live' },
+  { id: 'jailbreak-invaders', title: 'Jailbreak Invaders', tagline: 'Shoot the jailbreaks raining on the model. Let the real questions land.', category: 'ai', endless: true, status: 'live' },
   { id: 'hallucination-hunt', title: 'Hallucination Hunt', tagline: 'True facts about me, or a model making things up? Call it.', category: 'ai', status: 'live' },
   { id: 'market-minute', title: 'Market Minute', tagline: 'Sixty seconds, ten grand of pretend money, one random market.', category: 'markets', status: 'soon' },
   { id: 'latency-budget', title: 'Latency Budget', tagline: 'Get the order out in under 50ms without dropping reliability.', category: 'markets', status: 'soon' },

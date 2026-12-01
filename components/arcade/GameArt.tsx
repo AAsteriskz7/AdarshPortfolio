@@ -14,6 +14,26 @@ export function GameArt({ id, className }: { id: string; className?: string }) {
 }
 
 const ART: Record<string, React.ReactNode> = {
+  'sandbox-breakout': (
+    <>
+      <rect x="40" y="22" width="80" height="56" rx="3" strokeDasharray="6 4" />
+      <circle cx="80" cy="50" r="7" fill={B} stroke="none" />
+      <path d="M87 50h28l10-12h22" stroke={B} strokeDasharray="3 4" />
+      <rect x="112" y="30" width="10" height="10" rx="2" fill={A} stroke="none" />
+      <rect x="38" y="58" width="10" height="10" rx="2" fill={A} stroke="none" />
+      <path d="M14 86h132" opacity="0.35" />
+    </>
+  ),
+  'jailbreak-invaders': (
+    <>
+      {[30, 62, 94, 126].map((x, i) => (
+        <path key={x} d={`M${x - 9} ${26 + (i % 2) * 8}h18v8h-4v4h-10v-4h-4z`} fill={i === 2 ? A : 'currentColor'} fillOpacity={i === 2 ? 1 : 0.5} stroke="none" />
+      ))}
+      <path d="M94 46v24" stroke={B} strokeWidth="3" />
+      <path d="M84 88l10-14 10 14z" fill={B} stroke="none" />
+      <path d="M14 92h132" opacity="0.35" />
+    </>
+  ),
   'hallucination-hunt': (
     <>
       <path d="M20 20h120a6 6 0 0 1 6 6v38a6 6 0 0 1-6 6H62l-16 14v-14H20a6 6 0 0 1-6-6V26a6 6 0 0 1 6-6z" />
