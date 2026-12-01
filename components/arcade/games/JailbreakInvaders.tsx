@@ -366,7 +366,8 @@ export function JailbreakInvaders() {
       sm.cd = target !== undefined ? 0.1 : beam ? 0.14 : 0.19;
       const y = sm.H - 50;
       sm.shots.push({ x: sm.shipX, y, py: y, pierce: beam && target === undefined, hit: [], target });
-      if (sm.powers.triple > 0) {
+      // triple shot only spreads straight shots; a click hits the prompt you clicked and nothing else
+      if (sm.powers.triple > 0 && target === undefined) {
         sm.shots.push({ x: sm.shipX - 16, y: y + 6, py: y + 6, pierce: beam, hit: [] });
         sm.shots.push({ x: sm.shipX + 16, y: y + 6, py: y + 6, pierce: beam, hit: [] });
       }
@@ -689,7 +690,7 @@ export function JailbreakInvaders() {
     const r = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
-    const pad = e.pointerType === 'mouse' ? 6 : 14;
+    const pad = e.pointerType === 'mouse' ? 12 : 22;
     let best: { id: number; d: number } | null = null;
     for (const p of sim.current.prompts) {
       if (Math.abs(x - p.x) > p.w / 2 + pad || Math.abs(y - p.y) > 13 + pad) continue;
@@ -707,10 +708,11 @@ export function JailbreakInvaders() {
     e.preventDefault();
     const sm = sim.current;
     const p = promptAt(e);
+    // a click on empty space only moves the ship: it never sprays a shot into whatever is above
     const x = p ? p.x : xOf(e);
     if (e.pointerType !== 'mouse') sm.shipX = x;
     sm.targetX = x;
-    fireRef.current?.(p?.id);
+    if (p) fireRef.current?.(p.id);
   };
 
   return (
@@ -994,7 +996,7 @@ function Intro({ best, onStart }: { best: number; onStart: () => void }) {
         Start
       </button>
       <p className={s.small}>
-        Click a prompt to block it · or move with the mouse/arrows and shoot with Space{best > 0 ? ` · best ${best.toLocaleString()}` : ''}
+        Click a prompt to block it · or ← → and Space to shoot straight up{best > 0 ? ` · best ${best.toLocaleString()}` : ''}
       </p>
     </section>
   );
