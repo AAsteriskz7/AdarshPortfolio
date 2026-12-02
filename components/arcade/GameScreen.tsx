@@ -7,7 +7,9 @@
 import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { GAMES } from '@/data/games';
+import { BugSweep } from './games/BugSweep';
 import { DarkroomDevelop } from './games/DarkroomDevelop';
+import { FounderMode } from './games/FounderMode';
 import { FocusPull } from './games/FocusPull';
 import { HallucinationHunt } from './games/HallucinationHunt';
 import { JailbreakInvaders } from './games/JailbreakInvaders';
@@ -28,6 +30,8 @@ const PLAY: Record<string, () => React.ReactNode> = {
   'latency-budget': () => <LatencyBudget />,
   'focus-pull': () => <FocusPull />,
   'type-test': () => <TypeTest />,
+  'founder-mode': () => <FounderMode />,
+  'bug-sweep': () => <BugSweep />,
 };
 
 const SMALL = '(max-width: 700px)';

@@ -29,10 +29,10 @@ export const GAMES: Game[] = [
   { id: 'hallucination-hunt', title: 'Hallucination Hunt', tagline: 'True facts about me, or a model making things up? Call it.', category: 'ai', status: 'live' },
   { id: 'market-minute', title: 'Market Minute', tagline: 'Sixty seconds, ten grand of pretend money, one random market.', category: 'markets', status: 'live' },
   { id: 'latency-budget', title: 'Latency Budget', tagline: 'Get the order out in under 50ms without dropping reliability.', category: 'markets', status: 'live' },
-  { id: 'founder-mode', title: 'Founder Mode', tagline: '$50k and twelve months to find product-market fit.', category: 'product', status: 'soon' },
+  { id: 'founder-mode', title: 'Founder Mode', tagline: '$50k and twelve months to find product-market fit.', category: 'product', status: 'live' },
   { id: 'sprint-planner', title: 'Sprint Planner', tagline: 'Too many tickets, not enough sprint. Ship what users want.', category: 'product', status: 'live' },
   { id: 'darkroom-develop', title: 'Darkroom Develop', tagline: 'Pull the print at the perfect moment. Real photos, real tray.', category: 'photo', status: 'live' },
   { id: 'focus-pull', title: 'Focus Pull', tagline: 'Turn the ring until it’s sharp, then guess where it was shot.', category: 'photo', status: 'live' },
   { id: 'type-test', title: 'Type Test', tagline: 'Thirty seconds of lines about my projects. Race your own ghost.', category: 'classics', status: 'live' },
-  { id: 'bug-sweep', title: 'Bug Sweep', tagline: 'Number clues, hidden bugs. Clear the board without shipping one.', category: 'classics', status: 'soon' },
+  { id: 'bug-sweep', title: 'Bug Sweep', tagline: 'Number clues, hidden bugs. Clear the board without shipping one.', category: 'classics', status: 'live' },
 ];
