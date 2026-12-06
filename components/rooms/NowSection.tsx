@@ -4,8 +4,7 @@
    The screen pins and you fly down a 3D tunnel whose floor, ceiling and walls are made of the
    item names in their pillar colours; each item gets its own stretch of tunnel, and its details
    sit at the centre. Scroll-driven, so scrubbing back flies you out again.
-   CONTENT IS PROVISIONAL: the AISI ops role and the lab project are placeholders until
-   Adarsh sends the details; they are labelled as such on the page. */
+   Items below are kept in step with data/profile.ts by hand. */
 
 import { useEffect, useRef, type CSSProperties } from 'react';
 import type { PillarLens } from './PillarPicker';
@@ -32,28 +31,37 @@ const COLOR: Record<Lane, string> = { swe: '#6e8bff', safety: '#b26bff', product
 
 export const ITEMS: NowItem[] = [
   {
+    id: 'empire-center',
+    kind: 'Role',
+    name: 'Empire Center',
+    short: 'Empire',
+    line: 'Policy data, through Stand Together’s KIP',
+    since: 'Starting next semester',
+    status: 'Next',
+    blurb: 'Joining Empire Center next semester for policy data work, as part of Stand Together’s KIP programme.',
+    lenses: ['product'],
+  },
+  {
+    id: 'aisrl',
+    kind: 'Role',
+    name: 'AI Security Research Lab',
+    short: 'AISRL',
+    line: 'Project lead & technical PM',
+    since: 'Since Oct 2026',
+    status: 'Now',
+    blurb: 'Leading the lab’s public, hands-on AI security course: 37 submodules, built by 5 contributors.',
+    lenses: ['safety', 'product'],
+  },
+  {
     id: 'aisi-ops',
     kind: 'Role',
     name: 'AI Safety Initiative',
     short: 'AISI',
     line: 'Operations team, Georgia Tech',
-    since: 'Placeholder date',
+    since: 'Since Aug 2026',
     status: 'Now',
-    blurb: 'Placeholder: what you do on the AISI GT operations team goes here once you send it.',
+    blurb: 'Running weekly operations and events, including an AI safety sprint hackathon with Apart Research.',
     lenses: ['safety'],
-    placeholder: true,
-  },
-  {
-    id: 'safety-lab',
-    kind: 'Project',
-    name: 'AI Safety Lab project',
-    short: 'Lab',
-    line: 'Project lead',
-    since: 'Placeholder date',
-    status: 'Now',
-    blurb: 'Placeholder: the project name and a line on what it is about go here once you send them.',
-    lenses: ['safety', 'swe'],
-    placeholder: true,
   },
   {
     id: 'handshake-ai',
