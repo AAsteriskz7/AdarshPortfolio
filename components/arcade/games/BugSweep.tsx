@@ -333,95 +333,162 @@ export function BugSweep() {
         )}
 
         {phase !== 'intro' && cells.length > 0 && (
-          <section className={s.editor}>
-            <div className={s.tabs}>
-              {LEVELS.map((g, k) => (
-                <span key={g.name} data-on={k === level ? '' : undefined} data-done={k < level || (k === level && (phase === 'won' || phase === 'done')) ? '' : undefined}>
-                  release-{g.name}
-                </span>
-              ))}
-            </div>
-            <div className={s.status}>
-              <span>
-                <b>{L.bugs - flags}</b> bugs left
+          <section className={s.editor} data-state={phase}>
+            <div className={s.titlebar}>
+              <span className={s.dots} aria-hidden>
+                <i />
+                <i />
+                <i />
               </span>
-              <span>{started ? `${Math.floor(time)}s` : 'first click is safe'}</span>
+              <span>bug-sweep — release-{L.name}</span>
             </div>
-            <div className={s.gridWrap}>
-              <div className={s.grid} style={{ gridTemplateColumns: `repeat(${L.cols}, 1fr)` }} data-tool={tool !== 'none' ? '' : undefined} onContextMenu={(e) => e.preventDefault()}>
-                {cells.map((c, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    className={s.cell}
-                    data-open={c.open ? '' : undefined}
-                    data-flag={c.flag ? '' : undefined}
-                    data-bug={c.open && c.bug ? '' : undefined}
-                    data-boom={boom === i ? '' : undefined}
-                    data-n={c.open && !c.bug ? c.n : undefined}
-                    onClick={(e) => onCell(i, e)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      if (!press.current) toggleFlag(i);
-                    }}
-                    onPointerDown={(e) => onDown(i, e)}
-                    onPointerUp={onUp}
-                    onPointerLeave={onUp}
-                    aria-label={c.open ? (c.bug ? 'bug' : `${c.n} bugs nearby`) : c.flag ? 'marked as buggy' : 'unopened file'}
-                  >
-                    {c.open ? (c.bug ? <Bug /> : c.n || '') : c.flag ? <Bug /> : c.probed !== null ? <i className={s.probe}>{c.probed}</i> : <span className={s.ext}>.{c.ext}</span>}
+            <div className={s.body}>
+              <aside className={s.side}>
+                <p className={s.sideHead}>Explorer</p>
+                <ul className={s.releases}>
+                  {LEVELS.map((g, k) => {
+                    const done = k < level || (k === level && (phase === 'won' || phase === 'done'));
+                    const failed = k === level && phase === 'lost';
+                    return (
+                      <li key={g.name} data-on={k === level ? '' : undefined}>
+                        <span className={s.relIcon} data-state={done ? 'done' : failed ? 'failed' : k === level ? 'on' : 'todo'}>
+                          {done ? '✓' : failed ? '✗' : k === level ? '›' : '·'}
+                        </span>
+                        release-{g.name}
+                        <em>
+                          {g.cols}×{g.rows}
+                        </em>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className={s.sideHead}>Problems</p>
+                <div className={s.problems}>
+                  <b>{Math.max(0, L.bugs - flags)}</b>
+                  <span>bugs left to find</span>
+                </div>
+                <p className={s.sideHead}>Tools</p>
+                <div className={s.tools}>
+                  <button type="button" aria-pressed={flagMode} onClick={() => setFlagMode((f) => !f)} disabled={phase !== 'play'}>
+                    <b>
+                      <Bug /> Mark bugs
+                    </b>
+                    <span>{flagMode ? 'On: taps mark' : 'Right-click, or F'}</span>
                   </button>
-                ))}
+                  <button type="button" aria-pressed={tool === 'tests'} disabled={!tests || !started || phase !== 'play'} onClick={() => setTool((x) => (x === 'tests' ? 'none' : 'tests'))}>
+                    <b>▶ Run tests</b>
+                    <span>{tool === 'tests' ? 'Pick a file' : `Bugs in a 3×3 · ${tests} left`}</span>
+                  </button>
+                  <button type="button" disabled={!lints || !started || phase !== 'play'} onClick={lint}>
+                    <b>✦ Linter</b>
+                    <span>Opens a clean file · {lints} left</span>
+                  </button>
+                </div>
+              </aside>
+
+              <div className={s.main}>
+                <div className={s.tabs}>
+                  <span data-on="">
+                    <i className={s.tabDot} /> codebase.{L.name}
+                  </span>
+                </div>
+                <div className={s.gridArea}>
+                  <div className={s.gutter} style={{ gridTemplateRows: `repeat(${L.rows}, minmax(0, 1fr))` }} aria-hidden>
+                    {Array.from({ length: L.rows }, (_, r) => (
+                      <span key={r}>{r + 1}</span>
+                    ))}
+                  </div>
+                  <div
+                    className={s.grid}
+                    style={{ gridTemplateColumns: `repeat(${L.cols}, minmax(0, 1fr))`, ['--cols' as string]: L.cols, ['--rows' as string]: L.rows }}
+                    data-tool={tool !== 'none' ? '' : undefined}
+                    data-flagmode={flagMode ? '' : undefined}
+                    onContextMenu={(e) => e.preventDefault()}
+                  >
+                    {cells.map((c, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        className={s.cell}
+                        data-open={c.open ? '' : undefined}
+                        data-flag={c.flag ? '' : undefined}
+                        data-bug={c.open && c.bug ? '' : undefined}
+                        data-boom={boom === i ? '' : undefined}
+                        data-n={c.open && !c.bug ? c.n : undefined}
+                        data-ext={c.ext}
+                        onClick={(e) => onCell(i, e)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          if (!press.current) toggleFlag(i);
+                        }}
+                        onPointerDown={(e) => onDown(i, e)}
+                        onPointerUp={onUp}
+                        onPointerLeave={onUp}
+                        aria-label={c.open ? (c.bug ? 'bug' : `${c.n} bugs nearby`) : c.flag ? 'marked as buggy' : `unopened .${c.ext} file`}
+                      >
+                        {c.open ? (
+                          c.bug ? (
+                            <Bug />
+                          ) : (
+                            c.n || ''
+                          )
+                        ) : c.flag ? (
+                          <Bug />
+                        ) : c.probed !== null ? (
+                          <i className={s.probe}>{c.probed}</i>
+                        ) : (
+                          <span className={s.ext}>{c.ext}</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {phase !== 'play' && (
+                  <div className={s.terminal} data-kind={phase}>
+                    <p className={s.termHead}>Terminal</p>
+                    <p className={s.cmd}>$ npm test -- release-{L.name}</p>
+                    {phase === 'lost' && (
+                      <>
+                        <p className={s.fail}>✗ 1 failing: a bug shipped to production</p>
+                        <p className={s.out}>
+                          Final score {score.toLocaleString()} · {rankFor(score)}
+                        </p>
+                      </>
+                    )}
+                    {phase === 'won' && lastLevel && (
+                      <>
+                        <p className={s.pass}>
+                          ✓ all checks passed · {L.bugs} bugs found in {Math.round(lastLevel.secs)}s
+                        </p>
+                        <p className={s.out}>+{lastLevel.points.toLocaleString()} points (unused tools count too)</p>
+                      </>
+                    )}
+                    {phase === 'done' && (
+                      <>
+                        <p className={s.pass}>✓ every release shipped clean</p>
+                        <p className={s.out}>
+                          {rankFor(score)} · {score.toLocaleString()} points{record ? ' · new best' : ''}
+                        </p>
+                      </>
+                    )}
+                    <button type="button" className={s.go} onClick={() => (phase === 'won' ? load(level + 1) : start())}>
+                      {phase === 'won' ? `git checkout ${LEVELS[level + 1].name}` : 'Start over from v1.0'}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
-            {phase === 'play' && (
-              <div className={s.tools}>
-                <button type="button" aria-pressed={flagMode} onClick={() => setFlagMode((f) => !f)}>
-                  <b>Mark bugs</b>
-                  <span>{flagMode ? 'on · tap marks' : 'off · F'}</span>
-                </button>
-                <button type="button" aria-pressed={tool === 'tests'} disabled={!tests || !started} onClick={() => setTool((x) => (x === 'tests' ? 'none' : 'tests'))}>
-                  <b>Run tests · {tests}</b>
-                  <span>{tool === 'tests' ? 'pick a file' : 'bugs in a 3×3 · T'}</span>
-                </button>
-                <button type="button" disabled={!lints || !started} onClick={lint}>
-                  <b>Linter · {lints}</b>
-                  <span>opens a clean file · L</span>
-                </button>
-              </div>
-            )}
-            {phase !== 'play' && (
-              <div className={s.result} data-kind={phase}>
-                {phase === 'lost' && (
-                  <>
-                    <p className={s.kicker}>Build failed</p>
-                    <h2>You shipped a bug in {L.name}.</h2>
-                    <p className={s.line}>Final score {score.toLocaleString()} · {rankFor(score)}</p>
-                  </>
-                )}
-                {phase === 'won' && lastLevel && (
-                  <>
-                    <p className={s.kicker}>All tests passing</p>
-                    <h2>
-                      {L.name} shipped clean · +{lastLevel.points.toLocaleString()}
-                    </h2>
-                    <p className={s.line}>Swept in {Math.round(lastLevel.secs)}s. Unused tools count for points.</p>
-                  </>
-                )}
-                {phase === 'done' && (
-                  <>
-                    <p className={s.kicker}>Every release clean</p>
-                    <h2>{rankFor(score)}</h2>
-                    <p className={s.line}>
-                      {score.toLocaleString()} points{record ? ' · new best' : ''}
-                    </p>
-                  </>
-                )}
-                <button type="button" className={s.go} onClick={() => (phase === 'won' ? load(level + 1) : start())}>
-                  {phase === 'won' ? `git checkout ${LEVELS[level + 1].name}` : 'Start over from v1.0'}
-                </button>
-              </div>
-            )}
+            <footer className={s.statusbar}>
+              <span>⎇ release-{L.name}</span>
+              <span>
+                {phase === 'lost' ? '✗ build failed' : phase === 'play' ? `● ${Math.max(0, L.bugs - flags)} bugs` : '✓ passing'}
+              </span>
+              <span className={s.grow} />
+              <span>{flagMode ? 'MARK' : 'OPEN'}</span>
+              <span>{started ? `${Math.floor(time)}s` : 'first click is safe'}</span>
+              <span>score {score.toLocaleString()}</span>
+            </footer>
           </section>
         )}
       </main>

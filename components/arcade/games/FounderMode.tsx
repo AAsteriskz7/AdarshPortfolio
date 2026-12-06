@@ -1,11 +1,10 @@
 'use client';
 
-/* Founder Mode: $50k and twelve months to find product-market fit. Each month you get a hand of
-   cards and three hours of founder time to spend on them: talk to users, ship features, run a
-   launch, hire, raise money, cut costs or pivot. The idea itself has a hidden quality: talking to
-   users tells you how good it is, and a pivot draws a new one. Every month cash burns, users grow
-   or churn with retention, and a random event hits. Reach 100% product-market fit to win early;
-   run out of cash and it's over. Every company and number here is made up for the game. */
+/* Founder Mode: $50k and twelve months to find product-market fit. Each month you pick one of three
+   cards, and every card says exactly what it does. Build features to raise fit; talk to users first
+   and the next build counts 2.5× (they also tell you whether the idea is any good). Launch for
+   users, raise money when your numbers are good, hire to build faster, or pivot to a new idea.
+   Reach 100% fit to win; run out of cash and it's over. Everything here is made up for the game. */
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -16,114 +15,102 @@ import s from './FounderMode.module.css';
 const ID = 'founder-mode';
 const MONTHS = 12;
 const IDEAS = [
-  'a group-chat app for roommates’ chores',
-  'AI flashcards from your lecture slides',
-  'a marketplace for used lab equipment',
-  'a budgeting app for freelancers',
-  'a booking tool for barbershops',
-  'a plant-care app that reads soil sensors',
-  'an inbox for every job application you send',
-  'a study-room finder for campus libraries',
+  'a chore app for roommates',
+  'AI flashcards from lecture slides',
+  'a marketplace for used lab gear',
+  'budgeting for freelancers',
+  'booking for barbershops',
+  'a plant-care app with soil sensors',
+  'an inbox for job applications',
+  'a study-room finder for libraries',
 ];
+const pick = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
 
 interface Co {
   month: number;
   cash: number;
-  team: number;
-  burnCut: number;
+  burn: number;
   users: number;
-  retention: number;
-  insight: number;
-  /** hidden: how good the idea really is, 0.25–0.95 */
   fit: number;
+  /** hidden: how good the idea is, 0.6–1.5 (talking to users reveals it) */
+  quality: number;
+  known: boolean;
+  talked: boolean;
+  builders: number;
   idea: string;
-  pmf: number;
-  hours: number;
-  log: { month: number; text: string; tone: 'good' | 'bad' | 'info' }[];
   raised: number;
-  pivots: number;
+  log: { month: number; text: string; tone: 'good' | 'bad' | 'info' }[];
 }
-type CardId = 'talk' | 'ship' | 'launch' | 'outreach' | 'hire' | 'raise' | 'cut' | 'onboard' | 'pivot';
-interface Card {
-  id: CardId;
-  name: string;
-  cost: number;
-  what: string;
-  money?: number;
-}
-const CARDS: Record<CardId, Card> = {
-  talk: { id: 'talk', name: 'Talk to users', cost: 1, what: 'Learn what they actually want. Makes every feature better.' },
-  ship: { id: 'ship', name: 'Ship a feature', cost: 2, what: 'Raises retention, more if you’ve talked to users.' },
-  launch: { id: 'launch', name: 'Launch', cost: 1, money: 3000, what: 'Costs $3k. Lots of new users if people stick around.' },
-  outreach: { id: 'outreach', name: 'Cold outreach', cost: 1, what: 'A handful of new users, for free.' },
-  hire: { id: 'hire', name: 'Hire an engineer', cost: 1, what: '+1 hour every month, +$6k burn.' },
-  raise: { id: 'raise', name: 'Pitch investors', cost: 2, what: 'Money, if your numbers are good. Usually a no.' },
-  cut: { id: 'cut', name: 'Cut costs', cost: 1, what: 'Burn −20%. The team grumbles.' },
-  onboard: { id: 'onboard', name: 'Fix onboarding', cost: 1, what: 'A small, reliable bump to retention.' },
-  pivot: { id: 'pivot', name: 'Pivot', cost: 2, what: 'A new idea. Users and retention mostly reset.' },
-};
-const burnOf = (c: Co) => Math.round((2500 + (c.team - 1) * 6000) * (1 - c.burnCut));
-const hoursOf = (c: Co) => 3 + (c.team - 1);
-const pmfOf = (c: Co) => Math.max(0, Math.min(100, Math.round(c.retention * c.fit * 1.9 + Math.min(32, Math.sqrt(c.users) * 0.9))));
+type CardId = 'build' | 'talk' | 'launch' | 'raise' | 'hire' | 'cut' | 'pivot';
 
-/** what users say when you talk to them, depending on how good the idea really is */
-function feedback(fit: number) {
-  if (fit > 0.75) return pick(['“I’d be very sad if this went away.”', '“Can I pay for this already?”', '“I told my whole team about it.”']);
-  if (fit > 0.55) return pick(['“It’s useful. Mostly.”', '“I’d use it if it did one more thing.”', '“Nice, but not a must-have yet.”']);
-  if (fit > 0.4) return pick(['“I forgot I signed up.”', '“It’s fine? I guess?”', '“I don’t really have this problem.”']);
-  return pick(['“Why would anyone need this?”', '“I already use a spreadsheet for that.”', '“…what does it do again?”']);
+/** a card's name and the exact effect it will have right now */
+function describe(id: CardId, c: Co): { name: string; effect: string; ok: boolean } {
+  const gain = buildGain(c);
+  switch (id) {
+    case 'build':
+      return { name: 'Build a feature', effect: `+${gain}% fit${c.talked ? ' (×2.5: you talked to users)' : ''}`, ok: true };
+    case 'talk':
+      return { name: 'Talk to users', effect: c.talked ? 'Already did. Next build counts 2.5×.' : 'Next build counts 2.5×, and you learn if the idea is good', ok: !c.talked };
+    case 'launch':
+      return { name: 'Launch', effect: `−$3k, about +${launchUsers(c)} users`, ok: c.cash >= 3000 };
+    case 'raise': {
+      const odds = c.fit >= 50 ? 85 : c.fit >= 30 ? 50 : 20;
+      return { name: 'Pitch investors', effect: `${odds}% chance of +$${raiseAmount(c) / 1000}k`, ok: true };
+    }
+    case 'hire':
+      return { name: 'Hire an engineer', effect: '+$5k burn a month, every build +50%', ok: true };
+    case 'cut':
+      return { name: 'Cut costs', effect: `Burn −$1.5k a month (to $${((c.burn - 1500) / 1000).toFixed(1)}k)`, ok: c.burn > 2500 };
+    case 'pivot':
+      return { name: 'Pivot', effect: 'New idea. Fit back to 10%, users drop by half', ok: true };
+  }
 }
-const pick = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
+const buildGain = (c: Co) => Math.round(8 * c.quality * (1 + (c.builders - 1) * 0.5) * (c.talked ? 2.5 : 1));
+const launchUsers = (c: Co) => Math.round(40 + c.fit * 8);
+const raiseAmount = (c: Co) => Math.round((15000 + c.fit * 400 + c.users * 10) / 1000) * 1000;
+const monthsLeft = (c: Co) => c.cash / c.burn;
 
-type Event = { text: string; tone: 'good' | 'bad'; apply: (c: Co) => void };
-const EVENTS: Event[] = [
-  { text: 'A blog post about you goes viral.', tone: 'good', apply: (c) => (c.users += 150 + c.users * 0.4) },
-  { text: 'A competitor raises $20M and copies your landing page.', tone: 'bad', apply: (c) => (c.users *= 0.85) },
-  { text: 'Your cloud bill doubles for a month.', tone: 'bad', apply: (c) => (c.cash -= 3500) },
-  { text: 'A big customer signs a pilot.', tone: 'good', apply: (c) => (c.cash += 6000) },
-  { text: 'Your best user writes you a glowing review.', tone: 'good', apply: (c) => (c.retention += 3) },
-  { text: 'Outage during a launch week.', tone: 'bad', apply: (c) => (c.retention -= 4) },
-  { text: 'You win a small startup grant.', tone: 'good', apply: (c) => (c.cash += 10000) },
-  { text: 'A co-worker quits to join big tech.', tone: 'bad', apply: (c) => (c.team = Math.max(1, c.team - 1)) },
-  { text: 'A quiet month. You get some sleep.', tone: 'good', apply: () => {} },
+/** what users say, depending on how good the idea really is */
+function verdict(q: number) {
+  if (q > 1.2) return pick(['“I’d be very sad if this went away.”', '“Can I pay for this already?”']);
+  if (q > 0.95) return pick(['“It’s useful. I’d use it weekly.”', '“Nice. It needs one more thing.”']);
+  return pick(['“I don’t really have this problem.”', '“…what does it do again?”']);
+}
+
+const EVENTS: { text: string; tone: 'good' | 'bad'; apply: (c: Co) => void }[] = [
+  { text: 'A post about you goes viral: +100 users.', tone: 'good', apply: (c) => (c.users += 100) },
+  { text: 'A rival copies you: −15% users.', tone: 'bad', apply: (c) => (c.users = Math.round(c.users * 0.85)) },
+  { text: 'Cloud bill spikes: −$3k.', tone: 'bad', apply: (c) => (c.cash -= 3000) },
+  { text: 'You win a small grant: +$8k.', tone: 'good', apply: (c) => (c.cash += 8000) },
+  { text: 'A quiet month.', tone: 'good', apply: () => {} },
+  { text: 'An outage: −3% fit.', tone: 'bad', apply: (c) => (c.fit = Math.max(0, c.fit - 3)) },
 ];
 
 function fresh(): Co {
-  return {
-    month: 1,
-    cash: 50000,
-    team: 1,
-    burnCut: 0,
-    users: 0,
-    retention: 12,
-    insight: 0,
-    fit: 0.25 + Math.random() * 0.6,
-    idea: pick(IDEAS),
-    pmf: 0,
-    hours: 3,
-    log: [],
-    raised: 0,
-    pivots: 0,
-  };
+  return { month: 1, cash: 50000, burn: 4000, users: 0, fit: 10, quality: 0.6 + Math.random() * 0.9, known: false, talked: false, builders: 1, idea: pick(IDEAS), raised: 0, log: [] };
 }
+/** three cards: always a way to build, two others */
 function deal(c: Co): CardId[] {
-  const pool: CardId[] = ['talk', 'talk', 'ship', 'ship', 'launch', 'outreach', 'onboard', 'cut', 'raise', 'hire', 'pivot'];
-  if (c.users < 50) pool.push('outreach');
-  return shuffle(pool).slice(0, 5);
+  const others: CardId[] = ['talk', 'launch', 'raise', 'hire', 'cut', 'pivot'].filter((x) => !(x === 'talk' && c.talked)) as CardId[];
+  return ['build', ...shuffle(others).slice(0, 2)] as CardId[];
 }
 
-type Phase = 'intro' | 'month' | 'over';
+const RANKS: [number, string][] = [
+  [0, 'Back to the job hunt'],
+  [3000, 'Promising'],
+  [10000, 'Product-market fit'],
+  [16000, 'Rocket ship'],
+];
+const rankFor = (n: number) => [...RANKS].reverse().find(([min]) => n >= min)![1];
 
 export function FounderMode() {
-  const [phase, setPhase] = useState<Phase>('intro');
+  const [phase, setPhase] = useState<'intro' | 'month' | 'over'>('intro');
   const [co, setCo] = useState<Co>(fresh);
   const [hand, setHand] = useState<CardId[]>([]);
-  const [played, setPlayed] = useState<number[]>([]);
   const [ending, setEnding] = useState<{ won: boolean; why: string; score: number } | null>(null);
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
-  const [flash, setFlash] = useState<string | null>(null);
   const board = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -132,106 +119,23 @@ export function FounderMode() {
     setMute(isMuted());
     return setBarColours({ bg: '#1b1714', ink: '#f1e9dc', soft: 'rgba(241,233,220,0.08)', accent: '#ff8a4c', accentInk: '#1b1714' });
   }, []);
-
   useEffect(() => {
     if (phase !== 'intro') bringIntoView(board.current);
   }, [phase]);
 
-  const say = (c: Co, text: string, tone: 'good' | 'bad' | 'info') => {
-    c.log = [{ month: c.month, text, tone }, ...c.log].slice(0, 30);
-  };
-
   const start = () => {
     const c = fresh();
-    say(c, `Day one. You’re building ${c.idea}.`, 'info');
+    c.log = [{ month: 1, text: `You’re building ${c.idea}. Is it any good? Talk to users to find out.`, tone: 'info' }];
     setCo(c);
     setHand(deal(c));
-    setPlayed([]);
     setEnding(null);
     setRecord(false);
     setPhase('month');
     sfx('click');
   };
 
-  const play = (k: number) => {
-    const id = hand[k];
-    const card = CARDS[id];
-    if (played.includes(k) || card.cost > co.hours || (card.money ?? 0) > co.cash) return;
-    const c: Co = { ...co, log: [...co.log] };
-    c.hours -= card.cost;
-    switch (id) {
-      case 'talk': {
-        c.insight = Math.min(100, c.insight + 15);
-        say(c, `Users say: ${feedback(c.fit)}`, 'info');
-        break;
-      }
-      case 'ship': {
-        const gain = Math.round(3 + (c.insight / 100) * 9 * (0.5 + c.fit));
-        c.retention = Math.min(65, c.retention + gain);
-        say(c, `Shipped a feature. Retention +${gain}%.`, 'good');
-        break;
-      }
-      case 'launch': {
-        c.cash -= 3000;
-        const n = Math.round((120 + Math.random() * 120) * (0.4 + c.retention / 40));
-        c.users += n;
-        say(c, `Launch: +${n} users.`, 'good');
-        break;
-      }
-      case 'outreach': {
-        const n = 15 + Math.round(Math.random() * 25);
-        c.users += n;
-        say(c, `Cold emails: +${n} users.`, 'good');
-        break;
-      }
-      case 'hire': {
-        c.team += 1;
-        say(c, `Hired engineer #${c.team - 1}. More hours, higher burn.`, 'info');
-        break;
-      }
-      case 'cut': {
-        c.burnCut = Math.min(0.5, c.burnCut + 0.2);
-        c.retention = Math.max(0, c.retention - 1);
-        say(c, 'Cut costs. Burn down 20%.', 'info');
-        break;
-      }
-      case 'onboard': {
-        c.retention = Math.min(65, c.retention + 3);
-        say(c, 'Fixed onboarding. Retention +3%.', 'good');
-        break;
-      }
-      case 'raise': {
-        const pmf = pmfOf(c);
-        const chance = pmf >= 50 ? 0.8 : pmf >= 30 ? 0.45 : 0.15;
-        if (Math.random() < chance) {
-          const amt = Math.round((20000 + pmf * 1500) / 1000) * 1000;
-          c.cash += amt;
-          c.raised += amt;
-          say(c, `Investors said yes: +$${amt.toLocaleString()}.`, 'good');
-          sfx('coin');
-        } else say(c, pick(['Investors: “Come back when you have traction.”', 'Investors: “Love it. Not for us.”', 'Investors: “Who else is in the round?”']), 'bad');
-        break;
-      }
-      case 'pivot': {
-        c.fit = 0.25 + Math.random() * 0.6;
-        c.idea = pick(IDEAS.filter((x) => x !== c.idea));
-        c.users = Math.round(c.users * 0.25);
-        c.retention = Math.round(c.retention * 0.5);
-        c.insight = Math.round(c.insight * 0.5);
-        c.pivots += 1;
-        say(c, `Pivoted. Now building ${c.idea}.`, 'info');
-        break;
-      }
-    }
-    c.pmf = pmfOf(c);
-    setCo(c);
-    setPlayed([...played, k]);
-    setFlash(id);
-    sfx(id === 'pivot' ? 'zap' : 'build');
-  };
-
-  const end = (c: Co, won: boolean, why: string) => {
-    const score = Math.round(won ? 10000 + c.cash / 5 + c.users * 2 + (MONTHS - c.month) * 800 : c.users + c.pmf * 60 + Math.max(0, c.cash) / 20);
+  const finish = (c: Co, won: boolean, why: string) => {
+    const score = Math.round(won ? 10000 + (MONTHS - c.month) * 800 + c.users * 2 + Math.max(0, c.cash) / 10 : c.fit * 60 + c.users);
     const r = saveBest(ID, score);
     setBest(r.best);
     setRecord(r.record);
@@ -241,57 +145,93 @@ export function FounderMode() {
     sfx(won ? 'win' : 'bad');
   };
 
-  /** the month ends: burn, growth, churn, an event, then the next hand */
-  const nextMonth = () => {
+  /** play a card, then the month ends */
+  const play = (id: CardId) => {
     const c: Co = { ...co, log: [...co.log] };
-    const burn = burnOf(c);
-    c.cash -= burn;
-    const growth = Math.round(c.users * (c.retention / 100) * 0.35);
-    const churn = Math.round(c.users * (1 - c.retention / 100) * 0.22);
-    c.users = Math.max(0, c.users + growth - churn);
+    if (!describe(id, c).ok) return;
+    const note = (text: string, tone: 'good' | 'bad' | 'info') => (c.log = [{ month: c.month, text, tone }, ...c.log].slice(0, 20));
+    switch (id) {
+      case 'build': {
+        const g = buildGain(c);
+        c.fit = Math.min(100, c.fit + g);
+        c.talked = false;
+        note(`Built a feature: +${g}% fit.`, 'good');
+        break;
+      }
+      case 'talk':
+        c.talked = true;
+        c.known = true;
+        note(`Users say ${verdict(c.quality)} Your next build counts 2.5×.`, 'info');
+        break;
+      case 'launch': {
+        const n = launchUsers(c);
+        c.cash -= 3000;
+        c.users += n;
+        note(`Launched: +${n} users.`, 'good');
+        break;
+      }
+      case 'raise': {
+        const odds = c.fit >= 50 ? 0.85 : c.fit >= 30 ? 0.5 : 0.2;
+        if (Math.random() < odds) {
+          const amt = raiseAmount(c);
+          c.cash += amt;
+          c.raised += amt;
+          note(`Investors said yes: +$${amt / 1000}k.`, 'good');
+        } else note('Investors passed. “Come back with more traction.”', 'bad');
+        break;
+      }
+      case 'hire':
+        c.builders += 1;
+        c.burn += 5000;
+        note('Hired an engineer. Builds go further, cash goes faster.', 'info');
+        break;
+      case 'cut':
+        c.burn -= 1500;
+        note('Cut costs.', 'info');
+        break;
+      case 'pivot':
+        c.idea = pick(IDEAS.filter((x) => x !== c.idea));
+        c.quality = 0.6 + Math.random() * 0.9;
+        c.known = false;
+        c.talked = false;
+        c.fit = 10;
+        c.users = Math.round(c.users / 2);
+        note(`Pivoted to ${c.idea}.`, 'info');
+        break;
+    }
+    // the month ends: burn, word of mouth, and something happens
+    c.cash -= c.burn;
+    c.users += Math.round(c.users * (c.fit / 100) * 0.3);
     const ev = pick(EVENTS);
     ev.apply(c);
-    c.users = Math.round(c.users);
-    c.retention = Math.max(0, Math.min(65, c.retention));
-    say(c, `Month ${c.month} closes: −$${burn.toLocaleString()} burn, ${growth - churn >= 0 ? '+' : ''}${growth - churn} users. ${ev.text}`, ev.tone);
-    c.pmf = pmfOf(c);
-    if (c.pmf >= 100) return end(c, true, `Product-market fit in month ${c.month}. Users are pulling the product out of your hands.`);
-    if (c.cash <= 0) return end(c, false, `Out of runway in month ${c.month}.`);
-    if (c.month >= MONTHS) return end(c, c.pmf >= 80, c.pmf >= 80 ? 'Twelve months in, and it’s working. Close enough to fit.' : 'Twelve months, and it’s not quite there yet.');
+    note(`End of month ${c.month}: −$${c.burn / 1000}k. ${ev.text}`, ev.tone);
+    sfx(id === 'build' ? 'build' : id === 'pivot' ? 'zap' : 'click');
+
+    if (c.fit >= 100) return finish(c, true, `Product-market fit in month ${c.month}!`);
+    if (c.cash <= 0) return finish(c, false, `Out of cash in month ${c.month}.`);
+    if (c.month >= MONTHS) return finish(c, false, `Twelve months, ${c.fit}% fit. Close, but not there.`);
     c.month += 1;
-    c.hours = hoursOf(c);
     setCo(c);
     setHand(deal(c));
-    setPlayed([]);
-    sfx('wave');
   };
 
-  useEffect(() => {
-    if (!flash) return;
-    const t = setTimeout(() => setFlash(null), 500);
-    return () => clearTimeout(t);
-  }, [flash]);
-
-  /* keys: 1–5 play a card, Enter ends the month */
+  /* keys: 1–3 play a card, Space or Enter starts */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLButtonElement && (e.key === ' ' || e.key === 'Enter')) return;
-      if (phase !== 'month') {
-        if (e.key === ' ' || e.key === 'Enter') {
-          e.preventDefault();
-          start();
-        }
-        return;
+      if (phase === 'month') {
+        const n = Number(e.key);
+        if (n >= 1 && n <= hand.length) play(hand[n - 1]);
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        start();
       }
-      const n = Number(e.key);
-      if (n >= 1 && n <= hand.length) play(n - 1);
-      else if (e.key === 'Enter') nextMonth();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const runway = co.cash / Math.max(1, burnOf(co));
+  const left = monthsLeft(co);
 
   return (
     <div className={s.room}>
@@ -322,11 +262,11 @@ export function FounderMode() {
       <main ref={board} className={s.desk}>
         {phase === 'intro' && (
           <section className={s.card}>
-            <h2>$50k. Twelve months. Find product-market fit.</h2>
+            <h2>$50k. Twelve months. Get to 100% product-market fit.</h2>
             <ol className={s.steps}>
-              <li>Each month, spend your hours on cards</li>
-              <li>Talk to users: they tell you if the idea is any good</li>
-              <li>Hit 100% fit before the money runs out</li>
+              <li>Each month, pick one card</li>
+              <li>Building raises fit. Talk to users first and it counts 2.5×.</li>
+              <li>Don’t run out of cash</li>
             </ol>
             <button type="button" className={s.go} onClick={start}>
               Quit your job
@@ -347,56 +287,44 @@ export function FounderMode() {
               </div>
               <div>
                 <small>Cash</small>
-                <b data-low={runway < 2 ? '' : undefined}>${Math.round(co.cash / 1000)}k</b>
-                <em>{runway < 12 ? `${runway.toFixed(1)} months left` : 'plenty of runway'}</em>
+                <b data-low={left < 3 ? '' : undefined}>${Math.round(co.cash / 1000)}k</b>
+                <em>
+                  {left.toFixed(1)} months at ${co.burn / 1000}k/mo
+                </em>
               </div>
               <div>
                 <small>Users</small>
                 <b>{co.users.toLocaleString()}</b>
               </div>
-              <div>
-                <small>Retention</small>
-                <b>{Math.round(co.retention)}%</b>
-              </div>
             </div>
             <div className={s.pmf}>
-              <span>Product-market fit</span>
+              <span>Fit</span>
               <i>
-                <b style={{ width: `${co.pmf}%` }} />
+                <b style={{ width: `${co.fit}%` }} />
               </i>
-              <strong>{co.pmf}%</strong>
+              <strong>{co.fit}%</strong>
             </div>
             <p className={s.idea}>
-              Building <b>{co.idea}</b> · team of {co.team} · burn ${burnOf(co).toLocaleString()}/mo
+              Building <b>{co.idea}</b>
+              {co.known ? ` · users think it’s ${co.quality > 1.2 ? 'great' : co.quality > 0.95 ? 'okay' : 'meh'}` : ' · you haven’t asked users yet'}
             </p>
 
-            <div className={s.hours}>
-              Founder time this month:{' '}
-              {Array.from({ length: hoursOf(co) }, (_, i) => (
-                <i key={i} data-used={i >= co.hours ? '' : undefined} />
-              ))}
-            </div>
+            <p className={s.prompt}>Month {co.month}: pick one</p>
             <div className={s.hand}>
               {hand.map((id, k) => {
-                const c = CARDS[id];
-                const used = played.includes(k);
-                const cant = !used && (c.cost > co.hours || (c.money ?? 0) > co.cash);
+                const d = describe(id, co);
                 return (
-                  <button key={k} type="button" className={s.cardBtn} data-used={used ? '' : undefined} data-cant={cant ? '' : undefined} data-flash={flash === id && used ? '' : undefined} onClick={() => play(k)} disabled={used || cant}>
-                    <span className={s.cost}>{'●'.repeat(c.cost)}</span>
-                    <b>{c.name}</b>
-                    <span className={s.what}>{c.what}</span>
+                  <button key={id} type="button" className={s.cardBtn} data-kind={id} onClick={() => play(id)} disabled={!d.ok}>
+                    <b>{d.name}</b>
+                    <span className={s.effect}>{d.effect}</span>
                     <kbd>{k + 1}</kbd>
                   </button>
                 );
               })}
             </div>
-            <button type="button" className={s.next} onClick={nextMonth}>
-              End month {co.month} <kbd>Enter</kbd>
-            </button>
 
             <ol className={s.log}>
-              {co.log.slice(0, 6).map((l, i) => (
+              {co.log.slice(0, 5).map((l, i) => (
                 <li key={`${l.month}-${i}-${l.text}`} data-tone={l.tone}>
                   <span>M{l.month}</span> {l.text}
                 </li>
@@ -407,7 +335,7 @@ export function FounderMode() {
 
         {phase === 'over' && ending && (
           <section className={s.card}>
-            <p className={s.kicker}>{ending.won ? 'You found it' : 'Startup over'}</p>
+            <p className={s.kicker}>{ending.won ? 'You did it' : 'Startup over'}</p>
             <h2>{ending.why}</h2>
             <p className={s.big}>
               {ending.score.toLocaleString()}
@@ -415,23 +343,23 @@ export function FounderMode() {
             </p>
             <dl className={s.final}>
               <div>
-                <dt>Users</dt>
-                <dd>{co.users.toLocaleString()}</dd>
+                <dt>Fit</dt>
+                <dd>{co.fit}%</dd>
               </div>
               <div>
-                <dt>Fit</dt>
-                <dd>{co.pmf}%</dd>
+                <dt>Users</dt>
+                <dd>{co.users.toLocaleString()}</dd>
               </div>
               <div>
                 <dt>Raised</dt>
                 <dd>${Math.round(co.raised / 1000)}k</dd>
               </div>
               <div>
-                <dt>Pivots</dt>
-                <dd>{co.pivots}</dd>
+                <dt>Rank</dt>
+                <dd>{rankFor(ending.score)}</dd>
               </div>
             </dl>
-            <p className={s.small}>The idea’s real quality was {Math.round(co.fit * 100)}/100.</p>
+            <p className={s.small}>Your last idea was {co.quality > 1.2 ? 'a great one' : co.quality > 0.95 ? 'decent' : 'a tough one'}.</p>
             <button type="button" className={s.go} onClick={start}>
               Start another company
             </button>
