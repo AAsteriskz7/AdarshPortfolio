@@ -41,10 +41,10 @@ export const profile: Profile = {
     product: 'Founder and product builder, from user research to launch.',
     visual: 'Engineer with a designer’s eye.',
   },
-  status: 'Open to internships', // TODO: exact wording + season
+  status: 'Open to Fall 2027 internships',
   focus: {
-    building: 'AutoTrade V4 and GiftSpark', // TODO: confirm
-    exploring: 'Rust and system design', // TODO: carried over from the old site — still true?
+    building: 'AutoTrade V4',
+    exploring: 'Leading the AISRL lab course', // TODO: swap for something you're exploring, if you'd rather
     reading: undefined, // TODO
   },
   pillars: ['Automation', 'Efficiency'], // TODO: third pillar
@@ -85,6 +85,85 @@ export const education: Education = {
 
 export const experience: Experience[] = [
   {
+    id: 'cana',
+    org: 'CANA LLC',
+    role: 'Data Science Intern',
+    kind: 'industry',
+    location: 'Atlanta, GA',
+    start: '2026-09',
+    end: '2026-12',
+    lenses: ['swe'],
+    tier: 1,
+    // under NDA: kept general on purpose, no client, architecture or internal details
+    summary: 'Built AI agent tooling and data visualisations for an analytics platform.',
+    bullets: [
+      b('AI Agent Tooling', 'Built interactive charting and data-table tools for an AI analytics assistant, from the Python agent side to the Angular/TypeScript interface.'),
+      b('Secure Sandboxing', 'Added authorization and validation checks so only approved data reaches a sandboxed code-execution environment.'),
+      b('Frontend & Reliability', 'Fixed layout and timeout issues on multi-step visualizations, backed by regression and end-to-end tests.'),
+    ],
+    skills: ['Python', 'PydanticAI', 'Angular', 'TypeScript', 'PostgreSQL', 'AWS'],
+  },
+  {
+    id: 'aisrl',
+    org: 'AI Security Research Lab (AISRL) at Georgia Tech',
+    role: 'Project Lead / Technical Product Manager',
+    kind: 'research',
+    location: 'Atlanta, GA',
+    start: '2026-10',
+    end: 'present',
+    lenses: ['safety', 'product'],
+    tier: 1,
+    summary: 'Own the lab’s public, hands-on AI security course: roadmap, architecture and a team of 5 contributors.',
+    bullets: [
+      b('End-to-End Product Ownership', 'Took over full ownership of AISRL’s flagship public lab course (aisrl.github.io/lab) after co-leading it with the lab founder, driving the roadmap, technical architecture and contributor execution.', ['product']),
+      b('Technical Curriculum Design', 'Designed a 7-pillar, 37-submodule hands-on AI security curriculum calibrated to run on accessible hardware (laptop CPU, Docker or free Colab T4) rather than specialized clusters.', ['safety']),
+      b('Security & Verification Scoping', 'Scoped lab specifications covering compute and cryptographic verification (TEE remote attestation, EZKL ZKML circuits, Concrete-ML MPC, GPU side-channels), weight security (pickle/safetensors hardening, covert channels) and auditing/watermarking (DP-SGD, SynthID, split-run FLOP accounting).', ['safety']),
+      b('Web Platform & Docs Engineering', 'Built the public documentation platform and GitHub repository workflow (github.com/aisrl/lab) with Fumadocs (React/MDX), with standardized templates and publishing pipelines for contributors.', ['swe']),
+      b('Curriculum Positioning & Roadmapping', 'Mapped a multi-semester roadmap positioned between high-level Colab guides (e.g. UChicago XLab) and graduate hardware courses (e.g. MIT Secure Hardware Design).', ['product']),
+      b('Engineering Team Management', 'Lead weekly standups and design reviews for 5 contributors building the lab’s first submodules, including ZKML and weight exfiltration.', ['product']),
+      b('Recruiting & Onboarding Pipeline', 'Built and launched a structured application and interview pipeline to recruit a second cohort of builders for the Winter/January sprint.', ['product']),
+    ],
+    skills: ['Fumadocs', 'React', 'MDX', 'AI Security', 'Curriculum Design', 'Technical Product Management'],
+    links: { site: 'https://aisrl.github.io/lab' },
+  },
+  {
+    id: 'aisi-ops',
+    org: 'AI Safety Initiative at Georgia Tech',
+    role: 'Operations Team Member',
+    kind: 'community',
+    location: 'Atlanta, GA',
+    start: '2026-08',
+    end: 'present',
+    lenses: ['safety', 'product'],
+    tier: 2,
+    summary: 'Run weekly operations and events for Georgia Tech’s AI safety club.',
+    bullets: [
+      b('Event & Hackathon Execution', 'Co-organized an on-campus Swarm Alignment AI safety sprint hackathon with Apart Research, coordinating the host listing, venue, catering and participant kickoff.'),
+      b('Recurring Club Operations', 'Manage weekly operations for the AI Safety Initiative, including room reservations, catering and cross-team scheduling.'),
+      b('Project Scoping & Feasibility Review', 'Evaluated an end-of-program AI safety capstone proposal for technical feasibility and helped builders scope realistic 2–3 week deliverables.', ['safety']),
+      b('Outreach & Fellowship Recruitment', 'Represented AISI at campus fairs and tabling events, explaining core AI safety ideas and recruiting students into the technical and policy fellowship tracks.'),
+    ],
+    skills: ['Event Operations', 'Stakeholder Communication', 'Recruiting'],
+  },
+  {
+    id: 'aisi-writing',
+    org: 'AI Safety Initiative at Georgia Tech',
+    role: 'Writing Fellow',
+    kind: 'fellowship',
+    location: 'Atlanta, GA',
+    start: '2026-06',
+    end: '2026-08',
+    lenses: ['safety'],
+    tier: 2,
+    summary: 'Wrote long-form essays on AI safety, weight security and frontier deployment.',
+    bullets: [
+      b('Technical AI Writing', 'Authored and published long-form essays on Substack analyzing multi-agent orchestration, neural network weight security and the economics of deploying 1T+ parameter models.'),
+      b('Enterprise AI Strategy', 'Evaluated enterprise reliance on closed frontier APIs versus open-weights and sovereign AI alternatives, outlining exposure to regulatory takedowns and supply risks.'),
+      b('Frontier AI Cohort Discussions', 'Joined weekly cohort sessions and biweekly peer critiques on sparse autoencoders for interpretability, compute verification, chip-smuggling legislation and AI timeline forecasting.'),
+    ],
+    skills: ['Technical Writing', 'AI Governance', 'Research'],
+  },
+  {
     id: 'giftspark',
     org: 'GiftSpark',
     role: 'Chief Product Officer & Co-Founder',
@@ -106,6 +185,7 @@ export const experience: Experience[] = [
       b('Roadmap Optimization', 'Managed the engineering product roadmap and feature backlog, evaluating B2B client requests and account value to establish strict development deadlines and ensure alignment with enterprise revenue targets.', ['product']),
     ],
     skills: ['Next.js', 'MongoDB', 'Flutter', 'Gemini Live', 'Chrome Extensions', 'Figma', 'Product Roadmapping'],
+    links: { site: 'https://giftspark.net/' },
   },
   {
     id: 'slatepath',
@@ -345,6 +425,26 @@ export const experience: Experience[] = [
 const GH = 'https://github.com/AAsteriskz7';
 
 export const projects: Project[] = [
+  {
+    id: 'petsez',
+    title: 'PetsEZ',
+    kind: 'system',
+    date: '2026-12',
+    lenses: ['swe', 'product'],
+    tier: 1,
+    summary: 'Pet-insurance coverage checks for vet clinics: cited verdicts in under 5 ms, built through CREATE-X.',
+    bullets: [
+      b('Clinical NLP & Rule Engine', 'Built a deterministic clinical NLP normalizer with NegEx negation, laterality extraction and a 190-concept vocabulary (1,397 synonyms) paired with versioned YAML rulebooks, lifting verdict agreement from 53.6% to 86.3% across 233 real US/UK claims with 0 invalid citations (677 checked).', ['swe']),
+      b('Model Ablation & Cost Optimization', 'Evaluated an optional LLM second-pass refiner (Claude Haiku / Gemini 2.5 Flash) against the deterministic pipeline, showing higher F1 at $0.00 inference cost while avoiding 1–2s latency penalties.', ['swe']),
+      b('Low-Latency API & PIMS Integration', 'Built a read-only Chrome MV3 extension, HMAC-signed webhooks and a Fastify + Drizzle ORM (PostgreSQL/PGlite) API delivering cited coverage verdicts in under 5 ms median latency (1.94 ms adjudication) with zero writes to clinic PIMS.', ['swe']),
+      b('Monorepo & Full-Stack Surfaces', 'Structured a 17-package TypeScript/pnpm monorepo powering an embedded Vet Panel iframe, a Practice Console and an offline-capable Owner PWA with client-side PDF invoice parsing and out-of-pocket calculators.', ['swe']),
+      b('Security & Automated Testing', 'Isolated clinic tenants with AES-256-GCM encryption for PIMS OAuth credentials, scoped short-lived panel tokens and strict CSP frame-ancestors rules, backed by 507 Vitest tests and Playwright + axe-core E2E/WCAG suites.', ['swe']),
+      b('Customer Discovery & Product Pivot', 'Interviewed 14 veterinary clinics and 46 pet owners through CREATE-X, pivoting from generic policy lookup to pre-treatment coverage checks and post-claim outcome tracking.', ['product']),
+      b('Zero-Friction Clinic Workflow', 'Designed a read-only Vet Panel embedded in clinic PIMS via a Chrome extension, so staff check treatment estimates without leaving their billing screen.', ['product']),
+      b('Clinic ROI & Auditability', 'Built a Practice Console for rule inspection, citation audit logs and clinic ROI tracking, giving practices verifiable policy citations before recommending treatment.', ['product']),
+    ],
+    stack: ['TypeScript', 'React 18', 'Fastify', 'PostgreSQL', 'Drizzle ORM', 'Chrome MV3', 'Docker', 'Railway'],
+  },
   {
     id: 'autotrade-v4',
     title: 'AutoTrade V4',
@@ -645,7 +745,7 @@ export const projects: Project[] = [
       b('Database Design', 'Structured a local-first MVVM-C architecture utilizing Hive CE boxes on-disk, caching chat sessions and product histories to minimize query latency.', ['swe']),
     ],
     stack: ['Flutter', 'Dart', 'Riverpod', 'Hive CE', 'WebSockets', 'Gemini Live'],
-    // TODO: store links
+    links: { site: 'https://giftspark.net/' }, // TODO: App Store / Play links if you want them
   },
   {
     id: 'signalcore',
@@ -797,7 +897,7 @@ export const projects: Project[] = [
     date: '2025-05',
     status: 'live',
     lenses: ['swe', 'product'],
-    tier: 2,
+    tier: 3,
     summary: 'Co-founded Chrome extension that replaces the YouTube homepage with a curated learning feed.',
     bullets: [
       b('Product Validation', 'Co-founded and shipped a Manifest V3 Chrome extension that overrides the YouTube homepage with a curated educational feed, launching the MVP to the Chrome Web Store in just a 2-week sprint.', ['product']),
@@ -835,7 +935,7 @@ export const projects: Project[] = [
     date: '2025-05',
     status: 'live',
     lenses: ['swe', 'product'],
-    tier: 2,
+    tier: 3,
     summary: 'Gemini-powered visual location guesser on the Chrome Web Store; 316 active installs.',
     bullets: [
       b('Visual Inference', 'Launched a multimodal Manifest V3 Chrome Extension that executes zero-shot visual location inference via the Gemini 1.5 Flash API, organically acquiring 316 active installs on the Chrome Web Store.', ['product']),
@@ -854,7 +954,7 @@ export const projects: Project[] = [
     date: '2025-05',
     status: 'live',
     lenses: ['swe', 'product'],
-    tier: 2,
+    tier: 3,
     summary: 'One-click clean code copying from technical docs; 70+ active users.',
     bullets: [
       b('Product Launch', 'Built and launched an open-source Manifest V3 Chrome extension that gives developers a one-click tool to extract clean code from technical docs, currently supporting 70+ active users.', ['product']),
@@ -942,7 +1042,7 @@ export const projects: Project[] = [
     kind: 'extension',
     date: '2024-10',
     lenses: ['safety', 'swe'],
-    tier: 2,
+    tier: 3,
     summary: 'Audits live chatbot answers for medical hallucinations against PubMed research.',
     bullets: [
       b('Multi-LLM Orchestration', 'Audited live AI conversations (ChatGPT, Claude) for medical hallucinations by engineering a Manifest V3 Chrome Extension connected to a hybrid Claude 3.5 Sonnet and Gemini Pro Flask backend.', ['safety', 'swe']),
@@ -1111,7 +1211,26 @@ export const skills: Skill[] = [
 ];
 
 /* ------------------------------------------------------------------ */
-/* Writing (empty until real posts exist; old /blog entries were placeholders) */
+/* Writing                                                             */
 /* ------------------------------------------------------------------ */
 
-export const writing: Writing[] = [];
+export const writing: Writing[] = [
+  {
+    id: 'era-of-chatbots-is-over',
+    title: 'The Era of Chatbots is Over: Why AI is Now a Cybersecurity Problem',
+    platform: 'substack',
+    url: 'https://aasteriskz.substack.com/p/the-era-of-chatbots-is-over-why-ai',
+    date: '2026-07',
+    excerpt: 'Stepping back from building to look at AI alignment as an engineering and security problem.',
+    lenses: ['safety'],
+  },
+  {
+    id: 'ghost-in-the-machine',
+    title: 'The Ghost in the Machine: What “Model Weights” Actually Are (And Why They Matter)',
+    platform: 'substack',
+    url: 'https://aasteriskz.substack.com/p/the-ghost-in-the-machine-what-model',
+    date: '2026-07',
+    excerpt: 'What model weights are, in plain terms, and why keeping them secure matters.',
+    lenses: ['safety'],
+  },
+];
