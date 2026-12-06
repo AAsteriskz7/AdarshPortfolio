@@ -35,7 +35,7 @@ const COMMANDS: [string, string][] = [
   ['cat <project>', 'a project’s details, e.g. cat autotrade'],
   ['grep <word>', 'projects that use something, e.g. grep python'],
   ['experience', 'roles, newest first'],
-  ['awards', 'hackathon wins'],
+  ['awards', 'awards and honors'],
   ['certs', 'certificates'],
   ['posts', 'my latest writing'],
   ['photos', 'photographs in the Darkroom'],
@@ -308,7 +308,7 @@ drwxr-xr-x  photos/
         if (!p) return print(text, <span className={s.err}>cat: {q}: no such project. Try grep {q}, or projects.</span>);
         const c = issued.find((d) => d.projectId === p.id);
         const links = Object.entries(p.links ?? {}).filter(([, u]) => u) as [string, string][];
-        const linkName = (k: string) => ({ repo: 'Code', store: 'Store page', devpost: 'Devpost', demo: 'Live demo', site: 'Live site' })[k] ?? k;
+        const linkName = (k: string) => ({ repo: 'Code', store: 'Store page', devpost: 'Devpost', demo: 'Live demo', site: 'Live site', press: 'In the news' })[k] ?? k;
         return print(
           text,
           <div className={s.card}>

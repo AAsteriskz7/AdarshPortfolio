@@ -84,6 +84,10 @@ export const highSchool = {
   school: 'Coral Academy of Science',
   location: 'Reno, NV',
   graduation: '2024',
+  years: '2021 – 2024',
+  track: 'Engineering',
+  /** where 9th grade happened */
+  before: '9th grade at Galena High School (2020 – 2021)',
   coursework: [
     'AP Computer Science A',
     'AP Computer Science Principles',
@@ -1217,7 +1221,7 @@ export const projects: Project[] = [
       b('Session Persistence', 'Prevented user data loss during a tight 24-hour development sprint by building a multi-stage React.js collection wizard that safely persists biometric records across layouts via the HTML5 localStorage API.'),
     ],
     stack: ['React', 'Flask', 'Python', 'Pandas', 'scikit-learn', 'XGBoost'],
-    links: { devpost: 'https://devpost.com/software/digitaltwin' },
+    links: { devpost: 'https://devpost.com/software/digitaltwin', press: 'https://www.cc.gatech.edu/news/ramblin-hacks-college-computing-hosts-inaugural-hackathon' },
   },
   {
     id: 'pitchperfect',
@@ -1367,6 +1371,16 @@ export const awards: Award[] = [
   { id: 'ramblin-hacks', title: '1st Place, Healthcare Technology', event: 'Ramblin’ Hacks', date: '2025-04', project: 'digitaltwin' },
   { id: 'energyhack', title: 'Best Overall Hack', event: 'EnergyHackGT 2025', date: '2025-01', project: 'wattsthematter' },
   { id: 'hackgt-11', title: 'Best Overall Hack (Beginners Track)', event: 'HackGT 11', date: '2024-09', project: 'onco-bot' },
+  /* --- Pre-college, archive only (from LinkedIn) --- */
+  { id: 'eagle-scout', title: 'Eagle Scout', event: 'Boy Scouts of America', date: '2024-04' },
+  { id: 'ap-scholar', title: 'AP Scholar', event: 'College Board', date: '2023-07' },
+  { id: 'boys-state', title: 'Nevada Boys State', event: 'American Legion', date: '2023-06' },
+  { id: 'gurnee-scholarship', title: 'Tom Gurnee Memorial Scholarship', event: 'First Tee of Northern Nevada', date: '2022-08' },
+  { id: 'aylp', title: 'Algerian Youth Leadership Program', event: 'Completed the month-long program', date: '2022-06' },
+  { id: 'science-bowl-2022', title: '9th Place, State', event: 'Nevada Science Bowl', date: '2022-01' },
+  { id: 'scioly-2022', title: '8th Place, Ornithology (State)', event: 'Nevada Science Olympiad', date: '2022-01' },
+  { id: 'ge-engineering', title: '1st Place, Grade School: Outstanding Achievement in Engineering', event: 'General Electric · Western Nevada Regional Science Fair', date: '2017-03' },
+  { id: 'scioly-2017', title: '1st Place, Battery Buggy (State)', event: 'Nevada Science Olympiad', date: '2017-01' },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -1375,6 +1389,7 @@ export const awards: Award[] = [
 
 const sj = (code: string) => `https://verify.skilljar.com/c/${code}`;
 const bd = (id: string) => `https://bluedot.org/certification?id=${id}`;
+const LI_CERTS = 'https://www.linkedin.com/in/adarshsetty/details/certifications/';
 
 export const certifications: Certification[] = [
   { id: 'bluedot-technical-ai-safety', title: 'Technical AI Safety', issuer: 'BlueDot Impact', date: '2026-09', url: bd('recjKEV7SMkldnrWG') },
@@ -1403,6 +1418,10 @@ export const certifications: Certification[] = [
   { id: 'anthropic-fluency-small-biz', title: 'AI Fluency for Small Businesses', issuer: 'Anthropic', date: '2026-07', url: sj('k42n9fifegde') },
   { id: 'anthropic-claude-101', title: 'Claude 101', issuer: 'Anthropic', date: '2026-06', url: sj('tbbo9av3a5yq') },
   { id: 'anthropic-ai-fluency', title: 'AI Fluency: Framework & Foundations', issuer: 'Anthropic', date: '2026-06', url: sj('jdg9n8g8debs') },
+  /* from LinkedIn; no public credential page, so these link to the LinkedIn list */
+  { id: 'linkedin-threat-landscape', title: 'The Cybersecurity Threat Landscape', issuer: 'LinkedIn', date: '2025-12', url: LI_CERTS },
+  { id: 'citi-rcr', title: 'RCR Basic Course', issuer: 'CITI Program', date: '2025-10', url: LI_CERTS },
+  { id: 'istart-valley-cert', title: 'High School Internship Program', issuer: 'iStart Valley', date: '2022-11', url: LI_CERTS },
 ];
 
 /* ------------------------------------------------------------------ */
