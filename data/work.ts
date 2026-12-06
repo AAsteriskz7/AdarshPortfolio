@@ -207,26 +207,6 @@ export const drawingSets: DrawingSet[] = [
       ],
     },
   },
-  {
-    slug: 'pre-trade-risk-gates',
-    no: 'CN-01',
-    title: 'Gates before a trade',
-    kind: 'Concept',
-    status: 'Planned',
-    summary: 'How AutoTrade’s pre-trade risk core checks every order before it goes out: sizing, exposure, wash-sale and settled-cash gates.',
-    stages: ['Signal', 'CVaR sizing', 'Exposure cap', 'Wash-sale', 'Settled cash', 'Order'],
-    projectId: 'autotrade-v4',
-  },
-  {
-    slug: 'rules-beat-the-llm',
-    no: 'CN-02',
-    title: 'Why the rule engine beat the LLM',
-    kind: 'Concept',
-    status: 'Planned',
-    summary: 'In PetsEZ, an LLM second pass made coverage verdicts worse and slower than a deterministic normalizer. What the ablation showed.',
-    stages: ['Claim text', 'Deterministic normalizer', 'LLM second pass?', 'Verdict'],
-    projectId: 'petsez',
-  },
 ];
 
 /** a set's preview stages: its sheet's stages, or the planned list */
