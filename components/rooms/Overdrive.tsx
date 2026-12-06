@@ -211,6 +211,12 @@ export function Overdrive() {
     window.history.replaceState(null, '', url);
     window.dispatchEvent(new CustomEvent('lenschange', { detail: l })); // the Act II dot face reacts
   }, []);
+  // the ✕ on a section's "Showing…" chip asks for everything again
+  useEffect(() => {
+    const on = (e: Event) => pickLens(((e as CustomEvent).detail as PillarLens) ?? 'all');
+    window.addEventListener('lenspick', on);
+    return () => window.removeEventListener('lenspick', on);
+  }, [pickLens]);
   const [open, setOpen] = useState<Project | null>(null);
   const [drawerIn, setDrawerIn] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);

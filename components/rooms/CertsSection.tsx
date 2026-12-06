@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { certifications } from '@/data/profile';
 import type { Certification } from '@/data/types';
-import type { PillarLens } from './PillarPicker';
+import { LensChip, type PillarLens } from './PillarPicker';
 
 
 /* ------------------------------------------------------------------ */
@@ -64,13 +64,14 @@ function usePin(ref: React.RefObject<HTMLElement | null>, fn: (p: number) => voi
   }, deps);
 }
 
-function Heading({ className = '' }: { className?: string }) {
+function Heading({ className = '', lens = 'all' }: { className?: string; lens?: PillarLens }) {
   return (
     <div className={className}>
       <h2 className="font-display text-4xl font-bold leading-[0.95] tracking-tight text-paper sm:text-6xl">Certifications</h2>
       <p className="mt-3 max-w-[46ch] text-xl font-medium leading-snug text-paper sm:text-2xl">
         {certifications.length} of them: AI safety from BlueDot, building with Claude from Anthropic, and a few more.
       </p>
+      <LensChip lens={lens} what="first" />
     </div>
   );
 }
@@ -192,7 +193,7 @@ function Receipt({ lens }: { lens: PillarLens }) {
   return (
     <div ref={sec} className="relative" style={{ height: '320vh' }}>
       <div className="sticky top-0 h-screen overflow-hidden">
-        <Heading className="absolute left-5 top-24 z-30 sm:left-10" />
+        <Heading className="absolute left-5 top-24 z-30 sm:left-10" lens={lens} />
 
         {/* the printer and the paper coming out of it */}
         <div className="absolute inset-x-0 top-[33vh]">

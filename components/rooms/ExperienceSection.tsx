@@ -4,11 +4,11 @@
    scroll, each role swinging round to the front in turn, with a glowing partner strand and
    rungs in each role's pillar colour. Picking a pillar in Act II highlights matching roles. */
 
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { experience } from '@/data/profile';
 import type { Experience } from '@/data/types';
 import { bulletsFor, formatMonth } from '@/lib/content';
-import type { PillarLens } from './PillarPicker';
+import { LensChip, type PillarLens } from './PillarPicker';
 
 /* ------------------------------------------------------------------ */
 /* Data                                                                */
@@ -26,11 +26,12 @@ const dates = (e: Experience) => `${formatMonth(e.start)} — ${e.end === 'prese
 const colorOf = (e: Experience, lens: PillarLens) => COLOR[lens !== 'all' && e.lenses.includes(lens) ? lens : (e.lenses[0] ?? 'visual')];
 const matches = (e: Experience, lens: PillarLens) => lens === 'all' || e.lenses.includes(lens);
 
-function Heading({ className = '' }: { className?: string }) {
+function Heading({ className = '', lens = 'all' }: { className?: string; lens?: PillarLens }) {
   return (
     <div className={className}>
       <h2 className="font-display text-4xl font-bold leading-[0.95] tracking-tight text-paper sm:text-6xl">Experience</h2>
       <p className="mt-3 max-w-[44ch] text-xl font-medium leading-snug text-paper sm:text-2xl">Where I&apos;ve worked, often a few things at once.</p>
+      <LensChip lens={lens} what="only" />
     </div>
   );
 }
@@ -109,7 +110,8 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
 /* ------------------------------------------------------------------ */
 
 function Helix({ lens }: { lens: PillarLens }) {
-  const roles = BY_NEWEST;
+  // a picked pillar shows only its roles (each pillar has plenty to fill the helix)
+  const roles = useMemo(() => (lens === 'all' ? BY_NEWEST : BY_NEWEST.filter((e) => e.lenses.includes(lens))), [lens]);
   const sec = useRef<HTMLDivElement>(null);
   const spiral = useRef<HTMLDivElement>(null);
   const count = useRef<HTMLSpanElement>(null);
@@ -136,7 +138,7 @@ function Helix({ lens }: { lens: PillarLens }) {
   return (
     <div ref={sec} className="relative" style={{ height: `${roles.length * 45 + 80}vh` }}>
       <div className="sticky top-0 h-screen overflow-hidden [perspective:1500px]">
-        <Heading className="absolute inset-x-0 top-0 z-30 px-5 pb-12 pt-24 max-md:bg-[linear-gradient(180deg,#08090d_72%,transparent)] sm:px-10" />
+        <Heading className="absolute inset-x-0 top-0 z-30 px-5 pb-12 pt-24 max-md:bg-[linear-gradient(180deg,#08090d_72%,transparent)] sm:px-10" lens={lens} />
         <div className="absolute left-1/2 top-[62%] md:top-[56%]" style={{ transformStyle: 'preserve-3d' }}>
           <div ref={spiral} className="will-change-transform" style={{ transformStyle: 'preserve-3d' }}>
             {roles.map((e, i) => {

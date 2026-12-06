@@ -46,6 +46,25 @@ export const PILLARS: Pillar[] = [
   },
 ];
 
+/** "Showing: AI Safety ✕" in a section's heading while a pillar is picked; ✕ goes back to everything */
+export function LensChip({ lens, what = "first" }: { lens: PillarLens; what?: "first" | "only" }) {
+  const p = PILLARS.find((x) => x.id === lens);
+  if (!p) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => window.dispatchEvent(new CustomEvent("lenspick", { detail: "all" }))}
+      className="pointer-events-auto mt-4 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-semibold transition-colors hover:bg-paper/10"
+      style={{ borderColor: p.color, color: p.color }}
+      aria-label={`Showing ${p.name} ${what === "only" ? "only" : "first"}. Show everything instead.`}
+    >
+      <span className="h-2 w-2 rounded-full" style={{ background: p.color }} />
+      {what === "only" ? `Only ${p.name}` : `${p.name} first`}
+      <span aria-hidden className="opacity-70">✕</span>
+    </button>
+  );
+}
+
 export function readLens(): PillarLens {
   const q = new URLSearchParams(window.location.search).get("lens");
   return q === "swe" || q === "safety" || q === "product" ? q : "all";

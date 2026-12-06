@@ -9,7 +9,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { certifications, experience, projects, skills } from '@/data/profile';
 import type { Certification, Experience, Project, Skill } from '@/data/types';
-import type { PillarLens } from './PillarPicker';
+import { LensChip, type PillarLens } from './PillarPicker';
 
 /* ------------------------------------------------------------------ */
 /* Data: areas, colours, and the evidence behind each skill            */
@@ -78,11 +78,12 @@ const hash = (s: string) => {
   return ((h >>> 0) % 1000) / 1000;
 };
 
-function Heading({ className = '' }: { className?: string }) {
+function Heading({ className = '', lens = 'all' }: { className?: string; lens?: PillarLens }) {
   return (
     <div className={className}>
       <h2 className="font-display text-4xl font-bold leading-[0.95] tracking-tight text-paper sm:text-6xl">Skills</h2>
       <p className="mt-3 max-w-[46ch] text-xl font-medium leading-snug text-paper sm:text-2xl">What I build with. The thicker the book, the more I lean on it.</p>
+      <LensChip lens={lens} what="first" />
     </div>
   );
 }
@@ -289,7 +290,7 @@ export function SkillsSection({ lens }: { lens: PillarLens }) {
 
   return (
     <div className="relative px-5 py-28 sm:px-10">
-      <Heading className="mb-8" />
+      <Heading className="mb-8" lens={lens} />
       <div className="sticky top-16 z-20 -mx-2 mb-6 min-h-[5.5rem] rounded-xl bg-[#0b0c10]/85 px-2 py-2 backdrop-blur-sm">
         <Proof r={hover} />
       </div>

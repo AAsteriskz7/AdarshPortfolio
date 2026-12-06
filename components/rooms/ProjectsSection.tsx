@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { awards, projects } from '@/data/profile';
 import type { Project } from '@/data/types';
 import { bulletsFor } from '@/lib/content';
-import type { PillarLens } from './PillarPicker';
+import { LensChip, type PillarLens } from './PillarPicker';
 
 /* ------------------------------------------------------------------ */
 /* Data, ranking, proof                                                */
@@ -88,11 +88,12 @@ function Cover({ p, lens, className = '', label = true }: { p: Project; lens: Pi
   );
 }
 
-function Heading({ className = '' }: { className?: string }) {
+function Heading({ className = '', lens = 'all' }: { className?: string; lens?: PillarLens }) {
   return (
     <div className={className}>
       <h2 className="font-display text-4xl font-bold leading-[0.95] tracking-tight text-paper sm:text-6xl">Projects</h2>
       <p className="mt-3 max-w-[46ch] text-xl font-medium leading-snug text-paper sm:text-2xl">The bigger things I&apos;ve built. The rest live in the archive.</p>
+      <LensChip lens={lens} what="first" />
     </div>
   );
 }
@@ -421,7 +422,7 @@ function Sphere({ lens }: LayoutProps) {
   return (
     <div ref={sec} className="relative" style={{ height: '260vh' }}>
       <div className="sticky top-0 h-screen overflow-hidden">
-        <Heading className="absolute left-5 top-20 z-30 sm:left-10 md:top-24" />
+        <Heading className="absolute left-5 top-20 z-30 sm:left-10 md:top-24" lens={lens} />
         <div className="absolute inset-0 grid items-center md:grid-cols-12">
           <div className="absolute inset-x-0 top-[20svh] h-[50svh] cursor-grab touch-none select-none [--R:31vw] [perspective:1100px] active:cursor-grabbing md:relative md:inset-auto md:col-span-7 md:h-screen md:[--R:min(30vw,330px)] md:[perspective:1400px]">
             <div className="absolute left-1/2 top-1/2 md:top-[56%]" style={{ transformStyle: 'preserve-3d' }}>
