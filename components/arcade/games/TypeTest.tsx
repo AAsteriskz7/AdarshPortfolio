@@ -25,7 +25,37 @@ const MODES: Mode[] = [
   { kind: 'words', n: 25 },
   { kind: 'words', n: 50 },
 ];
-type Source = 'sentences' | 'words';
+type Source = 'sentences' | 'words' | 'code';
+type Extras = { punct: boolean; nums: boolean };
+/** short, generic lines of code to type: brackets, operators and all */
+const CODE = [
+  'const total = items.reduce((sum, x) => sum + x.price, 0);',
+  'if (user && user.isActive) { return render(user.name); }',
+  'for (let i = 0; i < rows.length; i++) { grid[i] = rows[i].split(","); }',
+  'def mean(xs): return sum(xs) / len(xs) if xs else 0.0',
+  'await fetch(`/api/items?page=${page}`).then((r) => r.json());',
+  'SELECT name, COUNT(*) FROM orders GROUP BY name ORDER BY 2 DESC;',
+  'export function clamp(v: number, lo = 0, hi = 1) { return Math.min(hi, Math.max(lo, v)); }',
+  'git commit -m "fix: handle empty input" && git push origin main',
+  'const [state, setState] = useState<string | null>(null);',
+  'with open("data.csv") as f: rows = [line.strip() for line in f]',
+  'docker run -p 8080:80 --name web -d nginx:latest',
+  'try { await save(doc); } catch (err) { console.error(err.message); }',
+];
+const HISTORY_KEY = 'type-test-history';
+type Run = { wpm: number; acc: number; mode: string; at: number };
+function readHistory(): Run[] {
+  try {
+    return JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]') as Run[];
+  } catch {
+    return [];
+  }
+}
+function pushHistory(run: Run) {
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([...readHistory(), run].slice(-20)));
+  } catch {}
+}
 
 const clean = (t: string) =>
   t
@@ -39,11 +69,38 @@ const SUMMARIES = projects.filter((p) => p.summary).map((p) => ({ title: p.title
 const WORD_BANK = [...new Set(SUMMARIES.flatMap((x) => x.text.toLowerCase().replace(/[^a-z0-9' -]/g, ' ').split(/\s+/)).filter((w) => w.length > 1 && w.length < 12))];
 
 /** the words for a run, and which projects they came from */
-function makeWords(source: Source, need: number) {
+function makeWords(source: Source, need: number, extras: Extras = { punct: false, nums: false }) {
+  if (source === 'code') {
+    const out: string[] = [];
+    for (const line of shuffle(CODE)) {
+      out.push(...line.split(' '));
+      if (out.length >= need) break;
+    }
+    while (out.length < need) for (const line of shuffle(CODE)) out.push(...line.split(' '));
+    return { words: out.slice(0, need), from: [] as { title: string; at: number }[] };
+  }
   if (source === 'words') {
     const out: string[] = [];
     while (out.length < need) out.push(...shuffle(WORD_BANK));
-    return { words: out.slice(0, need), from: [] as { title: string; at: number }[] };
+    let words = out.slice(0, need);
+    if (extras.nums) words = words.map((w) => (Math.random() < 0.15 ? String(Math.floor(Math.random() * (Math.random() < 0.5 ? 100 : 10000))) : w));
+    if (extras.punct) {
+      let cap = true;
+      words = words.map((w) => {
+        let x = cap ? w[0].toUpperCase() + w.slice(1) : w;
+        cap = false;
+        const r = Math.random();
+        if (r < 0.08) {
+          x += '.';
+          cap = true;
+        } else if (r < 0.16) x += ',';
+        else if (r < 0.19) x += '?';
+        else if (r < 0.22) x = `"${x}"`;
+        else if (r < 0.24) x += ';';
+        return x;
+      });
+    }
+    return { words, from: [] as { title: string; at: number }[] };
   }
   const words: string[] = [];
   const from: { title: string; at: number }[] = [];
@@ -57,7 +114,7 @@ function makeWords(source: Source, need: number) {
 
 type Counts = { correct: number; incorrect: number; extra: number; missed: number };
 type Sample = { wpm: number; raw: number; errs: number };
-type Result = { wpm: number; raw: number; acc: number; consistency: number; counts: Counts; samples: Sample[]; secs: number; mode: Mode; source: Source; ghost: number; beat: boolean; about: string[] };
+type Result = { wpm: number; raw: number; acc: number; consistency: number; counts: Counts; samples: Sample[]; secs: number; mode: Mode; source: Source; ghost: number; beat: boolean; about: string[]; misses: Record<string, number>; slow: string[]; history: Run[] };
 
 const RANKS: [number, string][] = [
   [0, 'Hunt and peck'],
@@ -87,9 +144,11 @@ export function TypeTest() {
   const [phase, setPhase] = useState<'ready' | 'typing' | 'over'>('ready');
   const [mode, setMode] = useState<Mode>({ kind: 'time', n: 30 });
   const [source, setSource] = useState<Source>('sentences');
+  const [extras, setExtras] = useState<Extras>({ punct: false, nums: false });
   const [words, setWords] = useState<string[]>([]);
   const [from, setFrom] = useState<{ title: string; at: number }[]>([]);
   const [typed, setTyped] = useState<string[]>(['']);
+  const typedRef = useRef<string[]>(['']);
   const [elapsed, setElapsed] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
   const [best, setBest] = useState(0);
@@ -105,15 +164,22 @@ export function TypeTest() {
   const keys = useRef({ total: 0, wrong: 0 });
   const samples = useRef<Sample[]>([]);
   const errsThisSec = useRef(0);
+  /** which keys you got wrong, and how long each word took */
+  const misses = useRef<Record<string, number>>({});
+  const wordStart = useRef(0);
+  const wordTimes = useRef<{ word: string; cps: number }[]>([]);
 
   const ghostWpm = best > 0 ? best : FIRST_GHOST;
 
   /** a fresh text for a mode */
-  const reset = useCallback((m: Mode, src: Source) => {
+  const reset = useCallback((m: Mode, src: Source, ex: Extras = { punct: false, nums: false }) => {
     const need = m.kind === 'words' ? m.n : Math.ceil((m.n / 60) * 140) + 10;
-    const r = makeWords(src, need);
+    const r = makeWords(src, need, ex);
+    misses.current = {};
+    wordTimes.current = [];
     setWords(r.words);
     setFrom(r.from);
+    typedRef.current = [''];
     setTyped(['']);
     setElapsed(0);
     setResult(null);
@@ -125,7 +191,7 @@ export function TypeTest() {
     setPhase('ready');
     setTimeout(() => input.current?.focus(), 20);
   }, []);
-  const restart = () => reset(mode, source);
+  const restart = () => reset(mode, source, extras);
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
@@ -137,6 +203,7 @@ export function TypeTest() {
   }, [reset]);
 
   const finish = useCallback(() => {
+    const typed = typedRef.current;
     const secs = Math.max(1, (performance.now() - t0.current) / 1000);
     const { good, all } = score(words, typed);
     const wpm = Math.round(good / 5 / (secs / 60));
@@ -162,10 +229,12 @@ export function TypeTest() {
     const r = saveBest(ID, wpm);
     setBest(r.best);
     setRecord(r.record);
-    setResult({ wpm, raw, acc, consistency, counts, samples: samples.current, secs, mode, source, ghost: ghostWpm, beat: wpm > ghostWpm, about: from.filter((f) => f.at < typed.length).map((f) => f.title) });
+    const slow = [...wordTimes.current].filter((w) => w.word.length > 2).sort((a, b) => a.cps - b.cps).slice(0, 3).map((w) => w.word);
+    pushHistory({ wpm, acc, mode: modeName(mode), at: Date.now() });
+    setResult({ wpm, raw, acc, consistency, counts, samples: samples.current, secs, mode, source, ghost: ghostWpm, beat: wpm > ghostWpm, about: from.filter((f) => f.at < typed.length).map((f) => f.title), misses: { ...misses.current }, slow, history: readHistory().slice(-10) });
     setPhase('over');
     if (r.record) sfx('win');
-  }, [words, typed, mode, source, ghostWpm, from]);
+  }, [words, mode, source, ghostWpm, from]);
   const finishRef = useRef(finish);
   useEffect(() => {
     finishRef.current = finish;
@@ -192,45 +261,56 @@ export function TypeTest() {
   }, [elapsed, phase, mode, words, typed, finish]);
 
   /** one letter */
+  /** the typed words, updated on every key (state alone lags a render behind fast typing) */
+  const commit = (next: string[]) => {
+    typedRef.current = next;
+    setTyped(next);
+  };
   const type1 = (ch: string) => {
     if (phase === 'over' || !words.length) return;
     if (phase === 'ready') {
       setPhase('typing');
       t0.current = performance.now();
+      wordStart.current = t0.current;
     }
-    const k = typed.length - 1;
-    const cur = typed[k];
+    const k = typedRef.current.length - 1;
+    const cur = typedRef.current[k];
     const w = words[k] ?? '';
+    if (!cur.length && k > 0) wordStart.current = performance.now();
     keys.current.total++;
     if (ch !== w[cur.length]) {
       keys.current.wrong++;
       errsThisSec.current++;
+      const want = (w[cur.length] ?? '').toLowerCase();
+      if (want) misses.current[want] = (misses.current[want] ?? 0) + 1;
     }
     if (cur.length >= w.length + 10) return;
-    setTyped([...typed.slice(0, -1), cur + ch]);
+    commit([...typedRef.current.slice(0, -1), cur + ch]);
     // the last word ends the run the moment it's right
     if (k === words.length - 1 && cur + ch === w) setTimeout(() => finishRef.current(), 0);
   };
   /** space: on to the next word */
   const space = () => {
     if (phase === 'over') return;
-    const cur = typed[typed.length - 1];
+    const cur = typedRef.current[typedRef.current.length - 1];
     if (!cur) return; // no empty words
     keys.current.total++;
-    if (cur !== words[typed.length - 1]) {
+    if (cur !== words[typedRef.current.length - 1]) {
       keys.current.wrong++;
       errsThisSec.current++;
     }
-    if (typed.length >= words.length) {
+    const took = (performance.now() - wordStart.current) / 1000;
+    if (took > 0.05) wordTimes.current.push({ word: words[typedRef.current.length - 1], cps: cur.length / took });
+    if (typedRef.current.length >= words.length) {
       finish();
       return;
     }
-    setTyped([...typed, '']);
+    commit([...typedRef.current, '']);
   };
   const back = (whole: boolean) => {
-    const cur = typed[typed.length - 1];
-    if (cur.length) setTyped([...typed.slice(0, -1), whole ? '' : cur.slice(0, -1)]);
-    else if (typed.length > 1 && typed[typed.length - 2] !== words[typed.length - 2]) setTyped(typed.slice(0, -1)); // step back into a wrong word
+    const cur = typedRef.current[typedRef.current.length - 1];
+    if (cur.length) commit([...typedRef.current.slice(0, -1), whole ? '' : cur.slice(0, -1)]);
+    else if (typedRef.current.length > 1 && typedRef.current[typedRef.current.length - 2] !== words[typedRef.current.length - 2]) commit(typedRef.current.slice(0, -1)); // step back into a wrong word
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -307,12 +387,12 @@ export function TypeTest() {
       if (phase !== 'over' || e.target instanceof HTMLButtonElement) return;
       if (e.key === 'Tab' || e.key === 'Enter') {
         e.preventDefault();
-        reset(mode, source);
+        reset(mode, source, extras);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, mode, source, reset]);
+  }, [phase, mode, source, extras, reset]);
 
   const live = score(words, typed);
   const liveWpm = elapsed > 1 ? Math.round(live.good / 5 / (elapsed / 60)) : 0;
@@ -350,7 +430,7 @@ export function TypeTest() {
           <>
             <div className={s.settings}>
               <div className={s.group} role="radiogroup" aria-label="Text">
-                {(['sentences', 'words'] as Source[]).map((src) => (
+                {(['sentences', 'words', 'code'] as Source[]).map((src) => (
                   <button
                     key={src}
                     type="button"
@@ -358,13 +438,31 @@ export function TypeTest() {
                     aria-checked={source === src}
                     onClick={() => {
                       setSource(src);
-                      reset(mode, src);
+                      reset(mode, src, extras);
                     }}
                   >
-                    {src === 'sentences' ? 'My projects' : 'Word mix'}
+                    {src === 'sentences' ? 'My projects' : src === 'words' ? 'Word mix' : 'Code'}
                   </button>
                 ))}
               </div>
+              {source === 'words' && (
+                <div className={s.group} aria-label="Extras">
+                  {(['punct', 'nums'] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={extras[k]}
+                      onClick={() => {
+                        const ex = { ...extras, [k]: !extras[k] };
+                        setExtras(ex);
+                        reset(mode, source, ex);
+                      }}
+                    >
+                      {k === 'punct' ? '@ punctuation' : '# numbers'}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className={s.group} role="radiogroup" aria-label="Length">
                 {MODES.map((m) => (
                   <button
@@ -374,7 +472,7 @@ export function TypeTest() {
                     aria-checked={mode.kind === m.kind && mode.n === m.n}
                     onClick={() => {
                       setMode(m);
-                      reset(m, source);
+                      reset(m, source, extras);
                     }}
                   >
                     {modeName(m)}
@@ -465,7 +563,7 @@ function Results({ r, record, onAgain }: { r: Result; record: boolean; onAgain: 
         <div>
           <dt>Mode</dt>
           <dd>
-            {modeName(r.mode)} · {r.source === 'sentences' ? 'projects' : 'mix'}
+            {modeName(r.mode)} · {r.source === 'sentences' ? 'projects' : r.source === 'words' ? 'mix' : 'code'}
           </dd>
         </div>
         <div>
@@ -487,6 +585,30 @@ function Results({ r, record, onAgain }: { r: Result; record: boolean; onAgain: 
           <dd>{Math.round(r.secs)}s</dd>
         </div>
       </dl>
+      <div className={s.extras}>
+        <div>
+          <h3>Keys you missed</h3>
+          <Heatmap misses={r.misses} />
+        </div>
+        <div>
+          {r.slow.length > 0 && (
+            <>
+              <h3>Slowest words</h3>
+              <p className={s.slow}>
+                {r.slow.map((w) => (
+                  <span key={w}>{w}</span>
+                ))}
+              </p>
+            </>
+          )}
+          {r.history.length > 1 && (
+            <>
+              <h3>Your last {r.history.length} runs</h3>
+              <History runs={r.history} />
+            </>
+          )}
+        </div>
+      </div>
       {r.about.length > 0 && <p className={s.about}>You typed about: {r.about.join(', ')}.</p>}
       <button type="button" className={s.go} onClick={onAgain}>
         Next test
@@ -495,6 +617,41 @@ function Results({ r, record, onAgain }: { r: Result; record: boolean; onAgain: 
         <kbd>Tab</kbd> or <kbd>Enter</kbd> for the next test
       </p>
     </section>
+  );
+}
+
+/** a keyboard, each key tinted by how often you missed it */
+const ROWS_KB = ['qwertyuiop', 'asdfghjkl;', 'zxcvbnm,./'];
+function Heatmap({ misses }: { misses: Record<string, number> }) {
+  const max = Math.max(1, ...Object.values(misses));
+  const none = Object.keys(misses).length === 0;
+  return (
+    <div className={s.kb} aria-label={none ? 'No missed keys' : `Missed keys: ${Object.keys(misses).join(', ')}`}>
+      {ROWS_KB.map((row, i) => (
+        <div key={row} style={{ paddingLeft: i * 12 }}>
+          {[...row].map((k) => (
+            <span key={k} style={{ ['--heat' as string]: (misses[k] ?? 0) / max }} data-hit={misses[k] ? '' : undefined}>
+              {k}
+            </span>
+          ))}
+        </div>
+      ))}
+      {none && <p className={s.clean}>Not a single missed key.</p>}
+    </div>
+  );
+}
+
+/** your recent runs as a little bar chart */
+function History({ runs }: { runs: Run[] }) {
+  const max = Math.max(...runs.map((r) => r.wpm), 1);
+  return (
+    <div className={s.history}>
+      {runs.map((r, i) => (
+        <span key={r.at} title={`${r.wpm} wpm · ${r.acc}% · ${r.mode}`} style={{ height: `${Math.max(8, (r.wpm / max) * 100)}%` }} data-last={i === runs.length - 1 ? '' : undefined}>
+          <em>{r.wpm}</em>
+        </span>
+      ))}
+    </div>
   );
 }
 
