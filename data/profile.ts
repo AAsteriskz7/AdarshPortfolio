@@ -79,6 +79,26 @@ export const education: Education = {
   ],
 };
 
+/** High school, shown small at the bottom of the archive. */
+export const highSchool = {
+  school: 'Coral Academy of Science',
+  location: 'Reno, NV',
+  graduation: '2024',
+  coursework: [
+    'AP Computer Science A',
+    'AP Computer Science Principles',
+    'AP Calculus BC',
+    'AP Calculus AB',
+    'AP Physics 1',
+    'AP Biology',
+    'AP Macroeconomics',
+    'AP English Language',
+    'AP US History',
+    'AP World History',
+    'AP Art History',
+  ],
+};
+
 /* ------------------------------------------------------------------ */
 /* Experience                                                          */
 /* ------------------------------------------------------------------ */
@@ -514,6 +534,63 @@ export const experience: Experience[] = [
     summary: 'Co-founded a STEM organization that ran in-person camps to show young students the careers ahead of them.',
     bullets: [],
     skills: ['Entrepreneurship', 'Teaching'],
+  },
+  /* --- Clubs and organizations (from LinkedIn) --- */
+  {
+    id: 'startup-exchange',
+    org: 'Startup Exchange',
+    role: 'Club Member and Genesis Member',
+    kind: 'campus',
+    location: 'Atlanta, GA',
+    start: '2025-01',
+    end: 'present',
+    lenses: ['product'],
+    tier: 3,
+    summary: 'Student builder community; went through the Genesis program for building and pitching ideas, and Ship It for sharing progress with founders.',
+    bullets: [],
+    skills: ['Entrepreneurship', 'Pitching'],
+  },
+  {
+    id: 'cloudman-chess',
+    org: 'Cloudman Chess Club',
+    role: 'VP of Engagement and Finance',
+    kind: 'campus',
+    location: 'Atlanta, GA',
+    start: '2024-08',
+    end: 'present',
+    lenses: [],
+    tier: 3,
+    summary: 'Officer for Georgia Tech’s chess club, on engagement and finance.',
+    bullets: [],
+    skills: ['Leadership'],
+  },
+  {
+    id: 'gt-web-dev',
+    org: 'GT Web Dev',
+    role: 'Club Member and Project Developer',
+    kind: 'campus',
+    location: 'Atlanta, GA',
+    start: '2024-08',
+    end: '2025-05',
+    lenses: ['swe'],
+    tier: 3,
+    summary: 'Built web apps with a team on semester-long club projects.',
+    bullets: [],
+    skills: ['Web Development'],
+  },
+  {
+    id: 'nhs',
+    org: 'National Honor Society',
+    role: 'Member',
+    kind: 'community',
+    location: 'Reno, NV',
+    start: '2022-05',
+    end: '2024-06',
+    lenses: [],
+    tier: 3,
+    summary: 'Member at Coral Academy of Science.',
+    bullets: [],
+    skills: [],
   },
   /* --- Volunteering (from LinkedIn) --- */
   {
