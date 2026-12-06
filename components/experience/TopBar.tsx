@@ -23,7 +23,7 @@ function toneFor(path: string, mode: string) {
   if (path === '/') return mode === 'advanced' ? 'overdrive' : 'monograph';
   if (path.startsWith('/writing')) return 'press';
   if (path.startsWith('/photography')) return 'darkroom';
-  if (path.startsWith('/archive')) return 'monograph'; // the archive is on Simple's paper
+  if (path.startsWith('/archive')) return 'lost'; // the record crate is dark: the bar's dark defaults
   if (path.startsWith('/work')) return 'blueprint';
   if (path.startsWith('/arcade/')) return 'game'; // each game sets its own colours
   if (path.startsWith('/arcade')) return 'arcade';
