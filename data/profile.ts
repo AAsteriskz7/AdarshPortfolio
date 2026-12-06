@@ -646,7 +646,7 @@ export const experience: Experience[] = [
     kind: 'community',
     location: 'Reno, NV',
     start: '2020-01',
-    end: 'present',
+    end: '2024-04',
     lenses: [],
     tier: 3,
     summary: 'Volunteer with the regional food bank.',
