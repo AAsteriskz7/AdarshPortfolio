@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { awards, certifications, education, experience, projects } from '@/data/profile';
+import { awards, certifications, education, experience, highSchool, projects } from '@/data/profile';
 import type { Lens as DataLens, YearMonth } from '@/data/types';
 import { formatMonth } from '@/lib/content';
 import { issued } from '@/data/work';
@@ -346,6 +346,18 @@ export function Archive() {
             <p className="font-mono text-[12px] uppercase tracking-[0.18em] opacity-60">Coursework</p>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {education.coursework.map((c) => (
+                <span key={c} className="rounded-full bg-white/10 px-3 py-1 text-[13px]">
+                  {c}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="border-t border-white/15 pt-6 md:col-span-12">
+            <p className="font-mono text-[12px] uppercase tracking-[0.18em] opacity-60">Before that · class of {highSchool.graduation}</p>
+            <p className={`${SERIF} mt-3 text-[clamp(26px,2.6vw,38px)] leading-none`}>{highSchool.school}</p>
+            <p className="mt-1 text-[15px] opacity-70">{highSchool.location}</p>
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {highSchool.coursework.map((c) => (
                 <span key={c} className="rounded-full bg-white/10 px-3 py-1 text-[13px]">
                   {c}
                 </span>
