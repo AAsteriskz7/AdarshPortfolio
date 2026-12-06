@@ -14,6 +14,45 @@ export function GameArt({ id, className }: { id: string; className?: string }) {
 }
 
 const ART: Record<string, React.ReactNode> = {
+  ping: (
+    <>
+      <path d="M80 14v72" strokeDasharray="5 6" opacity="0.4" />
+      <rect x="18" y="30" width="6" height="26" rx="2" stroke={B} strokeDasharray="3 3" />
+      <rect x="18" y="44" width="6" height="26" rx="2" fill={B} stroke="none" />
+      <rect x="136" y="36" width="6" height="26" rx="2" fill="currentColor" stroke="none" />
+      <circle cx="96" cy="40" r="4" fill="currentColor" stroke="none" />
+      <text x="80" y="94" fill={A} stroke="none" fontSize="10" fontWeight="700" textAnchor="middle" fontFamily="monospace">ping 214ms</text>
+    </>
+  ),
+  'gradient-descent': (
+    <>
+      <path d="M10 30 C30 30 34 70 52 66 C66 62 70 44 84 46 C100 48 104 86 120 84 C134 82 140 40 150 34" stroke={A} strokeWidth="2.5" />
+      <path d="M10 76h140" strokeDasharray="4 5" stroke={B} opacity="0.8" />
+      <circle cx="84" cy="40" r="5" fill="currentColor" stroke="none" />
+      <path d="M86 34 Q102 10 118 76" strokeDasharray="3 4" opacity="0.7" />
+    </>
+  ),
+  'job-packer': (
+    <>
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+        <rect key={i} x={44 + (i % 4) * 18} y={60 + Math.floor(i / 4) * 18} width="16" height="16" rx="3" fill={i === 5 ? A : B} stroke="none" opacity={i === 5 ? 1 : 0.7} />
+      ))}
+      <rect x="62" y="20" width="16" height="16" rx="3" fill="currentColor" stroke="none" />
+      <rect x="80" y="20" width="16" height="16" rx="3" fill="currentColor" stroke="none" />
+      <rect x="80" y="2" width="16" height="16" rx="3" fill="currentColor" stroke="none" />
+      <rect x="40" y="0" width="80" height="98" rx="4" opacity="0.3" />
+    </>
+  ),
+  'tech-debt-tower': (
+    <>
+      <rect x="40" y="76" width="80" height="14" rx="3" fill={B} stroke="none" opacity="0.8" />
+      <rect x="46" y="60" width="70" height="14" rx="3" fill={A} stroke="none" opacity="0.8" />
+      <rect x="54" y="44" width="58" height="14" rx="3" fill={B} stroke="none" opacity="0.8" />
+      <rect x="60" y="28" width="46" height="14" rx="3" fill={A} stroke="none" opacity="0.8" />
+      <rect x="84" y="10" width="46" height="14" rx="3" fill="currentColor" stroke="none" />
+      <path d="M112 44l10 18" opacity="0.5" strokeDasharray="3 3" />
+    </>
+  ),
   'sandbox-breakout': (
     <>
       <rect x="40" y="22" width="80" height="56" rx="3" strokeDasharray="6 4" />

@@ -10,13 +10,17 @@ import { GAMES } from '@/data/games';
 import { BugSweep } from './games/BugSweep';
 import { DarkroomDevelop } from './games/DarkroomDevelop';
 import { FounderMode } from './games/FounderMode';
+import { GradientDescent } from './games/GradientDescent';
 import { FocusPull } from './games/FocusPull';
 import { HallucinationHunt } from './games/HallucinationHunt';
 import { JailbreakInvaders } from './games/JailbreakInvaders';
+import { JobPacker } from './games/JobPacker';
 import { LatencyBudget } from './games/LatencyBudget';
 import { MarketMinute } from './games/MarketMinute';
+import { Ping } from './games/Ping';
 import { SandboxBreakout } from './games/SandboxBreakout';
 import { SprintPlanner } from './games/SprintPlanner';
+import { TechDebtTower } from './games/TechDebtTower';
 import { TypeTest } from './games/TypeTest';
 import s from './GameScreen.module.css';
 
@@ -32,6 +36,10 @@ const PLAY: Record<string, () => React.ReactNode> = {
   'type-test': () => <TypeTest />,
   'founder-mode': () => <FounderMode />,
   'bug-sweep': () => <BugSweep />,
+  'ping': () => <Ping />,
+  'gradient-descent': () => <GradientDescent />,
+  'job-packer': () => <JobPacker />,
+  'tech-debt-tower': () => <TechDebtTower />,
 };
 
 const SMALL = '(max-width: 700px)';

@@ -33,6 +33,10 @@ export const GAMES: Game[] = [
   { id: 'sprint-planner', title: 'Sprint Planner', tagline: 'Too many tickets, not enough sprint. Ship what users want.', category: 'product', status: 'live' },
   { id: 'darkroom-develop', title: 'Darkroom Develop', tagline: 'Pull the print at the perfect moment. Real photos, real tray.', category: 'photo', status: 'live' },
   { id: 'focus-pull', title: 'Focus Pull', tagline: 'Turn the ring until it’s sharp, then guess where it was shot.', category: 'photo', status: 'live' },
-  { id: 'type-test', title: 'Type Test', tagline: 'Thirty seconds of lines about my projects. Race your own ghost.', category: 'classics', status: 'live' },
+  { id: 'type-test', title: 'Type Test', tagline: 'A typing test on my project lines, a word mix or real code. Race your own ghost.', category: 'classics', status: 'live' },
+  { id: 'tech-debt-tower', title: 'Tech Debt Tower', tagline: 'Stack features. Every miss gets cut off, and the tower gets thinner.', category: 'classics', endless: true, status: 'live' },
+  { id: 'job-packer', title: 'Job Packer', tagline: 'Falling compute jobs, a GPU rack, and deadlines you can’t miss.', category: 'classics', endless: true, status: 'live' },
+  { id: 'ping', title: 'Ping', tagline: 'Classic paddles, terrible internet. Your paddle lags behind you.', category: 'classics', status: 'live' },
+  { id: 'gradient-descent', title: 'Gradient Descent', tagline: 'Golf on a loss landscape. Pick your learning rate, take a step.', category: 'classics', status: 'live' },
   { id: 'bug-sweep', title: 'Bug Sweep', tagline: 'Number clues, hidden bugs. Clear the board without shipping one.', category: 'classics', status: 'live' },
 ];
