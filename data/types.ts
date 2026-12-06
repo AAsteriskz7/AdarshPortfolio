@@ -36,6 +36,8 @@ export interface Links {
   store?: string;
   devpost?: string;
   site?: string;
+  /** a news story about it */
+  press?: string;
 }
 
 export interface Experience {

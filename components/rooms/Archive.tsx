@@ -47,7 +47,7 @@ function allRows(): Row[] {
   const linkList = (l?: Record<string, string | undefined>) =>
     Object.entries(l ?? {})
       .filter(([, v]) => v)
-      .map(([k, v]) => ({ label: { repo: 'Code', demo: 'Demo', store: 'Store', devpost: 'Devpost', site: 'Site' }[k] ?? k, href: v! }));
+      .map(([k, v]) => ({ label: { repo: 'Code', demo: 'Demo', store: 'Store', devpost: 'Devpost', site: 'Site', press: 'Press' }[k] ?? k, href: v! }));
   const rows: Row[] = [];
   projects.forEach((p) => {
     const a = awardFor.get(p.id);
@@ -355,7 +355,10 @@ export function Archive() {
           <div className="border-t border-white/15 pt-6 md:col-span-12">
             <p className="font-mono text-[12px] uppercase tracking-[0.18em] opacity-60">Before that · class of {highSchool.graduation}</p>
             <p className={`${SERIF} mt-3 text-[clamp(26px,2.6vw,38px)] leading-none`}>{highSchool.school}</p>
-            <p className="mt-1 text-[15px] opacity-70">{highSchool.location}</p>
+            <p className="mt-1 text-[15px] opacity-70">
+              {highSchool.track} track · {highSchool.years} · {highSchool.location}
+            </p>
+            <p className="mt-1 text-[14px] opacity-55">{highSchool.before}</p>
             <div className="mt-4 flex flex-wrap gap-1.5">
               {highSchool.coursework.map((c) => (
                 <span key={c} className="rounded-full bg-white/10 px-3 py-1 text-[13px]">
