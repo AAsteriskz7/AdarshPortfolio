@@ -64,17 +64,6 @@ export const ITEMS: NowItem[] = [
     lenses: ['safety'],
   },
   {
-    id: 'handshake-ai',
-    kind: 'Role',
-    name: 'Handshake AI',
-    short: 'Handshake',
-    line: 'AI Trainer: Multimodal & Perception',
-    since: 'Since Nov 2025',
-    status: 'Now',
-    blurb: 'Evaluating frontier vision-language models for failure modes; 150+ complex multi-turn prompts audited.',
-    lenses: ['safety', 'swe'],
-  },
-  {
     id: 'autotrade-v4',
     kind: 'Project',
     name: 'AutoTrade V4',

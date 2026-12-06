@@ -272,7 +272,7 @@ export const experience: Experience[] = [
     kind: 'fellowship',
     location: 'Remote',
     start: '2025-11',
-    end: 'present',
+    end: '2026-12',
     lenses: ['safety', 'swe'],
     tier: 2,
     summary: 'Evaluating frontier vision-language and generative models for failure modes.',
@@ -353,7 +353,7 @@ export const experience: Experience[] = [
     start: '2022-11',
     end: '2026-08',
     lenses: ['product'],
-    tier: 2,
+    tier: 3,
     summary: 'Built and ran the official student Discord community to 7,000+ members.',
     bullets: [
       b('Community Architecture', 'Launched and scaled the official public student community on Discord to a peak of 7,000+ members while restructuring the separate 500-member Knowtakers server, configuring custom permissions and advanced anti-raid security features to ensure platform safety.', ['product']),
