@@ -1077,7 +1077,7 @@ export const projects: Project[] = [
     id: 'project-cassandra',
     title: 'Project Cassandra',
     kind: 'research',
-    date: undefined, // TODO
+    date: '2026-07',
     lenses: ['safety', 'swe'],
     tier: 2,
     summary: 'MCP middleware that intercepts LLM tool calls and runs an adversarial agent swarm to detect steganography and deceptive reasoning in chain-of-thought.',
@@ -1088,7 +1088,7 @@ export const projects: Project[] = [
     id: 'swiftsearch',
     title: 'SwiftSearch',
     kind: 'tool',
-    date: undefined, // TODO
+    date: '2026-07',
     lenses: ['swe'],
     tier: 3,
     summary: 'Async web crawler and full-text search engine with BM25 indexing and PageRank.',
