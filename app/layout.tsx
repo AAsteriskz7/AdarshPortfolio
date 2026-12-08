@@ -22,10 +22,14 @@ const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = meta(
-  "Adarsh Setty — Engineer, Product Builder, AI Safety",
-  "Portfolio of Adarsh Setty, Computer Science at Georgia Tech: trading systems, AI products and technical AI safety.",
-);
+export const metadata: Metadata = {
+  // link previews (LinkedIn, iMessage, Slack) need absolute image URLs on the real domain
+  metadataBase: new URL("https://adarshsetty.is-a.dev"),
+  ...meta(
+    "Adarsh Setty — Engineer, Product Builder, AI Safety",
+    "Portfolio of Adarsh Setty, Computer Science at Georgia Tech: trading systems, AI products and technical AI safety.",
+  ),
+};
 
 export default function RootLayout({
   children,
