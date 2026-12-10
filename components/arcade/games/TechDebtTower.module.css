@@ -1,5 +1,5 @@
-/* Tech Debt Tower: a skyline that turns from day to night as you build. The page around it stays
-   a calm indigo with one warm yellow accent. */
+/* Tech Debt Tower: an isometric tower against a sky that turns from dusk to night as you build.
+   The page around it stays a deep indigo with one warm yellow accent. */
 .room {
   --ink: #f5f2ff;
   --dim: rgba(245, 242, 255, 0.6);
@@ -7,7 +7,7 @@
   --yellow: #ffcf5c;
   min-height: 100vh;
   padding: 84px clamp(14px, 4vw, 48px) 40px;
-  background: #1d2340;
+  background: #121833;
   color: var(--ink);
   font: 16px/1.5 var(--font-geist-sans), system-ui, sans-serif;
 }
@@ -143,11 +143,38 @@
 }
 .over {
   position: absolute;
-  inset: auto 16px 16px;
-  padding: 20px;
-  border-radius: 14px;
-  background: rgba(20, 24, 48, 0.92);
+  left: 50%;
+  bottom: 18px;
+  width: min(440px, calc(100% - 32px));
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(14, 18, 40, 0.9);
+  backdrop-filter: blur(8px);
   text-align: center;
+  transform: translateX(-50%);
+  animation: up 0.5s 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.over h2 {
+  margin: 0 0 4px;
+  font-size: clamp(22px, 3.4vw, 28px);
+}
+.over .go {
+  margin-top: 14px;
+}
+.room kbd {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: 600 11px var(--font-geist-mono), monospace;
+  opacity: 0.6;
+}
+@keyframes up {
+  from {
+    transform: translate(-50%, 20px);
+    opacity: 0;
+  }
 }
 .line {
   margin: -10px 0 16px;

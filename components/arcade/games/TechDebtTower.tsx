@@ -1,12 +1,13 @@
 'use client';
 
-/* Tech Debt Tower: one button. A new feature slides back and forth above your codebase; tap to drop
-   it. Whatever hangs over the edge is cut off (that's the tech debt), so the tower gets narrower.
-   Land it near perfectly for a clean merge; three clean merges in a row and you refactor, which
-   widens the next floor again. Now and then a hotfix comes in fast. Miss completely and production
-   goes down. The sky darkens as the tower climbs. */
+/* Tech Debt Tower, in 3D. A new feature slab slides in over your codebase, from the left on one
+   floor and from the right on the next. Tap to drop it: whatever hangs over the edge is sliced off
+   and falls away (that's the tech debt), so the tower gets thinner. Land it dead on for a clean
+   merge; three clean merges in a row and you refactor, which widens the stack again. Hotfixes come
+   in fast. Miss completely and production goes down, and the camera pulls back to show the whole
+   tower you built. Drawn in isometric 3D on a canvas, no libraries. */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { bringIntoView, getBest, saveBest, setBarColours } from '@/lib/arcade';
 import { isMuted, setMuted, sfx } from '@/lib/sfx';
@@ -15,36 +16,44 @@ import s from './TechDebtTower.module.css';
 const ID = 'tech-debt-tower';
 const FEATURES = ['Auth', 'Payments', 'Search', 'Dark mode', 'Notifications', 'Onboarding', 'Billing', 'Analytics', 'Settings', 'API v2', 'Caching', 'Mobile app', 'Admin panel', 'SSO', 'Exports', 'Webhooks', 'Feature flags', 'Rate limits', 'i18n', 'Audit logs', 'AI chatbot', 'Offline mode', 'Realtime sync', 'Dashboards'];
 const MILESTONES: Record<number, string> = { 10: 'v1.0 shipped', 20: 'Series A', 30: 'v2.0 shipped', 45: '1M users', 60: 'IPO' };
-const BW = 300; // the starting width, in logical pixels; the field is 400 wide
-const FIELD = 400;
-const FLOOR_H = 30;
-const PERFECT = 5;
+const BASE = 100; // the first slab, in world units
+const FH = 22; // floor height
+const RANGE = 150; // how far a slab slides either side of the stack
+const PERFECT = 3.5; // within this, it snaps: a clean merge
+const COS = Math.cos(Math.PI / 6);
 
-type Floor = { x: number; w: number; label: string; hue: number; hotfix: boolean };
-type Shard = { x: number; y: number; w: number; vy: number; vx: number; rot: number; hue: number; t: number };
+type Axis = 'x' | 'z';
+type Slab = { x: number; z: number; w: number; d: number; hue: number; label: string; hotfix: boolean };
+type Shard = Slab & { y: number; vy: number; vx: number; vz: number; t: number };
+type Ripple = { slab: Slab; y: number; t: number };
 interface Sim {
-  floors: Floor[];
-  mover: Floor & { dir: number; speed: number; y: number };
+  floors: Slab[];
+  mover: Slab & { axis: Axis; o: number; dir: number; speed: number };
   shards: Shard[];
+  ripples: Ripple[];
   combo: number;
-  cam: number;
+  perfects: number;
+  camY: number;
+  zoom: number;
   t: number;
   flash: { text: string; t: number; tone: 'good' | 'bad' | 'info' } | null;
   dead: boolean;
-  perfects: number;
+  deadAt: number;
 }
 
 const pick = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
-const newMover = (below: Floor, n: number): Sim['mover'] => {
-  const hotfix = n > 6 && Math.random() < 0.14;
-  const speed = Math.min(420, 150 + n * 6) * (hotfix ? 1.6 : 1);
-  const dir = Math.random() < 0.5 ? 1 : -1;
-  return { x: dir > 0 ? -below.w : FIELD, w: below.w, label: hotfix ? 'HOTFIX' : pick(FEATURES), hue: (n * 23) % 360, hotfix, dir, speed, y: 0 };
-};
-const fresh = (): Sim => {
-  const base: Floor = { x: (FIELD - BW) / 2, w: BW, label: 'Legacy code', hue: 210, hotfix: false };
-  return { floors: [base], mover: newMover(base, 1), shards: [], combo: 0, cam: 0, t: 0, flash: null, dead: false, perfects: 0 };
-};
+const hueFor = (n: number) => (200 + n * 11) % 360;
+
+function newMover(top: Slab, n: number): Sim['mover'] {
+  const hotfix = n > 6 && Math.random() < 0.13;
+  const speed = Math.min(300, 120 + n * 4.5) * (hotfix ? 1.55 : 1);
+  const axis: Axis = n % 2 ? 'x' : 'z';
+  return { x: top.x, z: top.z, w: top.w, d: top.d, hue: hueFor(n), label: hotfix ? 'HOTFIX' : pick(FEATURES), hotfix, axis, o: -RANGE, dir: 1, speed };
+}
+function fresh(): Sim {
+  const base: Slab = { x: -BASE / 2, z: -BASE / 2, w: BASE, d: BASE, hue: hueFor(0), label: 'Legacy code', hotfix: false };
+  return { floors: [base], mover: newMover(base, 1), shards: [], ripples: [], combo: 0, perfects: 0, camY: 0, zoom: 1, t: 0, flash: null, dead: false, deadAt: 0 };
+}
 
 const RANKS: [number, string][] = [
   [0, 'Spaghetti code'],
@@ -61,7 +70,7 @@ export function TechDebtTower() {
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
-  const [stats, setStats] = useState({ perfects: 0, width: 100 });
+  const [perfects, setPerfects] = useState(0);
   const sim = useRef<Sim>(fresh());
   const canvas = useRef<HTMLCanvasElement>(null);
   const board = useRef<HTMLElement>(null);
@@ -70,135 +79,180 @@ export function TechDebtTower() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBest(getBest(ID));
     setMute(isMuted());
-    return setBarColours({ bg: '#1d2340', ink: '#f5f2ff', soft: 'rgba(245,242,255,0.1)', accent: '#ffcf5c', accentInk: '#1d1606' });
+    return setBarColours({ bg: '#121833', ink: '#f5f2ff', soft: 'rgba(245,242,255,0.1)', accent: '#ffcf5c', accentInk: '#1d1606' });
   }, []);
 
   const start = () => {
     sim.current = fresh();
     setHeight(0);
+    setPerfects(0);
     setRecord(false);
     setPhase('play');
     sfx('click');
   };
 
-  const end = useCallback(() => {
-    const sm = sim.current;
-    const h = sm.floors.length - 1;
-    const r = saveBest(ID, h);
+  const end = () => {
+    const n = sim.current.floors.length - 1;
+    const r = saveBest(ID, n);
     setBest(r.best);
     setRecord(r.record);
-    setStats({ perfects: sm.perfects, width: Math.round((sm.floors[sm.floors.length - 1].w / BW) * 100) });
     setPhase('over');
-    sfx('boom');
-    sfx('bad');
-  }, []);
+  };
 
-  /** drop the moving floor onto the one below */
-  const drop = useCallback(() => {
-    const sm = sim.current;
-    if (phase !== 'play' || sm.dead) return;
-    const below = sm.floors[sm.floors.length - 1];
-    const m = sm.mover;
-    const left = Math.max(m.x, below.x);
-    const right = Math.min(m.x + m.w, below.x + below.w);
-    const overlap = right - left;
-    const n = sm.floors.length;
+  /** drop the sliding slab */
+  const drop = () => {
+    const g = sim.current;
+    if (g.dead) return;
+    const top = g.floors[g.floors.length - 1];
+    const m = g.mover;
+    const n = g.floors.length;
+    const ax = m.axis;
+    const pos = ax === 'x' ? m.x : m.z;
+    const tpos = ax === 'x' ? top.x : top.z;
+    const size = ax === 'x' ? m.w : m.d;
+    const a0 = Math.max(pos, tpos);
+    const a1 = Math.min(pos + size, tpos + size);
+    const overlap = a1 - a0;
+    const y = n * FH;
     if (overlap <= 0) {
-      // missed entirely: it falls, and so does production
-      sm.shards.push({ x: m.x, y: n, w: m.w, vy: 0, vx: m.dir * 60, rot: 0, hue: m.hue, t: 2 });
-      sm.dead = true;
-      sm.flash = { text: 'Production is down', t: 3, tone: 'bad' };
-      setTimeout(end, 900);
+      // missed it entirely: the whole slab falls
+      g.shards.push({ ...m, y, vy: 0, vx: ax === 'x' ? m.dir * 60 : 0, vz: ax === 'z' ? m.dir * 60 : 0, t: 0 });
+      g.dead = true;
+      g.deadAt = g.t;
+      g.flash = { text: 'Production is down', t: 99, tone: 'bad' };
+      sfx('boom');
+      setTimeout(end, 1400);
       return;
     }
-    let floor: Floor;
-    if (Math.abs(m.x - below.x) <= PERFECT) {
-      // a clean merge
-      sm.combo++;
-      sm.perfects++;
-      let w = below.w;
-      let msg = sm.combo >= 2 ? `Clean merge ×${sm.combo}` : 'Clean merge';
-      if (sm.combo % 3 === 0) {
-        w = Math.min(BW, below.w + 30);
-        msg = 'Refactor! Wider again';
-        sfx('power');
-      } else sfx('coin', 1 + Math.min(sm.combo, 8) * 0.06);
-      floor = { x: below.x - (w - below.w) / 2, w, label: m.label, hue: m.hue, hotfix: m.hotfix };
-      sm.flash = { text: msg, t: 1, tone: 'good' };
+    let slab: Slab;
+    if (Math.abs(pos - tpos) <= PERFECT) {
+      // a clean merge: it snaps into place, and three in a row widens the tower again
+      slab = { ...m, x: top.x, z: top.z, w: top.w, d: top.d };
+      g.combo++;
+      g.perfects++;
+      if (g.combo >= 3) {
+        const grow = Math.min(8, BASE - (ax === 'x' ? slab.w : slab.d));
+        if (grow > 0) {
+          if (ax === 'x') {
+            slab.x -= grow / 2;
+            slab.w += grow;
+          } else {
+            slab.z -= grow / 2;
+            slab.d += grow;
+          }
+          g.flash = { text: 'Refactor! The tower widens', t: 1.4, tone: 'good' };
+          sfx('power');
+        } else g.flash = { text: `Clean merge ×${g.combo}`, t: 1, tone: 'good' };
+      } else g.flash = { text: g.combo > 1 ? `Clean merge ×${g.combo}` : 'Clean merge', t: 1, tone: 'good' };
+      g.ripples.push({ slab, y: y + FH, t: 0 });
+      sfx('coin', 1 + Math.min(0.6, g.combo * 0.1));
     } else {
-      sm.combo = 0;
-      floor = { x: left, w: overlap, label: m.label, hue: m.hue, hotfix: m.hotfix };
-      // the overhang breaks off: that's your tech debt
-      const cutX = m.x < below.x ? m.x : right;
-      const cutW = m.w - overlap;
-      sm.shards.push({ x: cutX, y: n, w: cutW, vy: 0, vx: (m.x < below.x ? -1 : 1) * 40, rot: 0, hue: m.hue, t: 2 });
-      sfx('hit', 0.7 + Math.min(1, overlap / BW) * 0.5);
-      if (overlap < 40) sm.flash = { text: 'Debt is piling up', t: 1, tone: 'bad' };
+      // sliced: the overhang breaks off and falls
+      g.combo = 0;
+      const cutLo = pos < tpos;
+      slab = ax === 'x' ? { ...m, x: a0, w: overlap } : { ...m, z: a0, d: overlap };
+      const rest = size - overlap;
+      const shard: Shard = ax === 'x' ? { ...m, x: cutLo ? pos : a1, w: rest, y, vy: 0, vx: (cutLo ? -1 : 1) * 40, vz: 0, t: 0 } : { ...m, z: cutLo ? pos : a1, d: rest, y, vy: 0, vx: 0, vz: (cutLo ? -1 : 1) * 40, t: 0 };
+      g.shards.push(shard);
+      sfx('hit', 0.8 + Math.min(0.6, n * 0.015));
     }
-    sm.floors.push(floor);
-    const h = sm.floors.length - 1;
+    g.floors.push(slab);
+    const h = g.floors.length - 1;
     if (MILESTONES[h]) {
-      sm.flash = { text: MILESTONES[h], t: 1.6, tone: 'info' };
+      g.flash = { text: MILESTONES[h], t: 1.8, tone: 'info' };
       sfx('win');
     }
-    sm.mover = newMover(floor, h + 1);
+    g.mover = newMover(slab, h + 1);
     setHeight(h);
-  }, [phase, end]);
+    setPerfects(g.perfects);
+  };
 
   /* the loop */
   useEffect(() => {
-    if (phase !== 'play') return;
+    if (phase === 'intro') return;
     const c = canvas.current!;
     const ctx = c.getContext('2d')!;
+    let W = 0;
+    let H = 0;
+    const size = () => {
+      W = c.clientWidth;
+      H = c.clientHeight;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      c.width = Math.round(W * dpr);
+      c.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    size();
+    const ro = new ResizeObserver(size);
+    ro.observe(c);
     let raf = 0;
     let last = performance.now();
-    const tick = (now: number) => {
-      const sm = sim.current;
-      const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      sm.t += dt;
-      if (!sm.dead) {
-        const m = sm.mover;
-        m.x += m.dir * m.speed * dt;
-        if (m.x > FIELD - m.w * 0.15 && m.dir > 0) m.dir = -1;
-        if (m.x < -m.w * 0.85 && m.dir < 0) m.dir = 1;
+      const g = sim.current;
+      g.t += dt;
+      const n = g.floors.length;
+      if (!g.dead) {
+        const m = g.mover;
+        m.o += m.dir * m.speed * dt;
+        if (m.o > RANGE) {
+          m.o = RANGE;
+          m.dir = -1;
+        } else if (m.o < -RANGE) {
+          m.o = -RANGE;
+          m.dir = 1;
+        }
+        const top = g.floors[n - 1];
+        if (m.axis === 'x') m.x = top.x + m.o;
+        else m.z = top.z + m.o;
       }
-      for (const sh of sm.shards) {
-        sh.vy += 900 * dt;
-        sh.y -= (sh.vy * dt) / FLOOR_H;
+      for (const sh of g.shards) {
+        sh.t += dt;
+        sh.vy -= 1100 * dt;
+        sh.y += sh.vy * dt;
         sh.x += sh.vx * dt;
-        sh.rot += sh.vx * 0.0006;
-        sh.t -= dt;
+        sh.z += sh.vz * dt;
       }
-      sm.shards = sm.shards.filter((sh) => sh.t > 0);
-      if (sm.flash) {
-        sm.flash.t -= dt;
-        if (sm.flash.t <= 0) sm.flash = null;
-      }
-      const targetCam = Math.max(0, sm.floors.length - 7);
-      sm.cam += (targetCam - sm.cam) * Math.min(1, dt * 5);
-      draw(ctx, c, sm);
-      raf = requestAnimationFrame(tick);
+      g.shards = g.shards.filter((sh) => sh.t < 2.5);
+      for (const r of g.ripples) r.t += dt;
+      g.ripples = g.ripples.filter((r) => r.t < 0.6);
+      if (g.flash && !g.dead && (g.flash.t -= dt) <= 0) g.flash = null;
+
+      // the camera follows the top; after a crash it pulls back to show the whole tower
+      const k0 = Math.min(W / 390, H / 430);
+      const towerH = n * FH;
+      const targetY = g.dead ? towerH / 2 : towerH;
+      const targetZoom = g.dead ? Math.min(1, (H * 0.62) / ((towerH + 140) * k0)) : 1;
+      const ease = g.dead ? 2.2 : 6;
+      g.camY += (targetY - g.camY) * Math.min(1, dt * ease);
+      g.zoom += (targetZoom - g.zoom) * Math.min(1, dt * 2.2);
+      draw(ctx, W, H, g, k0 * g.zoom);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
   }, [phase]);
 
   useEffect(() => {
     if (phase !== 'intro') bringIntoView(board.current);
   }, [phase]);
 
+  /* Space or tap: drop; Enter on the end screen to rebuild */
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const dn = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLButtonElement && (e.key === ' ' || e.key === 'Enter')) return;
       if (e.key !== ' ' && e.key !== 'Enter') return;
-      if (e.target instanceof HTMLButtonElement) return;
       e.preventDefault();
       if (e.repeat) return;
       if (phase === 'play') drop();
       else start();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', dn);
+    return () => window.removeEventListener('keydown', dn);
   });
 
   return (
@@ -232,126 +286,183 @@ export function TechDebtTower() {
       </header>
 
       <main ref={board} className={s.body}>
-        {phase === 'intro' && (
+        {phase === 'intro' ? (
           <section className={s.card}>
-            <h2>Stack features. Don’t let the debt topple it.</h2>
+            <p className={s.kicker}>One button</p>
+            <h2>Ship features. Don&rsquo;t topple the codebase.</h2>
             <ol className={s.steps}>
-              <li>Tap (or Space) to drop the sliding feature</li>
-              <li>Anything hanging over the edge gets cut off</li>
-              <li>Three perfect drops in a row and you refactor: the tower widens</li>
+              <li>Tap, click or press Space to drop the sliding slab</li>
+              <li>Whatever hangs over the edge is sliced off. That&rsquo;s tech debt.</li>
+              <li>Three clean merges in a row and you refactor: the tower widens again</li>
             </ol>
             <button type="button" className={s.go} onClick={start}>
               Start building
             </button>
             {best > 0 && <p className={s.small}>Your best: {best} floors</p>}
           </section>
-        )}
-        {phase !== 'intro' && (
-          <section className={s.stage}>
+        ) : (
+          <div className={s.stage}>
             <canvas
               ref={canvas}
               className={s.canvas}
               onPointerDown={(e) => {
                 e.preventDefault();
-                drop();
+                if (phase === 'play') drop();
               }}
-              aria-label="The tower. Tap to drop the next feature."
+              aria-label="The tower. Tap or press Space to drop the sliding slab."
             />
             {phase === 'over' && (
               <div className={s.over}>
                 <p className={s.kicker}>Production is down</p>
                 <h2>
-                  {height} floors · {rankFor(height)}
+                  {height} {height === 1 ? 'floor' : 'floors'} · {rankFor(height)}
                 </h2>
-                <p className={s.line}>
-                  {stats.perfects} clean merges{record ? ' · new best' : ''}
+                <p className={s.small}>
+                  {perfects} clean {perfects === 1 ? 'merge' : 'merges'}
+                  {record ? ' · new best' : ` · best ${best}`}
                 </p>
                 <button type="button" className={s.go} onClick={start}>
-                  Rebuild
+                  Rebuild <kbd>Space</kbd>
                 </button>
               </div>
             )}
-          </section>
+          </div>
         )}
       </main>
     </div>
   );
 }
 
-function draw(ctx: CanvasRenderingContext2D, c: HTMLCanvasElement, sm: Sim) {
-  const W = c.clientWidth;
-  const H = c.clientHeight;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
-    c.width = Math.round(W * dpr);
-    c.height = Math.round(H * dpr);
-  }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const k = Math.min(W / FIELD, 1.6);
-  const ox = (W - FIELD * k) / 2;
-  const fh = FLOOR_H * k;
-  const groundY = H - 50;
-  // the sky gets darker as you climb: day, dusk, night
-  const h = sm.floors.length;
-  const tNight = Math.min(1, h / 45);
+/* ------------------------------------------------------------------ */
+
+function draw(ctx: CanvasRenderingContext2D, W: number, H: number, g: Sim, k: number) {
+  const n = g.floors.length;
+  // the sky darkens as the tower climbs; stars come out past floor 15
+  const p = Math.min(1, (n - 1) / 45);
+  const mix = (a: number[], b: number[]) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * p)).join(',')})`;
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, `hsl(${230 - tNight * 10}, ${50 + tNight * 10}%, ${60 - tNight * 48}%)`);
-  sky.addColorStop(1, `hsl(${30 + tNight * 200}, ${70 - tNight * 30}%, ${80 - tNight * 55}%)`);
+  sky.addColorStop(0, mix([58, 72, 140], [8, 10, 28]));
+  sky.addColorStop(1, mix([236, 186, 150], [40, 22, 70]));
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
-  if (tNight > 0.5) {
-    ctx.fillStyle = `rgba(255,255,255,${(tNight - 0.5) * 1.4})`;
-    for (let i = 0; i < 40; i++) ctx.fillRect((i * 97.7) % W, (i * 41.3) % (H * 0.6), 2, 2);
+  if (n > 15) {
+    ctx.fillStyle = `rgba(255,255,255,${Math.min(0.8, (n - 15) / 20)})`;
+    for (let i = 0; i < 60; i++) {
+      const sx = (i * 97.3) % W;
+      const sy = ((i * 53.7 + g.camY * 0.15) % (H * 0.7)) + 4;
+      ctx.fillRect(sx, sy, i % 7 ? 1.5 : 2.5, i % 7 ? 1.5 : 2.5);
+    }
   }
-  const yOf = (floor: number) => groundY - (floor - sm.cam) * fh;
-  // ground
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.fillRect(0, yOf(0) + fh, W, H);
-  const drawFloor = (f: Floor, floor: number, alpha = 1) => {
-    const y = yOf(floor);
-    if (y < -fh || y > H) return;
-    const x = ox + f.x * k;
-    const w = f.w * k;
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = f.hotfix ? '#ff5d6c' : `hsl(${f.hue}, 70%, 62%)`;
+
+  const cx = W / 2;
+  const cy = H * 0.6;
+  const P = (x: number, y: number, z: number): [number, number] => [cx + (x - z) * COS * k, cy + ((x + z) * 0.5 - (y - g.camY)) * k];
+  const poly = (pts: [number, number][], fill: string) => {
     ctx.beginPath();
-    ctx.roundRect(x, y, w, fh - 2, 5);
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = fill;
     ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.fillRect(x, y + fh - 8, w, 6);
-    if (w > 44) {
-      ctx.fillStyle = 'rgba(20,16,40,0.85)';
-      ctx.font = `700 ${Math.round(13 * Math.min(1.2, k))}px ui-monospace, monospace`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(f.label, x + w / 2, y + fh / 2 - 3, w - 10);
+  };
+  const box = (b: Slab, y0: number, y1: number, alpha = 1, glow = 0) => {
+    const { x, z, w, d, hue } = b;
+    const sat = b.hotfix ? 80 : 52;
+    const h = b.hotfix ? 8 : hue;
+    ctx.globalAlpha = alpha;
+    // the two faces toward us, then the top
+    poly([P(x, y1, z + d), P(x + w, y1, z + d), P(x + w, y0, z + d), P(x, y0, z + d)], `hsl(${h} ${sat}% ${44 + glow}%)`);
+    poly([P(x + w, y1, z), P(x + w, y1, z + d), P(x + w, y0, z + d), P(x + w, y0, z)], `hsl(${h} ${sat}% ${34 + glow}%)`);
+    poly([P(x, y1, z), P(x + w, y1, z), P(x + w, y1, z + d), P(x, y1, z + d)], `hsl(${h} ${sat}% ${64 + glow}%)`);
+    // a light edge where the top meets the two front faces gives each slab a crisp outline
+    const [ax, ay] = P(x, y1, z + d);
+    const [bx, by] = P(x + w, y1, z + d);
+    const [ex, ey] = P(x + w, y1, z);
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    if (b.hotfix) {
+      // warning stripes along the front face
+      ctx.strokeStyle = 'rgba(20,10,5,0.35)';
+      ctx.lineWidth = 3 * k * 0.3;
+      ctx.beginPath();
+      for (let t = 8; t < w; t += 14) {
+        const [ax, ay] = P(x + t, y1, z + d);
+        const [bx, by] = P(x + t - 8, y0, z + d);
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+      }
+      ctx.stroke();
     }
     ctx.globalAlpha = 1;
   };
-  sm.floors.forEach((f, i) => drawFloor(f, i));
-  if (!sm.dead) drawFloor(sm.mover, sm.floors.length);
-  for (const sh of sm.shards) {
-    const y = yOf(sh.y);
+  /** a label painted flat on a slab's top face */
+  const label = (b: Slab, y: number, text: string, alpha: number) => {
+    const [ox, oy] = P(b.x + b.w / 2, y, b.z + b.d / 2);
     ctx.save();
-    ctx.translate(ox + (sh.x + sh.w / 2) * k, y + fh / 2);
-    ctx.rotate(sh.rot);
-    ctx.globalAlpha = Math.min(1, sh.t);
-    ctx.fillStyle = `hsl(${sh.hue}, 40%, 45%)`;
-    ctx.fillRect((-sh.w * k) / 2, -fh / 2, sh.w * k, fh - 2);
+    ctx.translate(ox, oy);
+    // the top face's own axes: x runs right-down, z runs left-down
+    ctx.transform(COS, 0.5, -COS, 0.5, 0, 0);
+    ctx.globalAlpha = alpha;
+    const fs = Math.max(7, Math.min(13, Math.min(b.w, b.d) / 6.5)) * k;
+    ctx.font = `800 ${fs}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = b.hotfix ? 'rgba(40,8,4,0.7)' : 'rgba(10,14,40,0.45)';
+    ctx.fillText(text, 0, 0, Math.min(b.w, b.d) * k * 0.92);
     ctx.restore();
+  };
+
+  // the base pillar, then each floor from the bottom up
+  const top = g.floors[n - 1];
+  const behind = g.shards.filter((sh) => sh.x + sh.z + (sh.w + sh.d) / 2 < top.x + top.z + (top.w + top.d) / 2);
+  const front = g.shards.filter((sh) => !behind.includes(sh));
+  for (const sh of behind) box(sh, sh.y, sh.y + FH, Math.max(0, 1 - sh.t / 2.5));
+  const first = Math.max(0, n - Math.ceil((H / k + 200) / FH) - 2);
+  box(g.floors[0], -600, FH);
+  for (let i = Math.max(1, first); i < n; i++) box(g.floors[i], i * FH, (i + 1) * FH);
+  label(top, n * FH, top.label, 0.9);
+  for (const r of g.ripples) {
+    // a clean merge sends a ring out from the top face
+    const grow = r.t * 40;
+    const a = 1 - r.t / 0.6;
+    const b = r.slab;
+    ctx.strokeStyle = `rgba(255,255,255,${a})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const pts = [P(b.x - grow, r.y, b.z - grow), P(b.x + b.w + grow, r.y, b.z - grow), P(b.x + b.w + grow, r.y, b.z + b.d + grow), P(b.x - grow, r.y, b.z + b.d + grow)];
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (const q of pts.slice(1)) ctx.lineTo(q[0], q[1]);
+    ctx.closePath();
+    ctx.stroke();
   }
-  ctx.globalAlpha = 1;
-  // score and messages
+  if (!g.dead) {
+    const m = g.mover;
+    box(m, n * FH, (n + 1) * FH, 1, 4);
+    label(m, (n + 1) * FH, m.label, 0.85);
+  }
+  for (const sh of front) box(sh, sh.y, sh.y + FH, Math.max(0, 1 - sh.t / 2.5));
+
+  // the floor count and the latest message
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.font = `800 ${Math.round(56 * Math.min(1, k))}px ui-monospace, monospace`;
-  ctx.fillText(String(sm.floors.length - 1), W / 2, 80);
-  if (sm.flash) {
-    ctx.globalAlpha = Math.min(1, sm.flash.t * 2);
-    ctx.fillStyle = sm.flash.tone === 'good' ? '#fff3a8' : sm.flash.tone === 'bad' ? '#ff8a95' : '#a8f0ff';
-    ctx.font = `800 ${Math.round(22 * Math.min(1.2, k))}px ui-monospace, monospace`;
-    ctx.fillText(sm.flash.text, W / 2, 118);
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.font = `800 ${Math.round(Math.min(72, W / 7))}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  ctx.fillText(String(n - 1), W / 2, 22);
+  if (g.flash) {
+    ctx.font = `700 ${Math.round(Math.min(20, W / 24))}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.fillStyle = g.flash.tone === 'good' ? '#9dffcb' : g.flash.tone === 'bad' ? '#ff8f8f' : '#ffcf5c';
+    ctx.globalAlpha = Math.min(1, g.flash.t * 3);
+    ctx.fillText(g.flash.text, W / 2, 22 + Math.min(72, W / 7) + 8);
     ctx.globalAlpha = 1;
+  }
+  if (g.combo >= 2 && !g.dead) {
+    ctx.font = '700 13px ui-monospace, Menlo, monospace';
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillText(g.combo >= 3 ? 'refactor ready' : `${g.combo} clean in a row · one more to refactor`, W / 2, H - 30);
   }
 }
