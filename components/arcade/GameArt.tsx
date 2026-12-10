@@ -14,6 +14,37 @@ export function GameArt({ id, className }: { id: string; className?: string }) {
 }
 
 const ART: Record<string, React.ReactNode> = {
+  pathfinder: (
+    <>
+      {[30, 62, 94, 126].map((x, i) => (
+        <rect key={x} x={x} y={i % 2 ? 12 : 30} width="8" height="58" rx="2" fill="currentColor" stroke="none" opacity="0.85" />
+      ))}
+      <path d="M16 50 H24 V20 H50 V80 H82 V20 H114 V80 H146" stroke={A} strokeWidth="2.5" strokeDasharray="4 4" />
+      <circle cx="16" cy="50" r="5" fill={B} stroke="none" />
+      <circle cx="146" cy="80" r="5" fill={A} stroke="none" />
+    </>
+  ),
+  'context-window': (
+    <>
+      <rect x="20" y="10" width="120" height="80" rx="6" />
+      <path d="M20 22h120" stroke={A} strokeWidth="2.5" />
+      {[34, 48, 62, 76].map((y, i) => (
+        <path key={y} d={`M30 ${y}h${[78, 96, 60, 88][i]}`} stroke={i === 2 ? B : 'currentColor'} strokeWidth="5" opacity={i === 0 ? 0.3 : 0.8} />
+      ))}
+      <text x="136" y="19" fill={A} stroke="none" fontSize="8" textAnchor="end" fontFamily="monospace">evicted ↑</text>
+    </>
+  ),
+  outsort: (
+    <>
+      {[3, 7, 2, 8, 5].map((h, i) => (
+        <rect key={i} x={14 + i * 12} y={86 - h * 9} width="9" height={h * 9} rx="2" fill={i === 1 || i === 2 ? A : 'currentColor'} stroke="none" opacity={i === 1 || i === 2 ? 1 : 0.7} />
+      ))}
+      {[2, 3, 5, 7, 8].map((h, i) => (
+        <rect key={i} x={90 + i * 12} y={86 - h * 9} width="9" height={h * 9} rx="2" fill={B} stroke="none" />
+      ))}
+      <text x="80" y="22" fill="currentColor" stroke="none" fontSize="10" fontWeight="700" textAnchor="middle" fontFamily="monospace">vs</text>
+    </>
+  ),
   ping: (
     <>
       <path d="M80 14v72" strokeDasharray="5 6" opacity="0.4" />
