@@ -1,14 +1,14 @@
 'use client';
 
-/* Gradient Descent: golf on a loss landscape. You're an optimizer standing on a hilly loss curve;
-   the goal is to get the loss under the dashed target line. Hold to charge your learning rate,
-   release to take one gradient step: the step goes downhill, and its size is learning rate ×
-   slope. Too small and you crawl; too big and you overshoot up the far side, or right off the map
-   (the loss goes NaN). Flat valleys trap you, because the slope there is nearly zero. From hole 4,
-   steps are noisy (stochastic gradients), which can shake you out of a trap; from hole 7 you have
-   momentum, which carries speed between steps. Nine holes, each with a par. */
+/* Gradient Descent: golf on a loss landscape, with a ball that really rolls. Pull back from the
+   ball like a slingshot and let go: how far you pull is your learning rate. Then physics takes
+   over: the ball speeds up downhill, slows uphill, and keeps its momentum, so it can roll out of
+   a shallow trap or straight past the minimum. Get it to rest under the dashed target line.
+   The optimizer changes as you go: plain SGD has heavy friction and stops quickly, Momentum
+   glides, and noisy SGD gets random kicks as it rolls. Fly off either edge and the loss goes NaN.
+   Nine holes, each with a par. */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { bringIntoView, getBest, saveBest, setBarColours } from '@/lib/arcade';
 import { isMuted, setMuted, sfx } from '@/lib/sfx';
@@ -16,32 +16,36 @@ import s from './GradientDescent.module.css';
 
 const ID = 'gradient-descent';
 const HOLES = 9;
-const MAX_STROKES = 12;
+const MAX_STROKES = 10;
 const N = 400;
+const G = 3.4; // gravity, in landscape units
+const MAX_V = 2.4; // the launch speed at a full pull
 
 type Well = { c: number; a: number; w: number };
+type Opt = { name: string; friction: number; noise: number; blurb: string };
+const OPTS: Opt[] = [
+  { name: 'SGD', friction: 2.6, noise: 0, blurb: 'Plain SGD: lots of friction, so it stops close to where it lands.' },
+  { name: 'Momentum', friction: 0.85, noise: 0, blurb: 'Momentum: it keeps rolling. Enough speed carries it over a bump.' },
+  { name: 'Noisy SGD', friction: 1.2, noise: 1.6, blurb: 'Noisy SGD + momentum: random kicks as it rolls. Sometimes they help.' },
+];
 interface Hole {
   no: number;
   wells: Well[];
   bowl: number;
   start: number;
-  noise: number;
-  momentum: number;
   par: number;
   min: number;
   max: number;
   target: number;
+  opt: Opt;
 }
-/** the loss at x, before normalising */
 const rawLoss = (h: Pick<Hole, 'wells' | 'bowl'>, x: number) => 0.4 + h.bowl * (x - 0.5) ** 2 - h.wells.reduce((n, w) => n + w.a * Math.exp(-((x - w.c) ** 2) / (2 * w.w * w.w)), 0);
 
 function makeHole(no: number): Hole {
-  // hole 1 is a single valley; traps (local minima) come in from hole 2
   const count = no === 1 ? 1 : Math.min(5, 1 + Math.ceil(no / 2));
-  const wells: Well[] = Array.from({ length: count }, () => ({ c: 0.12 + Math.random() * 0.76, a: 0.15 + Math.random() * 0.35, w: 0.03 + Math.random() * 0.06 }));
-  // one well is clearly the deepest: the global minimum
+  const wells: Well[] = Array.from({ length: count }, () => ({ c: 0.12 + Math.random() * 0.76, a: 0.12 + Math.random() * 0.3, w: 0.035 + Math.random() * 0.06 }));
   wells[0].a = 0.65 + Math.random() * 0.2;
-  wells[0].w = 0.035 + Math.random() * 0.03;
+  wells[0].w = 0.04 + Math.random() * 0.03;
   const h = { wells, bowl: 1.6 + Math.random() * 0.8 };
   let min = Infinity;
   let max = -Infinity;
@@ -51,24 +55,25 @@ function makeHole(no: number): Hole {
     max = Math.max(max, v);
   }
   const start = Math.abs(wells[0].c - 0.06) > Math.abs(wells[0].c - 0.94) ? 0.06 : 0.94;
-  return {
-    no,
-    ...h,
-    start,
-    noise: no >= 4 ? 0.05 + (no - 4) * 0.012 : 0.015,
-    momentum: no >= 7 ? 0.6 : 0,
-    par: 3 + Math.floor(no / 3),
-    min,
-    max,
-    target: min + (max - min) * 0.07,
-  };
+  return { no, ...h, start, par: 2 + Math.floor(no / 3), min, max, target: min + (max - min) * 0.08, opt: OPTS[Math.min(2, Math.floor((no - 1) / 3))] };
 }
 const loss = (h: Hole, x: number) => (rawLoss(h, x) - h.min) / (h.max - h.min);
-const slope = (h: Hole, x: number) => (loss(h, x + 0.001) - loss(h, x - 0.001)) / 0.002;
+const slope = (h: Hole, x: number) => (loss(h, x + 0.0005) - loss(h, x - 0.0005)) / 0.001;
 const targetN = (h: Hole) => (h.target - h.min) / (h.max - h.min);
-const gauss = () => Math.sqrt(-2 * Math.log(Math.random() || 1e-9)) * Math.cos(2 * Math.PI * Math.random());
 
-type Phase = 'intro' | 'aim' | 'moving' | 'holed' | 'failed' | 'over';
+/** one physics step for a ball on the curve; returns false once it has come to rest */
+function step(h: Hole, b: { x: number; v: number }, dt: number, kick = 0) {
+  const sl = slope(h, b.x);
+  const pull = (-G * sl) / (1 + sl * sl); // gravity along the curve
+  b.v += (pull - h.opt.friction * b.v + kick) * dt;
+  b.x += b.v * dt;
+  // static friction: slow enough on gentle enough ground, and it stops (judged by the pull along
+  // the slope itself, so it never sticks to a steep wall)
+  const along = (G * Math.abs(sl)) / Math.hypot(1, sl);
+  return !(Math.abs(b.v) < 0.012 && along < 0.35 + h.opt.friction * 0.12);
+}
+
+type Phase = 'intro' | 'aim' | 'rolling' | 'holed' | 'failed' | 'over';
 type Card = { par: number; strokes: number; points: number };
 
 const RANKS: [number, string][] = [
@@ -83,36 +88,43 @@ const rankFor = (n: number) => [...RANKS].reverse().find(([min]) => n >= min)![1
 export function GradientDescent() {
   const [phase, setPhase] = useState<Phase>('intro');
   const [hole, setHole] = useState<Hole>(() => makeHole(1));
-  const [x, setX] = useState(0.06);
   const [strokes, setStrokes] = useState(0);
-  const [power, setPower] = useState(0);
-  const [charging, setCharging] = useState(false);
+  const [lr, setLr] = useState(0);
   const [cards, setCards] = useState<Card[]>([]);
   const [msg, setMsg] = useState('');
+  const [lossNow, setLossNow] = useState(1);
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const board = useRef<HTMLElement>(null);
-  const anim = useRef({ from: 0, to: 0, t: 0, v: 0, charge0: 0 });
+  // the ball and the aim live outside React, so the physics can run every frame
+  const ball = useRef({ x: 0.06, v: 0, angle: 0, from: 0.06, trail: [] as number[], kick: 0 });
+  const aim = useRef<{ dir: number; power: number; px?: number; py?: number; sx?: number; sy?: number } | null>(null);
+  const live = useRef({ phase: 'intro' as Phase, hole, strokes: 0 });
 
   useEffect(() => {
-     
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setBest(getBest(ID));
     setMute(isMuted());
     return setBarColours({ bg: '#120c22', ink: '#efe9ff', soft: 'rgba(239,233,255,0.08)', accent: '#ff7ab6', accentInk: '#1a0b14' });
   }, []);
+  useEffect(() => {
+    live.current = { phase, hole, strokes };
+  }, [phase, hole, strokes]);
 
   const total = cards.reduce((n, c) => n + c.points, 0);
 
   const loadHole = (no: number) => {
     const h = makeHole(no);
     setHole(h);
-    setX(h.start);
+    ball.current = { x: h.start, v: 0, angle: 0, from: h.start, trail: [], kick: 0 };
+    aim.current = null;
     setStrokes(0);
-    setPower(0);
-    anim.current.v = 0;
-    setMsg(no === 4 ? 'New: noisy gradients. Your steps wobble now.' : no === 7 ? 'New: momentum. Speed carries over between steps.' : '');
+    setLr(0);
+    setLossNow(loss(h, h.start));
+    const prev = no > 1 ? makeHole(no - 1).opt.name : '';
+    setMsg(no === 1 ? 'Pull back from the ball and let go. Pull further for a bigger learning rate.' : h.opt.name !== prev ? h.opt.blurb : '');
     setPhase('aim');
   };
   const start = () => {
@@ -122,92 +134,24 @@ export function GradientDescent() {
     sfx('click');
   };
 
-  /** the step you'd take at this power, before noise */
-  const stepFor = useCallback((p: number, at: number) => {
-    const lr = p * 0.2;
-    return -lr * slope(hole, at) + hole.momentum * anim.current.v;
-  }, [hole]);
-
-  const release = () => {
-    if (phase !== 'aim' || !charging) return;
-    setCharging(false);
-    const base = stepFor(power, x);
-    const noisy = base + (hole.noise ? gauss() * hole.noise * (0.4 + power) : 0);
-    anim.current = { ...anim.current, from: x, to: x + noisy, t: 0, v: noisy };
+  const launch = () => {
+    const a = aim.current;
+    if (live.current.phase !== 'aim' || !a || a.power < 0.03) {
+      aim.current = null;
+      setLr(0);
+      return;
+    }
+    const b = ball.current;
+    b.from = b.x;
+    b.v = a.dir * a.power * MAX_V;
+    b.trail = [];
+    aim.current = null;
+    setLr(0);
     setStrokes((n) => n + 1);
-    setPhase('moving');
-    sfx('shoot', 0.7 + power * 0.6);
+    setMsg('');
+    setPhase('rolling');
+    sfx('shoot', 0.7 + a.power * 0.6);
   };
-
-  /* charging: the power meter swings up and down while you hold */
-  useEffect(() => {
-    if (!charging) return;
-    let raf = 0;
-    const t0 = performance.now();
-    const tick = (now: number) => {
-      const t = (now - t0) / 1000;
-      setPower(Math.abs(Math.sin(t * 1.6)));
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [charging]);
-
-  /* the step, flying along an arc */
-  useEffect(() => {
-    if (phase !== 'moving') return;
-    let raf = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      const a = anim.current;
-      a.t = Math.min(1, a.t + (now - last) / 1000 / 0.55);
-      last = now;
-      const cur = a.from + (a.to - a.from) * a.t;
-      setX(cur);
-      if (a.t < 1) {
-        raf = requestAnimationFrame(tick);
-        return;
-      }
-      // landed
-      if (a.to < 0 || a.to > 1) {
-        setX(a.from);
-        anim.current.v = 0;
-        setMsg('Diverged: the loss went to NaN. Step back and try a smaller learning rate.');
-        sfx('bad');
-        setPhase(strokesLeft() ? 'aim' : 'failed');
-        return;
-      }
-      const l = loss(hole, a.to);
-      if (l <= targetN(hole)) {
-        const st = strokesNow();
-        const points = Math.max(100, 700 - (st - hole.par) * 120 + (st < hole.par ? 150 : 0));
-        setCards((c) => [...c, { par: hole.par, strokes: st, points }]);
-        setMsg(st <= hole.par - 1 ? 'Under par!' : st === hole.par ? 'Par.' : `${st - hole.par} over par.`);
-        setPhase('holed');
-        sfx('win');
-        return;
-      }
-      sfx('hit', 0.8);
-      if (!strokesLeft()) {
-        setCards((c) => [...c, { par: hole.par, strokes: MAX_STROKES, points: 0 }]);
-        setPhase('failed');
-        sfx('bad');
-        return;
-      }
-      setMsg(Math.abs(slope(hole, a.to)) < 0.4 && l > targetN(hole) ? 'Flat ground: the slope is tiny, so steps barely move you.' : '');
-      setPhase('aim');
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
-  // the stroke count, read inside the animation without restarting it
-  const strokeRef = useRef(0);
-  useEffect(() => {
-    strokeRef.current = strokes;
-  }, [strokes]);
-  const strokesNow = () => strokeRef.current;
-  const strokesLeft = () => strokeRef.current < MAX_STROKES;
 
   const next = () => {
     if (hole.no >= HOLES) {
@@ -218,143 +162,125 @@ export function GradientDescent() {
     } else loadHole(hole.no + 1);
   };
 
-  /* drawing */
+  /* the loop: physics while rolling, drawing always */
   useEffect(() => {
-    const c = canvas.current;
-    if (!c || phase === 'intro' || phase === 'over') return;
+    if (phase === 'intro' || phase === 'over') return;
+    const c = canvas.current!;
     const ctx = c.getContext('2d')!;
-    const W = c.clientWidth;
-    const H = c.clientHeight;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
-      c.width = Math.round(W * dpr);
-      c.height = Math.round(H * dpr);
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const pad = { l: 46, r: 16, t: 24, b: 34 };
-    const X = (v: number) => pad.l + v * (W - pad.l - pad.r);
-    const Y = (v: number) => pad.t + (1 - v) * (H - pad.t - pad.b);
-    ctx.clearRect(0, 0, W, H);
-    // axes
-    ctx.strokeStyle = 'rgba(239,233,255,0.15)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(pad.l, pad.t);
-    ctx.lineTo(pad.l, H - pad.b);
-    ctx.lineTo(W - pad.r, H - pad.b);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(239,233,255,0.5)';
-    ctx.font = '600 12px ui-monospace, monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('loss', 8, pad.t + 4);
-    ctx.textAlign = 'right';
-    ctx.fillText('parameter →', W - pad.r, H - 10);
-    // the landscape
-    const g = ctx.createLinearGradient(0, pad.t, 0, H - pad.b);
-    g.addColorStop(0, 'rgba(255,122,182,0.35)');
-    g.addColorStop(1, 'rgba(124,92,255,0.08)');
-    ctx.beginPath();
-    for (let i = 0; i <= N; i++) {
-      const v = i / N;
-      const px = X(v);
-      const py = Y(loss(hole, v));
-      if (i) ctx.lineTo(px, py);
-      else ctx.moveTo(px, py);
-    }
-    ctx.lineTo(X(1), H - pad.b);
-    ctx.lineTo(X(0), H - pad.b);
-    ctx.closePath();
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.beginPath();
-    for (let i = 0; i <= N; i++) {
-      const v = i / N;
-      if (i) ctx.lineTo(X(v), Y(loss(hole, v)));
-      else ctx.moveTo(X(v), Y(loss(hole, v)));
-    }
-    ctx.strokeStyle = '#ff7ab6';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    // the target
-    ctx.setLineDash([6, 6]);
-    ctx.strokeStyle = 'rgba(126,255,190,0.8)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(X(0), Y(targetN(hole)));
-    ctx.lineTo(X(1), Y(targetN(hole)));
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(126,255,190,0.9)';
-    ctx.textAlign = 'left';
-    ctx.fillText('target', X(0) + 6, Y(targetN(hole)) - 6);
-    // the ball: on the curve, or arcing through the air mid-step
-    const a = anim.current;
-    let bx = x;
-    let by = loss(hole, Math.max(0, Math.min(1, x)));
-    if (phase === 'moving') {
-      const fromY = loss(hole, a.from);
-      const toY = loss(hole, Math.max(0, Math.min(1, a.to)));
-      by = fromY + (toY - fromY) * a.t + Math.sin(Math.PI * a.t) * 0.12 * Math.min(1, Math.abs(a.to - a.from) * 4);
-      bx = a.from + (a.to - a.from) * a.t;
-    }
-    // the slope and the step you're aiming
-    if (phase === 'aim') {
-      const sl = slope(hole, x);
-      ctx.strokeStyle = 'rgba(239,233,255,0.4)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(X(x - 0.06), Y(by - sl * 0.06));
-      ctx.lineTo(X(x + 0.06), Y(by + sl * 0.06));
-      ctx.stroke();
-      if (charging) {
-        const dx = stepFor(power, x);
-        const tx = x + dx;
-        ctx.strokeStyle = tx < 0 || tx > 1 ? '#ff5d7a' : '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 5]);
-        ctx.beginPath();
-        ctx.moveTo(X(x), Y(by) - 10);
-        ctx.quadraticCurveTo(X(x + dx / 2), Y(by) - 40 - Math.abs(dx) * 120, X(Math.max(-0.05, Math.min(1.05, tx))), Y(loss(hole, Math.max(0, Math.min(1, tx)))) - 8);
-        ctx.stroke();
-        ctx.setLineDash([]);
+    let raf = 0;
+    let last = performance.now();
+    let lastLossPost = 0;
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.04, (now - last) / 1000);
+      last = now;
+      const { phase: ph, hole: h } = live.current;
+      const b = ball.current;
+      if (ph === 'rolling') {
+        let moving = true;
+        const sub = 8;
+        for (let i = 0; i < sub && moving; i++) {
+          if (h.opt.noise && Math.random() < 0.04) b.kick = (Math.random() - 0.5) * 2 * h.opt.noise * 6;
+          b.kick *= 0.8;
+          const px = b.x;
+          moving = step(h, b, dt / sub, b.kick);
+          // the ball turns as it rolls: arc length over its radius
+          const dy = loss(h, b.x) - loss(h, px);
+          b.angle += Math.sign(b.x - px) * Math.hypot(b.x - px, dy) * 60;
+          if (b.x < 0 || b.x > 1) break;
+        }
+        b.trail.push(b.x);
+        if (b.trail.length > 40) b.trail.shift();
+        if (now - lastLossPost > 80) {
+          lastLossPost = now;
+          setLossNow(loss(h, Math.max(0, Math.min(1, b.x))));
+        }
+        if (b.x < 0 || b.x > 1) {
+          // off the map: the loss goes NaN, and the ball goes back where it was
+          b.x = b.from;
+          b.v = 0;
+          b.trail = [];
+          setLossNow(loss(h, b.x));
+          setMsg('Diverged: the loss went to NaN. Try a smaller learning rate.');
+          sfx('bad');
+          setPhase(live.current.strokes >= MAX_STROKES ? 'failed' : 'aim');
+          if (live.current.strokes >= MAX_STROKES) setCards((cs) => [...cs, { par: h.par, strokes: MAX_STROKES, points: 0 }]);
+        } else if (!moving) {
+          b.v = 0;
+          const l = loss(h, b.x);
+          setLossNow(l);
+          const st = live.current.strokes;
+          if (l <= targetN(h)) {
+            const points = Math.max(100, 700 - (st - h.par) * 120 + (st < h.par ? 150 : 0));
+            setCards((cs) => [...cs, { par: h.par, strokes: st, points }]);
+            setMsg(st === 1 ? 'Hole in one!' : st < h.par ? 'Under par!' : st === h.par ? 'Par.' : `${st - h.par} over par.`);
+            setPhase('holed');
+            sfx('win');
+          } else if (st >= MAX_STROKES) {
+            setCards((cs) => [...cs, { par: h.par, strokes: MAX_STROKES, points: 0 }]);
+            setPhase('failed');
+            sfx('bad');
+          } else {
+            setMsg(Math.abs(slope(h, b.x)) < 0.5 ? 'Stuck on flat ground: the gradient is tiny here. Give it a big push.' : '');
+            setPhase('aim');
+            sfx('hit', 0.8);
+          }
+        }
       }
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.shadowColor = '#ff7ab6';
-    ctx.shadowBlur = 16;
-    ctx.beginPath();
-    ctx.arc(X(bx), Y(by) - 8, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-  });
+      draw(ctx, c, h, b, aim.current, ph, now);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [phase]);
 
   useEffect(() => {
     if (phase !== 'intro') bringIntoView(board.current);
   }, [phase]);
 
-  /* Space: hold to charge, release to step; Enter/Space to move on */
+  /* aiming with a pointer: pull back from the ball, like a slingshot */
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (phase !== 'aim') return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const r = e.currentTarget.getBoundingClientRect();
+    aim.current = { dir: 1, power: 0, sx: e.clientX - r.left, sy: e.clientY - r.top, px: e.clientX - r.left, py: e.clientY - r.top };
+  };
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const a = aim.current;
+    if (!a || a.sx === undefined || phase !== 'aim') return;
+    const r = e.currentTarget.getBoundingClientRect();
+    a.px = e.clientX - r.left;
+    a.py = e.clientY - r.top;
+    const pull = a.sx - a.px; // pulling left launches right
+    a.dir = pull >= 0 ? 1 : -1;
+    a.power = Math.min(1, Math.abs(pull) / Math.max(160, r.width * 0.32));
+    setLr(a.power);
+  };
+
+  /* keys: ← → set direction and power, Space shoots, Enter moves on */
   useEffect(() => {
     const dn = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLButtonElement && (e.key === ' ' || e.key === 'Enter')) return;
-      if (e.key !== ' ' && e.key !== 'Enter') return;
-      e.preventDefault();
-      if (e.repeat) return;
-      if (phase === 'aim' && e.key === ' ') setCharging(true);
-      else if (phase === 'holed' || phase === 'failed') next();
-      else if (phase === 'intro' || phase === 'over') start();
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.key === ' ' && phase === 'aim') release();
+      if (phase === 'aim' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        const dir = e.key === 'ArrowLeft' ? -1 : 1;
+        const a = aim.current && aim.current.sx === undefined ? aim.current : { dir, power: 0 };
+        if (a.dir !== dir) a.power = Math.max(0, a.power - 0.08);
+        else a.power = Math.min(1, a.power + 0.06);
+        if (a.power === 0) a.dir = dir;
+        aim.current = a;
+        setLr(a.power);
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (phase === 'aim') launch();
+        else if (phase === 'holed' || phase === 'failed') next();
+        else if (phase === 'intro' || phase === 'over') start();
+      }
     };
     window.addEventListener('keydown', dn);
-    window.addEventListener('keyup', up);
-    return () => {
-      window.removeEventListener('keydown', dn);
-      window.removeEventListener('keyup', up);
-    };
+    return () => window.removeEventListener('keydown', dn);
   });
-
-  const lossNow = loss(hole, Math.max(0, Math.min(1, x)));
 
   return (
     <div className={s.room}>
@@ -389,11 +315,12 @@ export function GradientDescent() {
       <main ref={board} className={s.body}>
         {phase === 'intro' && (
           <section className={s.card}>
-            <h2>Golf, but you’re an optimizer.</h2>
+            <p className={s.kicker}>Golf on a loss landscape</p>
+            <h2>Roll the loss down to the target.</h2>
             <ol className={s.steps}>
-              <li>Get the loss under the dashed target line</li>
-              <li>Hold to charge your learning rate, release to take a step</li>
-              <li>Too small and you crawl. Too big and you fly off the map.</li>
+              <li>Pull back from the ball and let go, like a slingshot. Further = bigger learning rate.</li>
+              <li>It rolls for real: downhill speeds it up, momentum carries it over bumps.</li>
+              <li>Make it stop under the dashed line. Too hard and it flies off the map.</li>
             </ol>
             <button type="button" className={s.go} onClick={start}>
               Start training
@@ -418,30 +345,31 @@ export function GradientDescent() {
               </div>
               <div>
                 <small>Loss</small>
-                <b>{lossNow.toFixed(3)}</b>
+                <b data-good={lossNow <= targetN(hole) ? '' : undefined}>{lossNow.toFixed(3)}</b>
               </div>
               <div className={s.tags}>
-                {hole.no >= 4 && <span>noisy</span>}
-                {hole.momentum > 0 && <span>momentum</span>}
+                <span title={hole.opt.blurb}>{hole.opt.name}</span>
               </div>
             </div>
             <div className={s.stage}>
               <canvas
                 ref={canvas}
                 className={s.canvas}
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  if (phase === 'aim') setCharging(true);
+                data-aim={phase === 'aim' ? '' : undefined}
+                onPointerDown={onDown}
+                onPointerMove={onMove}
+                onPointerUp={launch}
+                onPointerCancel={() => {
+                  aim.current = null;
+                  setLr(0);
                 }}
-                onPointerUp={release}
-                onPointerLeave={release}
-                aria-label="The loss landscape. Press and hold to charge a step, release to take it."
+                aria-label="The loss landscape. Drag back from the ball and release to roll it; arrow keys and Space work too."
               />
               {msg && <p className={s.msg}>{msg}</p>}
               {(phase === 'holed' || phase === 'failed') && (
                 <div className={s.result}>
                   <b>{phase === 'holed' ? 'Converged' : 'Out of steps'}</b>
-                  <span>{phase === 'holed' ? `${strokes} steps · +${cards[cards.length - 1]?.points ?? 0}` : 'No points this hole'}</span>
+                  <span>{phase === 'holed' ? `${strokes} ${strokes === 1 ? 'step' : 'steps'} · +${cards[cards.length - 1]?.points ?? 0}` : 'No points this hole'}</span>
                   <button type="button" className={s.go} onClick={next}>
                     {hole.no >= HOLES ? 'See your scorecard' : `Hole ${hole.no + 1}`}
                   </button>
@@ -451,9 +379,9 @@ export function GradientDescent() {
             <div className={s.meter}>
               <small>Learning rate</small>
               <i>
-                <b style={{ width: `${power * 100}%` }} />
+                <b style={{ width: `${lr * 100}%` }} />
               </i>
-              <span>{phase === 'aim' ? (charging ? 'release to step' : 'press and hold') : ''}</span>
+              <span>{phase === 'aim' ? (lr > 0 ? `${(lr * 0.1).toFixed(3)} · let go to step` : 'drag back from the ball, or ← → then Space') : phase === 'rolling' ? 'rolling…' : ''}</span>
             </div>
           </section>
         )}
@@ -498,4 +426,187 @@ export function GradientDescent() {
       </main>
     </div>
   );
+}
+
+/* ------------------------------------------------------------------ */
+
+function draw(
+  ctx: CanvasRenderingContext2D,
+  c: HTMLCanvasElement,
+  h: Hole,
+  b: { x: number; v: number; angle: number; trail: number[] },
+  a: { dir: number; power: number; px?: number; py?: number; sx?: number; sy?: number } | null,
+  phase: Phase,
+  now: number,
+) {
+  const W = c.clientWidth;
+  const H = c.clientHeight;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
+    c.width = Math.round(W * dpr);
+    c.height = Math.round(H * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const pad = { l: 20, r: 20, t: 40, b: 30 };
+  const X = (v: number) => pad.l + v * (W - pad.l - pad.r);
+  const Y = (v: number) => pad.t + (1 - v) * (H - pad.t - pad.b);
+  const R = Math.max(8, Math.min(13, W / 70));
+  ctx.clearRect(0, 0, W, H);
+
+  // faint contour lines behind the landscape
+  ctx.strokeStyle = 'rgba(239,233,255,0.05)';
+  ctx.lineWidth = 1;
+  for (let k = 1; k < 10; k++) {
+    ctx.beginPath();
+    ctx.moveTo(0, Y(k / 10));
+    ctx.lineTo(W, Y(k / 10));
+    ctx.stroke();
+  }
+
+  // the target zone: everything below the line glows
+  const tY = Y(targetN(h));
+  const zone = ctx.createLinearGradient(0, tY, 0, H);
+  zone.addColorStop(0, 'rgba(126,255,190,0.16)');
+  zone.addColorStop(1, 'rgba(126,255,190,0)');
+  ctx.fillStyle = zone;
+  ctx.fillRect(0, tY, W, H - tY);
+
+  // the landscape
+  const g = ctx.createLinearGradient(0, pad.t, 0, H);
+  g.addColorStop(0, 'rgba(255,122,182,0.32)');
+  g.addColorStop(1, 'rgba(124,92,255,0.06)');
+  ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const v = i / N;
+    if (i) ctx.lineTo(X(v), Y(loss(h, v)));
+    else ctx.moveTo(X(v), Y(loss(h, v)));
+  }
+  ctx.lineTo(X(1), H);
+  ctx.lineTo(X(0), H);
+  ctx.closePath();
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const v = i / N;
+    if (i) ctx.lineTo(X(v), Y(loss(h, v)));
+    else ctx.moveTo(X(v), Y(loss(h, v)));
+  }
+  ctx.strokeStyle = '#ff7ab6';
+  ctx.lineWidth = 3;
+  ctx.shadowColor = 'rgba(255,122,182,0.6)';
+  ctx.shadowBlur = 12;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // the target line, and a flag at the true minimum
+  ctx.setLineDash([7, 7]);
+  ctx.strokeStyle = 'rgba(126,255,190,0.85)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, tY);
+  ctx.lineTo(W, tY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(126,255,190,0.9)';
+  ctx.font = '700 12px ui-monospace, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('target', 10, tY - 7);
+  let mx = 0;
+  for (let i = 0; i <= N; i++) if (loss(h, i / N) < loss(h, mx)) mx = i / N;
+  const fx = X(mx);
+  const fy = Y(loss(h, mx));
+  ctx.strokeStyle = '#efe9ff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(fx, fy);
+  ctx.lineTo(fx, fy - 46);
+  ctx.stroke();
+  const wave = Math.sin(now / 260) * 3;
+  ctx.fillStyle = '#7effbe';
+  ctx.beginPath();
+  ctx.moveTo(fx, fy - 46);
+  ctx.lineTo(fx + 22, fy - 40 + wave);
+  ctx.lineTo(fx, fy - 32);
+  ctx.closePath();
+  ctx.fill();
+
+  // where the ball would head: the first part of the roll, simulated (noise left out)
+  const bx = Math.max(0, Math.min(1, b.x));
+  const ballAt = (x: number): [number, number] => {
+    const sl = slope(h, x);
+    // sit on top of the curve, along its normal in screen space
+    const sx = X(x);
+    const sy = Y(loss(h, x));
+    const k = (H - pad.t - pad.b) / (W - pad.l - pad.r);
+    const nx = (sl * k) / Math.hypot(1, sl * k);
+    const ny = -1 / Math.hypot(1, sl * k);
+    return [sx + nx * R, sy + ny * R];
+  };
+  if (phase === 'aim' && a && a.power > 0) {
+    const sim = { x: bx, v: a.dir * a.power * 2.4 };
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    for (let i = 0; i < 70; i++) {
+      for (let j = 0; j < 3; j++) step(h, sim, 1 / 120);
+      if (sim.x < 0 || sim.x > 1) break;
+      if (i % 3 === 0) {
+        const [px, py] = ballAt(sim.x);
+        ctx.globalAlpha = 1 - i / 70;
+        ctx.beginPath();
+        ctx.arc(px, py, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    // the slingshot band
+    if (a.sx !== undefined && a.px !== undefined && a.py !== undefined) {
+      const [cx, cy] = ballAt(bx);
+      ctx.strokeStyle = 'rgba(255,122,182,0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(a.px, a.py);
+      ctx.stroke();
+      ctx.fillStyle = '#ff7ab6';
+      ctx.beginPath();
+      ctx.arc(a.px, a.py, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // the trail and the ball, turning as it rolls
+  b.trail.forEach((tx, i) => {
+    const [px, py] = ballAt(Math.max(0, Math.min(1, tx)));
+    ctx.fillStyle = `rgba(255,122,182,${(i / b.trail.length) * 0.35})`;
+    ctx.beginPath();
+    ctx.arc(px, py, R * (0.3 + (i / b.trail.length) * 0.5), 0, Math.PI * 2);
+    ctx.fill();
+  });
+  const [cx, cy] = ballAt(bx);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.shadowColor = '#ff7ab6';
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(0, 0, R, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.rotate(b.angle);
+  ctx.strokeStyle = '#ff7ab6';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(-R * 0.65, 0);
+  ctx.lineTo(R * 0.65, 0);
+  ctx.stroke();
+  ctx.restore();
+  if (phase === 'aim' && !a) {
+    // a gentle pulse invites the first drag
+    const pulse = (now / 900) % 1;
+    ctx.strokeStyle = `rgba(255,122,182,${1 - pulse})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R + pulse * 22, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 }

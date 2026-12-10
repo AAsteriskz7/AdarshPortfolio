@@ -171,6 +171,9 @@
 .bar b[data-over] {
   color: #ffb070;
 }
+.bar b[data-good] {
+  color: var(--mint);
+}
 .tags {
   display: flex;
   justify-content: flex-end;
@@ -195,7 +198,12 @@
   background: rgba(10, 6, 20, 0.5);
   touch-action: none;
   user-select: none;
-  cursor: pointer;
+}
+.canvas[data-aim] {
+  cursor: grab;
+}
+.canvas[data-aim]:active {
+  cursor: grabbing;
 }
 .msg {
   position: absolute;
@@ -254,7 +262,7 @@
   background: linear-gradient(90deg, var(--mint), #ffd166 60%, #ff5d7a);
 }
 .meter span {
-  min-width: 15ch;
+  min-width: 30ch;
   color: var(--dim);
   font-size: 14px;
   text-align: right;
