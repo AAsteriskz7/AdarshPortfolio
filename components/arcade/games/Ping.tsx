@@ -1,12 +1,13 @@
 'use client';
 
-/* Ping: a paddle-and-ball duel where your own paddle lags behind your hand. Every rally the network
-   gets worse: your input reaches the paddle 30ms late, then 90, then 200+, with jitter, and now and
-   then a burst of packet loss freezes it. A faint ghost shows where your hand is; the solid paddle
-   is where the server thinks you are. Play ahead of your own lag. First to 7 wins; winning on a bad
-   connection scores more. */
+/* Ping: paddles and a ball, over a terrible connection. Your paddle sticks to your mouse or finger
+   (or ↑ ↓); where the ball meets it sets the angle, and moving as you hit adds spin, and a fast
+   swing smashes. The bad internet hits the ball, not you: packet loss makes it blink out, lag
+   spikes freeze it and then snap it forward, and the longer the rally the worse the ping gets.
+   Three servers, each further away: localhost, us-east-1, the Mars relay. First to 7 takes the
+   match; lose a match and it's over. Long rallies and big pings score more. */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { bringIntoView, getBest, saveBest, setBarColours } from '@/lib/arcade';
 import { isMuted, setMuted, sfx } from '@/lib/sfx';
@@ -14,41 +15,49 @@ import s from './Ping.module.css';
 
 const ID = 'ping';
 const WIN = 7;
-/** the court in logical units: 1.6 wide, 1 tall; drawn sideways on a tall phone */
-const CW = 1.6;
+const CW = 1.6; // the court: 1.6 long, 1 wide (drawn upright on a phone)
 const CH = 1;
-const PAD_H = 0.22;
-const PAD_W = 0.025;
-const BALL = 0.018;
+const PAD_H = 0.2;
+const PAD_W = 0.022;
+const BALL = 0.017;
+const PX = 0.05; // paddles' distance from their ends
 
-type Phase = 'intro' | 'play' | 'over';
+type Server = { name: string; where: string; cpuSpeed: number; cpuError: number; base: number; loss: number; spikes: number };
+const SERVERS: Server[] = [
+  { name: 'localhost', where: 'right here', cpuSpeed: 0.95, cpuError: 0.11, base: 8, loss: 0, spikes: 0 },
+  { name: 'us-east-1', where: 'Virginia', cpuSpeed: 1.25, cpuError: 0.07, base: 62, loss: 0.25, spikes: 0.2 },
+  { name: 'mars-relay', where: '225 million km away', cpuSpeed: 1.6, cpuError: 0.05, base: 240, loss: 0.5, spikes: 0.45 },
+];
+
+type Phase = 'intro' | 'play' | 'between' | 'over';
+type Spark = { x: number; y: number; vx: number; vy: number; t: number; c: string };
 interface Sim {
   t: number;
   bx: number;
   by: number;
   vx: number;
   vy: number;
-  py: number;
+  spin: number;
+  py: number; // your paddle (centre)
+  pv: number; // its speed, for spin
+  aim: number; // where your hand is
   cy: number;
-  target: number;
-  samples: { t: number; y: number }[];
-  latency: number;
-  jitter: number;
-  frozen: number;
+  cpuAim: number;
   me: number;
   cpu: number;
   rally: number;
-  hits: number;
   serveIn: number;
-  history: number[];
-  trail: { x: number; y: number }[];
-  flash: string;
-  flashT: number;
+  serveDir: number;
+  trail: { x: number; y: number; hidden: boolean }[];
+  sparks: Spark[];
+  shake: number;
+  flash: { text: string; t: number; tone: 'me' | 'cpu' | 'net' } | null;
+  hidden: number; // seconds the ball stays invisible (packet loss)
+  frozen: number; // seconds of lag spike left
+  ping: number;
   keys: { up: boolean; down: boolean };
-  lossAt: number;
-  serveStart: number;
-  latSum: number;
-  latN: number;
+  bestRally: number;
+  score: number;
 }
 
 const fresh = (): Sim => ({
@@ -57,344 +66,287 @@ const fresh = (): Sim => ({
   by: CH / 2,
   vx: 0,
   vy: 0,
+  spin: 0,
   py: CH / 2,
+  pv: 0,
+  aim: CH / 2,
   cy: CH / 2,
-  target: CH / 2,
-  samples: [],
-  latency: 30,
-  jitter: 8,
-  frozen: 0,
+  cpuAim: CH / 2,
   me: 0,
   cpu: 0,
   rally: 0,
-  hits: 0,
-  serveIn: 1.2,
-  history: [],
+  serveIn: 1.1,
+  serveDir: 1,
   trail: [],
-  flash: '',
-  flashT: 0,
+  sparks: [],
+  shake: 0,
+  flash: null,
+  hidden: 0,
+  frozen: 0,
+  ping: 0,
   keys: { up: false, down: false },
-  lossAt: -1,
-  serveStart: 0,
-  latSum: 0,
-  latN: 0,
+  bestRally: 0,
+  score: 0,
 });
-
-/** the network for a rally: it only gets worse */
-const latencyFor = (rally: number) => Math.min(320, 30 + rally * 28 + Math.random() * 20);
 
 const RANKS: [number, string][] = [
   [0, 'Dial-up'],
-  [400, 'Spotty Wi-Fi'],
-  [900, 'Ethernet'],
-  [1500, 'Fiber'],
-  [2200, 'Lag doesn’t exist'],
+  [1500, 'Public wifi'],
+  [3500, 'Fibre'],
+  [6000, 'LAN party'],
+  [9000, 'Zero latency'],
 ];
-const rankFor = (n: number) => [...RANKS].reverse().find(([min]) => n >= min)![1];
+const rankFor = (n: number) => [...RANKS].reverse().find(([m]) => n >= m)![1];
 
 export function Ping() {
   const [phase, setPhase] = useState<Phase>('intro');
-  const [hud, setHud] = useState({ me: 0, cpu: 0, latency: 30 });
-  const [result, setResult] = useState<{ won: boolean; score: number; me: number; cpu: number; avg: number } | null>(null);
+  const [level, setLevel] = useState(0);
+  const [hud, setHud] = useState({ me: 0, cpu: 0, ping: 0, score: 0, rally: 0 });
+  const [won, setWon] = useState(false);
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
   const sim = useRef<Sim>(fresh());
+  const total = useRef(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const board = useRef<HTMLElement>(null);
+  const view = useRef({ portrait: false, k: 300, ox: 0, oy: 0 });
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     setBest(getBest(ID));
     setMute(isMuted());
-    return setBarColours({ bg: '#0a0f1f', ink: '#e8eefc', soft: 'rgba(232,238,252,0.08)', accent: '#38e1ff', accentInk: '#06121a' });
+    return setBarColours({ bg: '#070a14', ink: '#eaf2ff', soft: 'rgba(234,242,255,0.08)', accent: '#3ce0ff', accentInk: '#021318' });
   }, []);
 
-  const start = () => {
+  const startMatch = (lv: number) => {
     sim.current = fresh();
-    setHud({ me: 0, cpu: 0, latency: 30 });
-    setResult(null);
-    setRecord(false);
+    sim.current.ping = SERVERS[lv].base;
+    setLevel(lv);
+    setHud({ me: 0, cpu: 0, ping: SERVERS[lv].base, score: total.current, rally: 0 });
     setPhase('play');
-    sfx('click');
+    sfx('wave');
   };
-
-  const end = useCallback((sm: Sim) => {
-    const won = sm.me >= WIN;
-    const avg = sm.latN ? sm.latSum / sm.latN : 0;
-    const score = Math.round(sm.me * 100 + (won ? 500 + avg * 3 : 0));
-    const r = saveBest(ID, score);
+  const start = () => {
+    total.current = 0;
+    setRecord(false);
+    startMatch(0);
+  };
+  const finish = (didWin: boolean) => {
+    setWon(didWin);
+    if (didWin && level + 1 < SERVERS.length) {
+      setPhase('between');
+      sfx('win');
+      return;
+    }
+    const r = saveBest(ID, total.current);
     setBest(r.best);
     setRecord(r.record);
-    setResult({ won, score, me: sm.me, cpu: sm.cpu, avg });
     setPhase('over');
-    sfx(won ? 'win' : 'bad');
-  }, []);
+    sfx(didWin ? 'win' : 'bad');
+  };
 
+  /* the game loop */
   useEffect(() => {
     if (phase !== 'play') return;
     const c = canvas.current!;
     const ctx = c.getContext('2d')!;
+    const S = SERVERS[level];
     let raf = 0;
     let last = performance.now();
     let hudAt = 0;
-
-    const serve = (sm: Sim, toward: 1 | -1) => {
-      sm.bx = CW / 2;
-      sm.by = CH / 2;
+    const burst = (sm: Sim, x: number, y: number, col: string, n: number) => {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const v = 0.2 + Math.random() * 0.7;
+        sm.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0.4 + Math.random() * 0.3, c: col });
+      }
+    };
+    const serve = (sm: Sim) => {
       const a = (Math.random() - 0.5) * 0.9;
-      const sp = 0.85 + sm.rally * 0.02;
-      sm.vx = Math.cos(a) * sp * toward;
+      const sp = 0.85;
+      sm.bx = CW / 2;
+      sm.by = 0.3 + Math.random() * 0.4;
+      sm.vx = Math.cos(a) * sp * sm.serveDir;
       sm.vy = Math.sin(a) * sp;
-      sm.hits = 0;
-      sm.latency = latencyFor(sm.rally);
-      sm.jitter = 6 + sm.rally * 3;
-      sm.lossAt = sm.rally >= 3 && Math.random() < 0.7 ? 1 + Math.random() * 3 : -1;
-      sm.flash = `Ping ${Math.round(sm.latency)}ms`;
-      sm.flashT = 1.1;
+      sm.spin = 0;
+      sm.rally = 0;
+      sm.ping = S.base;
+      sfx('click', 1.4);
     };
-
-    /** where your hand was `latency` ms ago */
-    const delayed = (sm: Sim) => {
-      const want = sm.t - (sm.latency + (Math.random() - 0.5) * sm.jitter) / 1000;
-      let y = sm.samples.length ? sm.samples[0].y : sm.target;
-      for (const sample of sm.samples) {
-        if (sample.t > want) break;
-        y = sample.y;
+    const point = (sm: Sim, mine: boolean) => {
+      if (mine) {
+        sm.me++;
+        const pts = Math.round((100 + sm.rally * 25) * (1 + S.base / 120));
+        total.current += pts;
+        sm.flash = { text: `+${pts}${sm.rally >= 6 ? ` · ${sm.rally}-hit rally` : ''}`, t: 1.2, tone: 'me' };
+        sfx('kill');
+      } else {
+        sm.cpu++;
+        sm.flash = { text: sm.hidden > 0 ? 'Lost it in the packet loss' : 'Point to the server', t: 1.2, tone: 'cpu' };
+        sfx('bad');
       }
-      return y;
-    };
-
-    const step = (sm: Sim, dt: number) => {
-      sm.t += dt;
-      if (sm.keys.up) sm.target -= dt * 1.4;
-      if (sm.keys.down) sm.target += dt * 1.4;
-      sm.target = Math.max(PAD_H / 2, Math.min(CH - PAD_H / 2, sm.target));
-      sm.samples.push({ t: sm.t, y: sm.target });
-      while (sm.samples.length > 2 && sm.samples[1].t < sm.t - 1) sm.samples.shift();
-      sm.flashT = Math.max(0, sm.flashT - dt);
-      sm.latSum += sm.latency * dt;
-      sm.latN += dt;
-
-      // your paddle: late, and sometimes frozen
-      if (sm.frozen > 0) sm.frozen -= dt;
-      else sm.py = delayed(sm);
-      if (sm.lossAt > 0 && sm.t > sm.lossAt + sm.serveStart) {
-        sm.frozen = 0.4;
-        sm.lossAt = -1;
-        sm.flash = 'Packet loss';
-        sm.flashT = 0.8;
-        sfx('zap');
-      }
-
-      // the opponent: no lag, but not perfect
-      const aim = sm.vx > 0 ? sm.by + Math.sin(sm.t * 3) * 0.05 : CH / 2;
-      const cpuSpeed = 0.7 + Math.min(0.5, sm.rally * 0.03);
-      sm.cy += Math.max(-cpuSpeed * dt, Math.min(cpuSpeed * dt, aim - sm.cy));
-
-      if (sm.serveIn > 0) {
-        sm.serveIn -= dt;
-        if (sm.serveIn <= 0) {
-          sm.serveStart = sm.t;
-          serve(sm, sm.rally % 2 === 0 ? 1 : -1);
-        }
-        return;
-      }
-
-      sm.bx += sm.vx * dt;
-      sm.by += sm.vy * dt;
-      if (sm.by < BALL || sm.by > CH - BALL) {
-        sm.vy *= -1;
-        sm.by = Math.max(BALL, Math.min(CH - BALL, sm.by));
-        sfx('hit', 1.4);
-      }
-      sm.trail.push({ x: sm.bx, y: sm.by });
-      if (sm.trail.length > 12) sm.trail.shift();
-
-      const bounce = (paddleY: number, dir: 1 | -1) => {
-        const off = (sm.by - paddleY) / (PAD_H / 2);
-        const speed = Math.min(2.3, Math.hypot(sm.vx, sm.vy) * 1.05);
-        const a = off * 0.85;
-        sm.vx = Math.cos(a) * speed * dir;
-        sm.vy = Math.sin(a) * speed;
-        sm.hits++;
-        sfx('hit', dir > 0 ? 1.1 : 0.9);
-      };
-      // left paddle (you)
-      if (sm.vx < 0 && sm.bx - BALL < 0.06 + PAD_W && sm.bx > 0.03 && Math.abs(sm.by - sm.py) < PAD_H / 2 + BALL) {
-        sm.bx = 0.06 + PAD_W + BALL;
-        bounce(sm.py, 1);
-      }
-      // right paddle (cpu)
-      if (sm.vx > 0 && sm.bx + BALL > CW - 0.06 - PAD_W && sm.bx < CW - 0.03 && Math.abs(sm.by - sm.cy) < PAD_H / 2 + BALL) {
-        sm.bx = CW - 0.06 - PAD_W - BALL;
-        bounce(sm.cy, -1);
-      }
-      // a point
-      if (sm.bx < -0.05 || sm.bx > CW + 0.05) {
-        if (sm.bx < 0) {
-          sm.cpu++;
-          sfx('bad');
-          sm.flash = 'Point to them';
-        } else {
-          sm.me++;
-          sfx('coin');
-          sm.flash = 'Point!';
-        }
-        sm.flashT = 1;
-        sm.history.push(sm.latency);
-        sm.rally++;
-        sm.trail = [];
-        sm.serveIn = 1.1;
-        sm.vx = sm.vy = 0;
-        sm.bx = CW / 2;
-        sm.by = CH / 2;
+      sm.shake = 0.35;
+      burst(sm, sm.bx, sm.by, mine ? '#3ce0ff' : '#ff4fd8', 26);
+      sm.bestRally = Math.max(sm.bestRally, sm.rally);
+      sm.serveDir = mine ? -1 : 1;
+      sm.serveIn = 1.1;
+      sm.vx = 0;
+      sm.vy = 0;
+      sm.hidden = 0;
+      sm.frozen = 0;
+      sm.trail = [];
+      if (sm.me >= WIN || sm.cpu >= WIN) {
+        if (sm.me >= WIN) total.current += 1000 * (level + 1);
+        setTimeout(() => finish(sm.me >= WIN), 900);
+        sm.serveIn = 99;
       }
     };
 
-    const draw = (sm: Sim) => {
-      const W = c.clientWidth;
-      const H = c.clientHeight;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
-        c.width = Math.round(W * dpr);
-        c.height = Math.round(H * dpr);
-      }
-      const tall = H > W;
-      // logical → screen: on a tall screen the court turns sideways (you at the bottom)
-      const k = tall ? Math.min(H / CW, W / CH) : Math.min(W / CW, H / CH);
-      const ox = tall ? (W - CH * k) / 2 : (W - CW * k) / 2;
-      const oy = tall ? (H - CW * k) / 2 : (H - CH * k) / 2;
-      const P = (x: number, y: number): [number, number] => (tall ? [ox + y * k, oy + (CW - x) * k] : [ox + x * k, oy + y * k]);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#0a0f1f';
-      ctx.fillRect(0, 0, W, H);
-      // court
-      const [x0, y0] = P(0, 0);
-      const [x1, y1] = P(CW, CH);
-      ctx.strokeStyle = 'rgba(232,238,252,0.15)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
-      ctx.setLineDash([8, 10]);
-      ctx.beginPath();
-      const [m0x, m0y] = P(CW / 2, 0);
-      const [m1x, m1y] = P(CW / 2, CH);
-      ctx.moveTo(m0x, m0y);
-      ctx.lineTo(m1x, m1y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      // score
-      ctx.fillStyle = 'rgba(232,238,252,0.18)';
-      ctx.font = `800 ${Math.round(k * 0.16)}px ui-monospace, monospace`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const [s1x, s1y] = P(CW * 0.3, CH * 0.22);
-      const [s2x, s2y] = P(CW * 0.7, CH * 0.22);
-      ctx.fillText(String(sm.me), s1x, s1y);
-      ctx.fillText(String(sm.cpu), s2x, s2y);
-      // paddles: your hand (ghost), your paddle (late), theirs
-      const pad = (x: number, y: number, colour: string, dashed = false) => {
-        const [ax, ay] = P(x - PAD_W / 2, y - PAD_H / 2);
-        const [bx, by] = P(x + PAD_W / 2, y + PAD_H / 2);
-        const rx = Math.min(ax, bx);
-        const ry = Math.min(ay, by);
-        const w = Math.abs(bx - ax);
-        const h = Math.abs(by - ay);
-        if (dashed) {
-          ctx.strokeStyle = colour;
-          ctx.setLineDash([4, 4]);
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(rx, ry, w, h);
-          ctx.setLineDash([]);
-        } else {
-          ctx.fillStyle = colour;
-          ctx.beginPath();
-          ctx.roundRect(rx, ry, w, h, 4);
-          ctx.fill();
-        }
-      };
-      pad(0.06, sm.target, 'rgba(56,225,255,0.55)', true);
-      pad(0.06, sm.py, sm.frozen > 0 ? '#ff5d7a' : '#38e1ff');
-      pad(CW - 0.06, sm.cy, '#e8eefc');
-      // a line from your hand to your paddle: the lag, made visible
-      if (Math.abs(sm.target - sm.py) > 0.01) {
-        const [ax, ay] = P(0.06, sm.target);
-        const [bx, by] = P(0.06, sm.py);
-        ctx.strokeStyle = 'rgba(56,225,255,0.35)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.stroke();
-      }
-      // ball and trail
-      sm.trail.forEach((p, i) => {
-        const [tx, ty] = P(p.x, p.y);
-        ctx.fillStyle = `rgba(232,238,252,${(i / sm.trail.length) * 0.25})`;
-        ctx.beginPath();
-        ctx.arc(tx, ty, BALL * k * (i / sm.trail.length), 0, Math.PI * 2);
-        ctx.fill();
-      });
-      if (sm.serveIn <= 0) {
-        const [bx, by] = P(sm.bx, sm.by);
-        ctx.fillStyle = '#ffffff';
-        ctx.shadowColor = '#38e1ff';
-        ctx.shadowBlur = 14;
-        ctx.beginPath();
-        ctx.arc(bx, by, BALL * k, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-      }
-      // flash message
-      if (sm.flashT > 0) {
-        ctx.globalAlpha = Math.min(1, sm.flashT * 2);
-        ctx.fillStyle = sm.flash === 'Packet loss' ? '#ff5d7a' : '#38e1ff';
-        ctx.font = `800 ${Math.round(k * 0.07)}px ui-monospace, monospace`;
-        const [fx, fy] = P(CW / 2, CH * 0.5);
-        ctx.fillText(sm.flash, fx, fy);
-        ctx.globalAlpha = 1;
-      }
-    };
-
-    const tick = (now: number) => {
-      const sm = sim.current;
-      const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.033, (now - last) / 1000);
       last = now;
-      for (let i = 0; i < 2; i++) step(sm, dt / 2);
-      draw(sm);
+      const sm = sim.current;
+      sm.t += dt;
+
+      // your paddle: glued to your hand, with a touch of smoothing; keys move the hand
+      if (sm.keys.up) sm.aim -= dt * 1.5;
+      if (sm.keys.down) sm.aim += dt * 1.5;
+      sm.aim = Math.max(PAD_H / 2, Math.min(CH - PAD_H / 2, sm.aim));
+      const prev = sm.py;
+      sm.py += (sm.aim - sm.py) * Math.min(1, dt * 28);
+      sm.pv = (sm.py - prev) / Math.max(dt, 0.001);
+
+      // the server's paddle: chases where the ball will arrive, with a bit of error
+      if (sm.vx > 0) {
+        const tt = (CW - PX - sm.bx) / sm.vx;
+        let y = sm.by + sm.vy * tt;
+        while (y < 0 || y > CH) y = y < 0 ? -y : 2 * CH - y;
+        if (Math.random() < dt * 3) sm.cpuAim = y + (Math.random() - 0.5) * S.cpuError * 2 * (1 + sm.rally * 0.08);
+      } else sm.cpuAim += (CH / 2 - sm.cpuAim) * dt;
+      const dc = sm.cpuAim - sm.cy;
+      sm.cy += Math.sign(dc) * Math.min(Math.abs(dc), S.cpuSpeed * dt);
+      sm.cy = Math.max(PAD_H / 2, Math.min(CH - PAD_H / 2, sm.cy));
+
+      // serving
+      if (sm.vx === 0 && sm.vy === 0) {
+        if ((sm.serveIn -= dt) <= 0) serve(sm);
+      } else if (sm.frozen > 0) {
+        // a lag spike: the ball hangs, then snaps to where it should be by now
+        sm.frozen -= dt;
+        if (sm.frozen <= 0) {
+          const skip = 0.18;
+          sm.bx += sm.vx * skip;
+          sm.by += sm.vy * skip;
+          sfx('zap');
+        }
+      } else {
+        // the ball, with spin curving it a little
+        sm.vy += sm.spin * dt;
+        sm.spin *= 1 - dt * 1.5;
+        sm.bx += sm.vx * dt;
+        sm.by += sm.vy * dt;
+        if (sm.by < BALL) {
+          sm.by = BALL;
+          sm.vy = Math.abs(sm.vy);
+          sfx('hit', 0.7);
+        } else if (sm.by > CH - BALL) {
+          sm.by = CH - BALL;
+          sm.vy = -Math.abs(sm.vy);
+          sfx('hit', 0.7);
+        }
+        // the network gets worse mid-rally
+        if (sm.rally >= 2 && sm.hidden <= 0 && Math.random() < dt * S.loss * 0.9) {
+          sm.hidden = 0.3 + Math.random() * 0.25;
+          sm.flash = { text: 'packet loss', t: 0.6, tone: 'net' };
+        }
+        if (sm.rally >= 2 && Math.random() < dt * S.spikes * 0.6) {
+          sm.frozen = 0.18 + Math.random() * 0.12;
+          sm.flash = { text: `lag spike · ${Math.round(sm.ping * 3)}ms`, t: 0.6, tone: 'net' };
+        }
+        if (sm.hidden > 0) sm.hidden -= dt;
+
+        // hits
+        const hitPaddle = (px: number, py: number, dir: number) => {
+          const off = (sm.by - py) / (PAD_H / 2); // -1 top .. 1 bottom
+          const speed = Math.min(2.6, Math.hypot(sm.vx, sm.vy) * 1.045 + 0.02);
+          const ang = off * 1.0;
+          sm.vx = Math.cos(ang) * speed * dir;
+          sm.vy = Math.sin(ang) * speed;
+          sm.bx = px + dir * (PAD_W / 2 + BALL);
+          sm.rally++;
+          sm.ping = Math.round(S.base + sm.rally * (4 + S.base * 0.08));
+          burst(sm, sm.bx, sm.by, dir > 0 ? '#3ce0ff' : '#ff4fd8', 8);
+        };
+        if (sm.vx < 0 && sm.bx - BALL <= PX + PAD_W / 2 && sm.bx > PX - 0.03 && Math.abs(sm.by - sm.py) <= PAD_H / 2 + BALL) {
+          hitPaddle(PX, sm.py, 1);
+          // moving as you hit adds spin; a fast swing is a smash
+          sm.spin = -sm.pv * 1.6;
+          const smash = Math.abs(sm.pv) > 2.2;
+          if (smash) {
+            sm.vx *= 1.25;
+            sm.vy *= 1.25;
+            sm.flash = { text: 'smash', t: 0.6, tone: 'me' };
+            sm.shake = 0.15;
+          }
+          sfx(smash ? 'kill' : 'shoot', 0.9 + Math.min(0.6, sm.rally * 0.04));
+        } else if (sm.vx > 0 && sm.bx + BALL >= CW - PX - PAD_W / 2 && sm.bx < CW - PX + 0.03 && Math.abs(sm.by - sm.cy) <= PAD_H / 2 + BALL) {
+          hitPaddle(CW - PX, sm.cy, -1);
+          sm.spin = 0;
+          sfx('shoot', 0.7);
+        }
+        if (sm.bx < -0.05) point(sm, false);
+        else if (sm.bx > CW + 0.05) point(sm, true);
+      }
+
+      sm.trail.push({ x: sm.bx, y: sm.by, hidden: sm.hidden > 0 });
+      if (sm.trail.length > 14) sm.trail.shift();
+      for (const p of sm.sparks) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.94;
+        p.vy *= 0.94;
+        p.t -= dt;
+      }
+      sm.sparks = sm.sparks.filter((p) => p.t > 0);
+      if (sm.shake > 0) sm.shake -= dt;
+      if (sm.flash && (sm.flash.t -= dt) <= 0) sm.flash = null;
+
+      draw(ctx, c, sm, view.current);
       if (now - hudAt > 100) {
         hudAt = now;
-        setHud({ me: sm.me, cpu: sm.cpu, latency: sm.latency });
+        setHud({ me: sm.me, cpu: sm.cpu, ping: sm.ping, score: total.current, rally: sm.rally });
       }
-      if (sm.me >= WIN || sm.cpu >= WIN) end(sm);
-      else raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
+    raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [phase, end]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, level]);
 
   useEffect(() => {
     if (phase !== 'intro') bringIntoView(board.current);
   }, [phase]);
 
-  /* keys: ↑ ↓ / W S move; Space starts */
+  /* keys: ↑ ↓ / W S move; Space or Enter to start */
   useEffect(() => {
-    const set = (e: KeyboardEvent, down: boolean) => {
+    const key = (down: boolean) => (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if (phase !== 'play') {
         if (down && (k === ' ' || k === 'enter') && !(e.target instanceof HTMLButtonElement)) {
           e.preventDefault();
-          start();
+          if (phase === 'between') startMatch(level + 1);
+          else start();
         }
         return;
       }
-      if (k === 'arrowup' || k === 'w' || k === 'arrowleft') sim.current.keys.up = down;
-      else if (k === 'arrowdown' || k === 's' || k === 'arrowright') sim.current.keys.down = down;
+      if (k === 'arrowup' || k === 'w') sim.current.keys.up = down;
+      else if (k === 'arrowdown' || k === 's') sim.current.keys.down = down;
       else return;
       e.preventDefault();
     };
-    const dn = (e: KeyboardEvent) => set(e, true);
-    const up = (e: KeyboardEvent) => set(e, false);
+    const dn = key(true);
+    const up = key(false);
     window.addEventListener('keydown', dn);
     window.addEventListener('keyup', up);
     return () => {
@@ -403,17 +355,16 @@ export function Ping() {
     };
   });
 
-  /* the pointer sets where your hand is */
+  /* the pointer is your hand: the paddle follows it */
   const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    const tall = r.height > r.width;
-    const k = tall ? Math.min(r.height / CW, r.width / CH) : Math.min(r.width / CW, r.height / CH);
-    const oy = tall ? (r.width - CH * k) / 2 : (r.height - CH * k) / 2;
-    const v = tall ? e.clientX - r.left : e.clientY - r.top;
-    sim.current.target = Math.max(PAD_H / 2, Math.min(CH - PAD_H / 2, (v - oy) / k));
+    const v = view.current;
+    const sx = e.clientX - r.left;
+    const sy = e.clientY - r.top;
+    sim.current.aim = v.portrait ? (sx - v.ox) / v.k : (sy - v.oy) / v.k;
   };
 
-  const avgPing = hud.latency;
+  const S = SERVERS[level];
 
   return (
     <div className={s.room}>
@@ -423,6 +374,10 @@ export function Ping() {
         </Link>
         <h1 className={s.title}>Ping</h1>
         <dl className={s.readout}>
+          <div>
+            <dt>Score</dt>
+            <dd>{hud.score.toLocaleString()}</dd>
+          </div>
           <div>
             <dt>Best</dt>
             <dd>{best.toLocaleString()}</dd>
@@ -444,51 +399,202 @@ export function Ping() {
       <main ref={board} className={s.body}>
         {phase === 'intro' && (
           <section className={s.card}>
-            <h2>Classic paddles. Terrible internet.</h2>
+            <p className={s.kicker}>Paddles, over bad internet</p>
+            <h2>Win the rally. Blame the connection.</h2>
             <ol className={s.steps}>
-              <li>Move the mouse (or drag, or ↑ ↓) to move your paddle</li>
-              <li>Your paddle lags behind you, and the lag gets worse every point</li>
-              <li>The dashed outline is your hand. Play ahead of it. First to 7.</li>
+              <li>Your paddle follows your mouse or finger. Arrow keys work too.</li>
+              <li>Hit with the paddle&rsquo;s edge to angle it; swing as you hit to add spin. Swing hard to smash.</li>
+              <li>Three servers, each further away. Packet loss hides the ball; lag spikes freeze it.</li>
             </ol>
             <button type="button" className={s.go} onClick={start}>
-              Connect
+              Connect to localhost
             </button>
             {best > 0 && <p className={s.small}>Your best: {best.toLocaleString()}</p>}
           </section>
         )}
-        {phase === 'play' && (
+
+        {phase !== 'intro' && (
           <section className={s.game}>
-            <div className={s.bar}>
-              <span>
-                You <b>{hud.me}</b>
-              </span>
-              <span className={s.ping} data-bad={avgPing > 180 ? '' : undefined}>
-                ping <b>{Math.round(avgPing)}ms</b>
-              </span>
-              <span>
-                <b>{hud.cpu}</b> Server
-              </span>
+            <div className={s.scoreline}>
+              <div className={s.side} data-who="me">
+                <small>You</small>
+                <b>{hud.me}</b>
+              </div>
+              <div className={s.mid}>
+                <span>
+                  {S.name} <i>· {S.where}</i>
+                </span>
+                <strong data-bad={hud.ping > 150 ? '' : undefined}>{hud.ping}ms</strong>
+                <em>{hud.rally > 1 ? `${hud.rally}-hit rally` : `match ${level + 1} of ${SERVERS.length} · first to ${WIN}`}</em>
+              </div>
+              <div className={s.side} data-who="cpu">
+                <small>Server</small>
+                <b>{hud.cpu}</b>
+              </div>
             </div>
-            <canvas ref={canvas} className={s.canvas} onPointerMove={onMove} onPointerDown={onMove} aria-label="The court. Move to control your paddle." />
-          </section>
-        )}
-        {phase === 'over' && result && (
-          <section className={s.card}>
-            <p className={s.kicker}>{result.won ? 'You won' : 'Connection lost'}</p>
-            <h2>
-              {result.me}–{result.cpu} · {rankFor(result.score)}
-            </h2>
-            <p className={s.big}>
-              {result.score.toLocaleString()}
-              {record && <em>New best</em>}
-            </p>
-            <p className={s.small}>Average ping {Math.round(result.avg)}ms. Winning on a worse connection scores more.</p>
-            <button type="button" className={s.go} onClick={start}>
-              Reconnect
-            </button>
+            <div className={s.stage}>
+              <canvas ref={canvas} className={s.canvas} onPointerMove={onMove} onPointerDown={onMove} aria-label="The court. Move your mouse or finger to move your paddle." />
+              {phase === 'between' && (
+                <div className={s.overlay}>
+                  <p className={s.kicker}>Match won</p>
+                  <h2>
+                    Next: {SERVERS[level + 1].name} <span>· {SERVERS[level + 1].base}ms</span>
+                  </h2>
+                  <p className={s.small}>{SERVERS[level + 1].where}. The connection gets worse.</p>
+                  <button type="button" className={s.go} onClick={() => startMatch(level + 1)}>
+                    Connect <kbd>Space</kbd>
+                  </button>
+                </div>
+              )}
+              {phase === 'over' && (
+                <div className={s.overlay}>
+                  <p className={s.kicker}>{won ? 'All three servers beaten' : `Lost to ${S.name}`}</p>
+                  <h2>{rankFor(hud.score)}</h2>
+                  <p className={s.big}>
+                    {hud.score.toLocaleString()}
+                    {record && <em>New best</em>}
+                  </p>
+                  <button type="button" className={s.go} onClick={start}>
+                    Reconnect <kbd>Space</kbd>
+                  </button>
+                </div>
+              )}
+            </div>
           </section>
         )}
       </main>
     </div>
   );
+}
+
+/* ------------------------------------------------------------------ */
+
+function draw(ctx: CanvasRenderingContext2D, c: HTMLCanvasElement, sm: Sim, v: { portrait: boolean; k: number; ox: number; oy: number }) {
+  const W = c.clientWidth;
+  const H = c.clientHeight;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
+    c.width = Math.round(W * dpr);
+    c.height = Math.round(H * dpr);
+  }
+  // fit the court: lengthways across a wide screen, upright on a tall one
+  v.portrait = H > W * 1.1;
+  const len = v.portrait ? H : W;
+  const wid = v.portrait ? W : H;
+  v.k = Math.min(len / CW, wid / CH);
+  const cw = CW * v.k;
+  const ch = CH * v.k;
+  v.ox = v.portrait ? (W - ch) / 2 : (W - cw) / 2;
+  v.oy = v.portrait ? (H - cw) / 2 : (H - ch) / 2;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#070a14';
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  if (sm.shake > 0) ctx.translate((Math.random() - 0.5) * sm.shake * 24, (Math.random() - 0.5) * sm.shake * 24);
+  // from here on, draw in court units: x along the court, y across it
+  if (v.portrait) {
+    // you at the bottom: court x runs bottom to top
+    // screen x = ox + k·y (across), screen y = oy + length − k·x (you at the bottom)
+    ctx.transform(0, -v.k, v.k, 0, v.ox, v.oy + cw);
+  } else {
+    ctx.translate(v.ox, v.oy);
+    ctx.scale(v.k, v.k);
+  }
+  const px = 1 / v.k;
+
+  // the court
+  const g = ctx.createRadialGradient(CW / 2, CH / 2, 0, CW / 2, CH / 2, CW * 0.7);
+  g.addColorStop(0, '#0e1530');
+  g.addColorStop(1, '#070a14');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, CW, CH);
+  ctx.strokeStyle = 'rgba(234,242,255,0.12)';
+  ctx.lineWidth = 2 * px;
+  ctx.strokeRect(0, 0, CW, CH);
+  ctx.setLineDash([10 * px, 10 * px]);
+  ctx.beginPath();
+  ctx.moveTo(CW / 2, 0);
+  ctx.lineTo(CW / 2, CH);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(CW / 2, CH / 2, 0.12, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // the score, huge and faint on each half
+  ctx.save();
+  ctx.fillStyle = 'rgba(234,242,255,0.06)';
+  ctx.font = `800 0.32px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(sm.me), CW * 0.25, CH / 2);
+  ctx.fillText(String(sm.cpu), CW * 0.75, CH / 2);
+  ctx.restore();
+
+  // paddles
+  const paddle = (x: number, y: number, col: string) => {
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = col;
+    const r = PAD_W / 2;
+    ctx.beginPath();
+    ctx.roundRect(x - PAD_W / 2, y - PAD_H / 2, PAD_W, PAD_H, r);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  };
+  paddle(PX, sm.py, '#3ce0ff');
+  paddle(CW - PX, sm.cy, '#ff4fd8');
+
+  // the trail and the ball; during packet loss it blinks, during a lag spike it glitches
+  sm.trail.forEach((p, i) => {
+    if (p.hidden) return;
+    ctx.fillStyle = `rgba(234,242,255,${(i / sm.trail.length) * 0.25})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, BALL * (0.4 + (i / sm.trail.length) * 0.6), 0, Math.PI * 2);
+    ctx.fill();
+  });
+  const blink = sm.hidden > 0 && Math.floor(sm.t * 30) % 5 !== 0;
+  if (!blink && (sm.vx || sm.vy || sm.serveIn < 1)) {
+    if (sm.frozen > 0) {
+      ctx.fillStyle = 'rgba(255,79,216,0.7)';
+      ctx.beginPath();
+      ctx.arc(sm.bx + 0.01, sm.by, BALL, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(60,224,255,0.7)';
+      ctx.beginPath();
+      ctx.arc(sm.bx - 0.01, sm.by, BALL, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(sm.bx, sm.by, BALL, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  for (const p of sm.sparks) {
+    ctx.globalAlpha = Math.min(1, p.t * 2.5);
+    ctx.fillStyle = p.c;
+    ctx.fillRect(p.x - 2 * px, p.y - 2 * px, 4 * px, 4 * px);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // messages, in screen space so they never rotate
+  if (sm.flash) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${Math.round(Math.min(26, W / 20))}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.globalAlpha = Math.min(1, sm.flash.t * 3);
+    ctx.fillStyle = sm.flash.tone === 'me' ? '#3ce0ff' : sm.flash.tone === 'cpu' ? '#ff4fd8' : '#ffd166';
+    ctx.fillText(sm.flash.text, W / 2, H * 0.18);
+    ctx.globalAlpha = 1;
+  }
+  if (sm.vx === 0 && sm.vy === 0 && sm.serveIn < 2) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(234,242,255,0.55)';
+    ctx.font = '600 14px ui-monospace, Menlo, monospace';
+    ctx.fillText(sm.serveDir < 0 ? 'your serve…' : 'server serves…', W / 2, H * 0.82);
+  }
 }
