@@ -304,6 +304,41 @@ export function JobPacker() {
     if (phase !== 'intro') bringIntoView(board.current);
   }, [phase]);
 
+  /* the mouse: move to aim, click to drop, scroll or right-click to rotate, middle-click to hold */
+  const [mouse, setMouse] = useState(false);
+  const aim = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    if (!mouse) setMouse(true);
+    const p = sim.current.piece;
+    if (!p) return;
+    const c = e.currentTarget;
+    const rect = c.getBoundingClientRect();
+    const cs = Math.min(rect.width / COLS, rect.height / ROWS);
+    const ox = (rect.width - cs * COLS) / 2;
+    const col = Math.floor((e.clientX - rect.left - ox) / cs);
+    const xs = p.cells.map(([x]) => x);
+    const target = col - Math.floor((Math.min(...xs) + Math.max(...xs)) / 2);
+    // step toward the column under the mouse, stopping at anything in the way
+    for (let n = 0; n < COLS && p.x !== target; n++) {
+      const before = p.x;
+      act(p.x < target ? 'right' : 'left');
+      if (p.x === before) break;
+    }
+  };
+  const lastWheel = useRef(0);
+  useEffect(() => {
+    const c = canvas.current;
+    if (!c || phase !== 'play') return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (performance.now() - lastWheel.current < 120) return;
+      lastWheel.current = performance.now();
+      act('rotate');
+    };
+    c.addEventListener('wheel', onWheel, { passive: false });
+    return () => c.removeEventListener('wheel', onWheel);
+  }, [phase, act]);
+
   /* keys */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -399,13 +434,28 @@ export function JobPacker() {
                   <b>{Math.ceil(hud.urgentLeft)}s</b>
                 </div>
               )}
-              <div className={s.stat}>
+              <button type="button" className={`${s.stat} ${s.holdBtn}`} onClick={() => act('hold')} title="Hold this job (C, or middle-click)">
                 <small>Hold</small>
                 <Mini kind={hud.hold} />
-              </div>
+              </button>
             </aside>
             <div className={s.rack}>
-              <canvas ref={canvas} className={s.canvas} aria-label="The GPU rack" />
+              <canvas
+                ref={canvas}
+                className={s.canvas}
+                data-mouse={mouse ? '' : undefined}
+                aria-label="The GPU rack. With a mouse: move to aim, click to drop, scroll or right-click to rotate."
+                onPointerMove={aim}
+                onPointerDown={(e) => {
+                  if (e.pointerType !== 'mouse') return;
+                  e.preventDefault();
+                  setMouse(true);
+                  if (e.button === 0) act('drop');
+                  else if (e.button === 2) act('rotate');
+                  else if (e.button === 1) act('hold');
+                }}
+                onContextMenu={(e) => e.preventDefault()}
+              />
               {paused && phase === 'play' && <div className={s.overlay}>Paused · P to resume</div>}
               {phase === 'over' && (
                 <div className={s.overlay}>
@@ -431,6 +481,17 @@ export function JobPacker() {
                 ))}
               </div>
             </aside>
+            <p className={s.mouseHint}>
+              {mouse ? (
+                <>
+                  <b>Mouse</b> move to aim · click to drop · scroll or right-click to rotate · click Hold to stash
+                </>
+              ) : (
+                <>
+                  <b>Keys</b> ← → move · ↑ rotate · ↓ soft drop · Space drop · C hold · or just use the mouse
+                </>
+              )}
+            </p>
             <div className={s.pad}>
               {(
                 [

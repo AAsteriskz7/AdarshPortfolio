@@ -243,6 +243,37 @@
 .pad {
   display: none;
 }
+.canvas[data-mouse] {
+  cursor: none;
+}
+.holdBtn {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.holdBtn:hover {
+  border-color: rgba(255, 255, 255, 0.15);
+}
+.mouseHint {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  color: rgba(255, 255, 255, 0.5);
+  font: 500 13px var(--font-geist-mono), monospace;
+  text-align: center;
+}
+.mouseHint b {
+  margin-right: 6px;
+  color: #fff;
+}
+@media (hover: none) {
+  .mouseHint {
+    display: none;
+  }
+}
 
 @media (max-width: 760px) {
   .room {
