@@ -24,8 +24,11 @@ export interface Game {
 }
 
 export const GAMES: Game[] = [
+  { id: 'outsort', title: 'Outsort', tagline: 'Race a sorting algorithm with your own hands. Bubble sort first, heapsort last.', category: 'classics', status: 'live' },
+  { id: 'pathfinder', title: 'Pathfinder', tagline: 'You build the maze, a pathfinding bot solves it. Make its route as long as you can.', category: 'classics', status: 'live' },
   { id: 'sandbox-breakout', title: 'Sandbox Breakout', tagline: 'Tower defense against an AI that learns your guardrails.', category: 'ai', endless: true, desktopOnly: true, status: 'live' },
   { id: 'jailbreak-invaders', title: 'Jailbreak Invaders', tagline: 'Shoot the jailbreaks raining on the model. Let the real questions land.', category: 'ai', endless: true, desktopOnly: true, status: 'live' },
+  { id: 'context-window', title: 'Context Window', tagline: 'Facts scroll through a window that only holds so much. Answer before they’re evicted.', category: 'ai', endless: true, status: 'live' },
   { id: 'hallucination-hunt', title: 'Hallucination Hunt', tagline: 'True facts about me, or a model making things up? Call it.', category: 'ai', status: 'live' },
   { id: 'market-minute', title: 'Market Minute', tagline: 'Sixty seconds, ten grand of pretend money, one random market.', category: 'markets', status: 'live' },
   { id: 'latency-budget', title: 'Latency Budget', tagline: 'Get the order out in under 50ms without dropping reliability.', category: 'markets', status: 'live' },

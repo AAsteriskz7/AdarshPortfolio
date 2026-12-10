@@ -8,6 +8,7 @@ import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { GAMES } from '@/data/games';
 import { BugSweep } from './games/BugSweep';
+import { ContextWindow } from './games/ContextWindow';
 import { DarkroomDevelop } from './games/DarkroomDevelop';
 import { FounderMode } from './games/FounderMode';
 import { GradientDescent } from './games/GradientDescent';
@@ -17,6 +18,8 @@ import { JailbreakInvaders } from './games/JailbreakInvaders';
 import { JobPacker } from './games/JobPacker';
 import { LatencyBudget } from './games/LatencyBudget';
 import { MarketMinute } from './games/MarketMinute';
+import { Pathfinder } from './games/Pathfinder';
+import { Outsort } from './games/Outsort';
 import { Ping } from './games/Ping';
 import { SandboxBreakout } from './games/SandboxBreakout';
 import { SprintPlanner } from './games/SprintPlanner';
@@ -40,6 +43,9 @@ const PLAY: Record<string, () => React.ReactNode> = {
   'gradient-descent': () => <GradientDescent />,
   'job-packer': () => <JobPacker />,
   'tech-debt-tower': () => <TechDebtTower />,
+  'pathfinder': () => <Pathfinder />,
+  'context-window': () => <ContextWindow />,
+  'outsort': () => <Outsort />,
 };
 
 const SMALL = '(max-width: 700px)';
