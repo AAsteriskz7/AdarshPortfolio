@@ -74,3 +74,22 @@ export function saveProgress(id: string, data: unknown) {
     /* private mode or full storage: progress just won't stick */
   }
 }
+
+/** the usual shape: how far you've got, your best per level, and a run to pick back up */
+export type LevelProgress<R = unknown> = { reached: number; best: (number | null)[]; resume: R | null };
+export function getLevels<R = unknown>(id: string): LevelProgress<R> {
+  const p = getProgress<Partial<LevelProgress<R>>>(id);
+  return { reached: p?.reached ?? 0, best: p?.best ?? [], resume: p?.resume ?? null };
+}
+/** after a level: unlock the next one, keep the better score, and remember the run (or clear it) */
+export function saveLevels<R>(id: string, count: number, scores: (number | null | undefined)[], resume: R | null) {
+  const p = getLevels<R>(id);
+  const best = Array.from({ length: count }, (_, k) => {
+    const a = p.best[k] ?? null;
+    const b = scores[k] ?? null;
+    return a === null || (b !== null && b > a) ? b : a;
+  });
+  const done = scores.filter((x) => x !== null && x !== undefined).length;
+  const reached = Math.min(count - 1, Math.max(p.reached, done, ...scores.map((x, k) => (x === null || x === undefined ? 0 : k + 1))));
+  saveProgress(id, { reached, best, resume });
+}
