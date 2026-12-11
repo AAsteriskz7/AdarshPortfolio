@@ -9,7 +9,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { bringIntoView, getBest, saveBest, setBarColours } from '@/lib/arcade';
+import { bringIntoView, getBest, getLevels, saveBest, saveLevels, setBarColours, type LevelProgress } from '@/lib/arcade';
+import { LevelSelect } from '../LevelSelect';
 import { isMuted, setMuted, sfx } from '@/lib/sfx';
 import s from './Ping.module.css';
 
@@ -30,6 +31,7 @@ const SERVERS: Server[] = [
 ];
 
 type Phase = 'intro' | 'play' | 'between' | 'over';
+type Resume = { level: number; total: number };
 type Spark = { x: number; y: number; vx: number; vy: number; t: number; c: string };
 interface Sim {
   t: number;
@@ -106,8 +108,10 @@ export function Ping() {
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
+  const [prog, setProg] = useState<LevelProgress<Resume> | null>(null);
   const sim = useRef<Sim>(fresh());
   const total = useRef(0);
+  const matchStart = useRef(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const board = useRef<HTMLElement>(null);
   const view = useRef({ portrait: false, k: 300, ox: 0, oy: 0 });
@@ -115,6 +119,7 @@ export function Ping() {
   useEffect(() => {
      
     setBest(getBest(ID));
+    setProg(getLevels<Resume>(ID));
     setMute(isMuted());
     return setBarColours({ bg: '#070a14', ink: '#eaf2ff', soft: 'rgba(234,242,255,0.08)', accent: '#3ce0ff', accentInk: '#021318' });
   }, []);
@@ -122,18 +127,23 @@ export function Ping() {
   const startMatch = (lv: number) => {
     sim.current = fresh();
     sim.current.ping = SERVERS[lv].base;
+    matchStart.current = total.current;
     setLevel(lv);
     setHud({ me: 0, cpu: 0, ping: SERVERS[lv].base, score: total.current, rally: 0 });
     setPhase('play');
     sfx('wave');
   };
-  const start = () => {
-    total.current = 0;
+  const start = (lv = 0, keep = 0) => {
+    total.current = keep;
     setRecord(false);
-    startMatch(0);
+    startMatch(lv);
   };
   const finish = (didWin: boolean) => {
     setWon(didWin);
+    // save: a win unlocks the next server; a loss can be retried from the start of that match
+    const scores = SERVERS.map((_, k) => (k === level && didWin ? total.current : null));
+    const last = level + 1 >= SERVERS.length;
+    saveLevels<Resume>(ID, SERVERS.length, scores, didWin ? (last ? null : { level: level + 1, total: total.current }) : { level, total: matchStart.current });
     if (didWin && level + 1 < SERVERS.length) {
       setPhase('between');
       sfx('win');
@@ -336,6 +346,7 @@ export function Ping() {
         if (down && (k === ' ' || k === 'enter') && !(e.target instanceof HTMLButtonElement)) {
           e.preventDefault();
           if (phase === 'between') startMatch(level + 1);
+          else if (phase === 'over' && !won) start(level, matchStart.current);
           else start();
         }
         return;
@@ -406,9 +417,27 @@ export function Ping() {
               <li>Hit with the paddle&rsquo;s edge to angle it; swing as you hit to add spin. Swing hard to smash.</li>
               <li>Three servers, each further away. Packet loss hides the ball; lag spikes freeze it.</li>
             </ol>
-            <button type="button" className={s.go} onClick={start}>
-              Connect to localhost
-            </button>
+            {prog?.resume ? (
+              <>
+                <button type="button" className={s.go} onClick={() => start(prog.resume!.level, prog.resume!.total)}>
+                  Continue · connect to {SERVERS[prog.resume.level].name}
+                </button>
+                <button type="button" className={s.again} onClick={() => start()}>
+                  Start over on localhost
+                </button>
+              </>
+            ) : (
+              <button type="button" className={s.go} onClick={() => start()}>
+                Connect to localhost
+              </button>
+            )}
+            <LevelSelect
+              title="Servers"
+              levels={SERVERS.map((v) => ({ name: v.name, sub: `${v.base}ms · ${v.where}` }))}
+              reached={prog?.reached ?? 0}
+              marks={(prog?.best ?? []).map((b) => (b === null ? null : `won · ${b.toLocaleString()}`))}
+              onPick={(k) => start(k)}
+            />
             {best > 0 && <p className={s.small}>Your best: {best.toLocaleString()}</p>}
           </section>
         )}
@@ -454,8 +483,8 @@ export function Ping() {
                     {hud.score.toLocaleString()}
                     {record && <em>New best</em>}
                   </p>
-                  <button type="button" className={s.go} onClick={start}>
-                    Reconnect <kbd>Space</kbd>
+                  <button type="button" className={s.go} onClick={() => (won ? start() : start(level, matchStart.current))}>
+                    {won ? 'Play again' : `Retry ${S.name}`} <kbd>Space</kbd>
                   </button>
                 </div>
               )}
