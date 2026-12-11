@@ -419,7 +419,9 @@
   background: #181a20;
   box-shadow: inset 0 0 0 1px rgba(215, 218, 224, 0.04);
   cursor: default;
-  animation: opened 0.18s ease-out;
+  animation: opened 0.22s ease-out backwards;
+  /* the area opens as a ripple from the file you clicked */
+  animation-delay: calc(min(var(--d, 0), 12) * 24ms);
 }
 .cell[data-open]::before,
 .cell[data-flag]::before {
@@ -427,8 +429,11 @@
 }
 @keyframes opened {
   from {
-    transform: scale(0.85);
-    opacity: 0.4;
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.06);
   }
 }
 .cell[data-n='1'] {
@@ -454,6 +459,21 @@
 .cell[data-bug] {
   color: var(--red);
   background: rgba(247, 118, 142, 0.12);
+  /* when one ships, the rest go off in a chain spreading from it */
+  animation: chain 0.45s ease-out backwards;
+  animation-delay: calc(var(--d, 0) * 70ms);
+}
+@keyframes chain {
+  from {
+    transform: scale(0.3);
+    background: #fff;
+    opacity: 0;
+  }
+  40% {
+    transform: scale(1.18);
+    background: var(--red);
+    opacity: 1;
+  }
 }
 .cell[data-boom] {
   background: var(--red);

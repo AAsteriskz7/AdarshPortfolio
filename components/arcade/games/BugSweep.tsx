@@ -83,6 +83,8 @@ export function BugSweep() {
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
   const [boom, setBoom] = useState<number | null>(null);
+  /** the last file you clicked: opened areas ripple out from it */
+  const [origin, setOrigin] = useState(0);
   const t0 = useRef(0);
   const board = useRef<HTMLElement>(null);
   const press = useRef<{ i: number; timer: number; long: boolean } | null>(null);
@@ -234,6 +236,7 @@ export function BugSweep() {
 
   const onCell = (i: number, e: React.MouseEvent) => {
     if (press.current?.long) return;
+    setOrigin(i);
     if (tool === 'tests') {
       runTests(i);
       return;
@@ -416,6 +419,7 @@ export function BugSweep() {
                         data-boom={boom === i ? '' : undefined}
                         data-n={c.open && !c.bug ? c.n : undefined}
                         data-ext={c.ext}
+                        style={{ ['--d' as string]: Math.max(Math.abs((i % L.cols) - ((boom ?? origin) % L.cols)), Math.abs(Math.floor(i / L.cols) - Math.floor((boom ?? origin) / L.cols))) }}
                         onClick={(e) => onCell(i, e)}
                         onContextMenu={(e) => {
                           e.preventDefault();
