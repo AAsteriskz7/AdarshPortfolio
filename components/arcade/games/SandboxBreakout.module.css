@@ -296,16 +296,16 @@
 }
 .pick {
   display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-rows: auto auto;
-  align-items: center;
-  column-gap: 8px;
-  padding: 6px 8px;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 4px 6px;
+  text-align: center;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: transparent;
   color: var(--ink);
-  text-align: left;
 }
 .pick:hover {
   border-color: var(--c);
@@ -316,13 +316,16 @@
   box-shadow: inset 0 0 0 1px var(--c);
 }
 .pickIcon {
-  grid-row: 1 / 3;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
 }
 .pickName {
-  font-size: 13px;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
   line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cost {
   color: var(--orange);

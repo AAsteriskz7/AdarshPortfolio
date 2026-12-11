@@ -1496,6 +1496,13 @@ function drawTower(ctx: CanvasRenderingContext2D, t: Tower, px: number, selected
   const cx = t.x + 0.5 - Math.cos(t.aim) * t.kick * 0.8;
   const cy = t.y + 0.5 - Math.sin(t.aim) * t.kick * 0.8;
   const alpha = ctx.globalAlpha;
+  if (t.hacked <= 0) {
+    const gl = ctx.createRadialGradient(t.x + 0.5, t.y + 0.5, 0.1, t.x + 0.5, t.y + 0.5, 0.75);
+    gl.addColorStop(0, c + (t.kick > 0 ? '66' : '33'));
+    gl.addColorStop(1, c + '00');
+    ctx.fillStyle = gl;
+    ctx.fillRect(t.x - 0.25, t.y - 0.25, 1.5, 1.5);
+  }
   ctx.fillStyle = '#0d2547';
   ctx.strokeStyle = selected ? '#ffffff' : c;
   ctx.lineWidth = (t.lvl === 3 ? 3 : 2) * px;
@@ -1655,15 +1662,49 @@ function drawFoe(ctx: CanvasRenderingContext2D, m: MapGeo, f: Foe, px: number, t
     }
     ctx.rotate(-time * 2);
   } else {
+    // a little escaped process: a wobbling glowing blob
+    ctx.shadowColor = spec.colour;
+    ctx.shadowBlur = f.seen ? 10 : 0;
     ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    for (let i = 0; i <= 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const rr = r * (1 + Math.sin(a * 3 + time * 7 + f.d * 3) * 0.07);
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
     ctx.fill();
+    ctx.shadowBlur = 0;
     if (f.kind === 'talker') {
       ctx.beginPath();
       ctx.moveTo(-r * 0.6, r * 0.6);
       ctx.lineTo(-r * 1.2, r * 1.25);
       ctx.lineTo(-r * 0.1, r * 0.9);
       ctx.fill();
+    }
+  }
+  // eyes, looking where it's going
+  if (f.seen && f.kind !== 'shard' && f.kind !== 'boss') {
+    const [nx, ny] = posAt(m, f.d + 0.3);
+    const a = Math.atan2(ny - f.y, nx - f.x);
+    const er = Math.max(0.045, r * 0.24);
+    const lx = Math.cos(a) * r * 0.18;
+    const ly = Math.sin(a) * r * 0.18;
+    const px2 = -Math.sin(a) * r * 0.34;
+    const py2 = Math.cos(a) * r * 0.34;
+    const blink = Math.sin(time * 2.3 + f.d * 5) > 0.97;
+    for (const k of [-1, 1]) {
+      const ex = lx + px2 * k;
+      const ey = ly + py2 * k;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      if (blink) ctx.ellipse(ex, ey, er, er * 0.2, a, 0, Math.PI * 2);
+      else ctx.arc(ex, ey, er, 0, Math.PI * 2);
+      ctx.fill();
+      if (!blink) {
+        ctx.fillStyle = '#07142a';
+        ctx.beginPath();
+        ctx.arc(ex + Math.cos(a) * er * 0.4, ey + Math.sin(a) * er * 0.4, er * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
   ctx.globalAlpha = 1;
