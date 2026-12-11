@@ -9,7 +9,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { bringIntoView, getBest, saveBest, setBarColours } from '@/lib/arcade';
+import { bringIntoView, getBest, getProgress, saveBest, saveProgress, setBarColours } from '@/lib/arcade';
 import { isMuted, setMuted, sfx } from '@/lib/sfx';
 import { COLS, ROWS, EMPTY, WALL, ROCK, MUD, MUD_COST, LEVELS, blankGrid, solve, reserved, starsFor, idx, col, row, type Level, type Search } from './pathfinderCore';
 import s from './Pathfinder.module.css';
@@ -17,6 +17,8 @@ import s from './Pathfinder.module.css';
 const ID = 'pathfinder';
 type Phase = 'intro' | 'build' | 'run' | 'result' | 'over';
 type Score = { cost: number; base: number; stars: number; points: number; explored: number };
+/** what's saved between visits: where you are, your scores, the maze you're building, how far you've got */
+type Saved = { lvl: number; scores: (Score | null)[]; grid: number[] | null; reached: number; best: (Score | null)[] };
 
 const C = {
   bg: '#0e1311',
@@ -52,6 +54,26 @@ const centre = (L: Layout, i: number): [number, number] => {
   return [x + L.cs / 2, y + L.cs / 2];
 };
 
+/** the clock, for event handlers (timing a run, flashing a refused wall) */
+const now = () => performance.now();
+
+/** keep your place: level, scores and the maze in progress survive a refresh */
+function persist(phase: Phase, lvl: number, scores: (Score | undefined)[], grid: Uint8Array) {
+  if (phase === 'intro') return;
+  const prev = getProgress<Saved>(ID);
+  const bestPer = LEVELS.map((_, k) => {
+    const a = prev?.best?.[k] ?? null;
+    const b = scores[k] ?? null;
+    return !a || (b && b.points > a.points) ? b : a;
+  });
+  const reached = Math.max(prev?.reached ?? 0, phase === 'over' ? LEVELS.length - 1 : lvl);
+  const data: Saved =
+    phase === 'over'
+      ? { lvl: 0, scores: [], grid: null, reached, best: bestPer }
+      : { lvl, scores: scores.map((x) => x ?? null), grid: Array.from(grid), reached, best: bestPer };
+  saveProgress(ID, data);
+}
+
 export function Pathfinder() {
   const [phase, setPhase] = useState<Phase>('intro');
   const [lvl, setLvl] = useState(0);
@@ -62,6 +84,7 @@ export function Pathfinder() {
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
   const [note, setNote] = useState('');
+  const [saved, setSaved] = useState<Saved | null>(null);
   const [layout, setLayout] = useState<Layout>({ cs: 40, portrait: false, w: COLS * 40, h: ROWS * 40 });
 
   const lv = LEVELS[lvl];
@@ -79,6 +102,7 @@ export function Pathfinder() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBest(getBest(ID));
+    setSaved(getProgress<Saved>(ID));
     setMute(isMuted());
     return setBarColours({ bg: C.bg, ink: '#eef5ef', soft: 'rgba(238,245,239,0.08)', accent: C.route, accentInk: '#1d0e03' });
   }, []);
@@ -98,6 +122,8 @@ export function Pathfinder() {
   const total = scores.reduce((n, x) => n + (x?.points ?? 0), 0);
   const cost = live?.cost ?? 0;
   const stars = starsFor(lv, cost);
+
+
 
   /* sizing: fill the width, but keep the whole board on screen */
   useEffect(() => {
@@ -135,7 +161,7 @@ export function Pathfinder() {
     return idx(c, r);
   };
   const reject = (i: number, why: string) => {
-    flash.current = { i, at: performance.now() };
+    flash.current = { i, at: now() };
     setNote(why);
     sfx('bad');
     redraw.current();
@@ -242,11 +268,24 @@ export function Pathfinder() {
     load(0);
     sfx('click');
   };
+  const resume = (sv: Saved) => {
+    setScores(sv.scores.map((x) => x ?? undefined));
+    setRecord(false);
+    const g = sv.grid && sv.grid.length === blankGrid(LEVELS[sv.lvl]).length ? Uint8Array.from(sv.grid) : undefined;
+    load(sv.lvl, g);
+    sfx('click');
+  };
+  const jump = (n: number) => {
+    setScores([]);
+    setRecord(false);
+    load(n);
+    sfx('click');
+  };
   const go = () => {
     if (phase !== 'build' || !live) return;
     const n = live.order.length;
     run.current = {
-      at: performance.now(),
+      at: now(),
       search: live,
       exploreMs: Math.min(2600, Math.max(900, n * 12)),
       walkMs: Math.min(2400, Math.max(700, live.path.length * 30)),
@@ -260,7 +299,7 @@ export function Pathfinder() {
   };
   const skip = () => {
     const r = run.current;
-    if (phase === 'run' && r) r.at = performance.now() - r.exploreMs - r.walkMs;
+    if (phase === 'run' && r) r.at = now() - r.exploreMs - r.walkMs;
   };
   const finish = () => {
     const r = run.current!;
@@ -287,6 +326,11 @@ export function Pathfinder() {
     run.current = null;
     setPhase('build');
   };
+
+  // keep your place between visits
+  useEffect(() => {
+    persist(phase, lvl, scores, grid);
+  }, [phase, lvl, scores, grid]);
 
   /* drawing: on every change while building, every frame while the bot runs */
   useEffect(() => {
@@ -404,9 +448,35 @@ export function Pathfinder() {
               <li>Its route updates live as you build, so you see every wall pay off</li>
               <li>Six bots, each with a blind spot. Learn how it thinks, then exploit it.</li>
             </ol>
-            <button type="button" className={s.go} onClick={start}>
-              Start building
-            </button>
+            {saved && (saved.lvl > 0 || saved.scores.some(Boolean) || (saved.grid ?? []).some((v) => v === WALL || v === MUD)) ? (
+              <>
+                <button type="button" className={s.go} onClick={() => resume(saved)}>
+                  Continue · level {saved.lvl + 1}
+                </button>
+                <button type="button" className={`${s.ghost} ${s.wide}`} onClick={start}>
+                  Start over from level 1
+                </button>
+              </>
+            ) : (
+              <button type="button" className={s.go} onClick={start}>
+                Start building
+              </button>
+            )}
+            <div className={s.levels}>
+              <small>Levels</small>
+              <div>
+                {LEVELS.map((L, k) => {
+                  const open = k <= (saved?.reached ?? 0);
+                  return (
+                    <button key={L.name} type="button" disabled={!open} onClick={() => jump(k)} aria-label={open ? `Play level ${k + 1}, ${L.bot}` : `Level ${k + 1} is locked`}>
+                      <b>{k + 1}</b>
+                      <span>{open ? L.bot : 'Locked'}</span>
+                      <i>{open ? '★'.repeat(saved?.best?.[k]?.stars ?? 0) || '·' : '🔒'}</i>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             {best > 0 && <p className={s.small}>Your best: {best.toLocaleString()}</p>}
           </section>
         )}

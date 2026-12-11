@@ -148,6 +148,56 @@
   background: transparent;
   color: var(--ink);
 }
+.wide {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+.levels {
+  margin-top: 18px;
+}
+.levels small {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--dim, rgba(238, 245, 239, 0.55));
+  font: 700 11px var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.levels div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 6px;
+}
+.levels button {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+.levels button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.levels button:not(:disabled):hover {
+  border-color: var(--orange);
+}
+.levels b {
+  font: 800 12px var(--mono);
+  opacity: 0.55;
+}
+.levels span {
+  font-weight: 700;
+}
+.levels i {
+  color: var(--orange);
+  font-style: normal;
+  letter-spacing: 0.1em;
+}
 .ghost:hover {
   border-color: rgba(238, 245, 239, 0.35);
 }
