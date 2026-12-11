@@ -53,3 +53,24 @@ export function setBarColours(c: { bg: string; ink: string; soft: string; accent
   Object.entries(vars).forEach(([k, v]) => root.style.setProperty(`--game-${k}`, v));
   return () => Object.keys(vars).forEach((k) => root.style.removeProperty(`--game-${k}`));
 }
+
+/* Progress through a game's levels, also kept only in the visitor's browser
+   (localStorage 'arcade-progress'), so a refresh or a trip elsewhere doesn't start you over. */
+const PROGRESS = 'arcade-progress';
+function readProgress(): Record<string, unknown> {
+  try {
+    return JSON.parse(localStorage.getItem(PROGRESS) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+export function getProgress<T>(id: string): T | null {
+  return (readProgress()[id] as T | undefined) ?? null;
+}
+export function saveProgress(id: string, data: unknown) {
+  try {
+    localStorage.setItem(PROGRESS, JSON.stringify({ ...readProgress(), [id]: data }));
+  } catch {
+    /* private mode or full storage: progress just won't stick */
+  }
+}
