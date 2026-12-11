@@ -9,7 +9,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { bringIntoView, getBest, saveBest, setBarColours } from '@/lib/arcade';
+import { bringIntoView, getBest, getLevels, saveBest, saveLevels, setBarColours, type LevelProgress } from '@/lib/arcade';
+import { LevelSelect } from '../LevelSelect';
 import { isMuted, setMuted, sfx } from '@/lib/sfx';
 import s from './BugSweep.module.css';
 
@@ -26,6 +27,7 @@ const EXT = ['ts', 'py', 'js', 'go', 'rs', 'css', 'sql', 'md'];
 
 type Cell = { bug: boolean; n: number; open: boolean; flag: boolean; ext: string; probed: number | null };
 type Phase = 'intro' | 'play' | 'won' | 'lost' | 'done';
+type Resume = { level: number; score: number };
 
 function makeBoard(cols: number, rows: number, bugs: number, safe: number): Cell[] {
   const cells: Cell[] = Array.from({ length: cols * rows }, () => ({ bug: false, n: 0, open: false, flag: false, ext: EXT[Math.floor(Math.random() * EXT.length)], probed: null }));
@@ -59,6 +61,13 @@ function around(i: number, cols: number, rows: number) {
   return out;
 }
 
+/** save after every release: shipping one unlocks the next; a failed one waits for a retry */
+function persist(phase: 'won' | 'lost' | 'done', level: number, points: number, score: number) {
+  const scores = LEVELS.map((_, k) => (k === level && phase !== 'lost' ? points : null));
+  const resume = phase === 'done' ? null : { level: phase === 'won' ? level + 1 : level, score };
+  saveLevels<Resume>(ID, LEVELS.length, scores, resume);
+}
+
 const RANKS: [number, string][] = [
   [0, 'Shipped to prod on a Friday'],
   [1500, 'Code reviewer'],
@@ -82,6 +91,7 @@ export function BugSweep() {
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
+  const [prog, setProg] = useState<LevelProgress<Resume> | null>(null);
   const [boom, setBoom] = useState<number | null>(null);
   /** the last file you clicked: opened areas ripple out from it */
   const [origin, setOrigin] = useState(0);
@@ -92,6 +102,7 @@ export function BugSweep() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBest(getBest(ID));
+    setProg(getLevels<Resume>(ID));
     setMute(isMuted());
     return setBarColours({ bg: '#16181d', ink: '#d7dae0', soft: 'rgba(215,218,224,0.08)', accent: '#7aa2f7', accentInk: '#0d1117' });
   }, []);
@@ -112,10 +123,10 @@ export function BugSweep() {
     setFlagMode(false);
     setPhase('play');
   };
-  const start = () => {
-    setScore(0);
+  const start = (lv = 0, keep = 0) => {
+    setScore(keep);
     setRecord(false);
-    load(0);
+    load(lv);
     sfx('click');
   };
 
@@ -133,6 +144,7 @@ export function BugSweep() {
         const g = LEVELS[level];
         const points = Math.round(g.bugs * 60 + Math.max(0, g.bugs * 8 - secs) * 10 + (tests + lints) * 100);
         setScore((x) => x + points);
+        persist(level + 1 >= LEVELS.length ? 'done' : 'won', level, points, score + points);
         setLastLevel({ points, secs });
         setCells(board2.map((c) => ({ ...c, flag: c.bug || c.flag })));
         setPhase(level + 1 >= LEVELS.length ? 'done' : 'won');
@@ -140,12 +152,13 @@ export function BugSweep() {
       } else {
         setCells(board2.map((c) => ({ ...c, open: c.open || c.bug })));
         setLastLevel({ points: 0, secs });
+        persist('lost', level, 0, score);
         setPhase('lost');
         sfx('bad');
         sfx('boom');
       }
     },
-    [level, tests, lints],
+    [level, tests, lints, score],
   );
 
   useEffect(() => {
@@ -328,9 +341,27 @@ export function BugSweep() {
               <li>Mark the files you’re sure are buggy (right-click, Shift-click, or long-press)</li>
               <li>Open a buggy file and the release is over</li>
             </ol>
-            <button type="button" className={s.go} onClick={start}>
-              git checkout v1.0
-            </button>
+            {prog?.resume ? (
+              <>
+                <button type="button" className={s.go} onClick={() => start(prog.resume!.level, prog.resume!.score)}>
+                  git checkout {LEVELS[prog.resume.level].name} <span className={s.dim}>· continue</span>
+                </button>
+                <button type="button" className={s.again} onClick={() => start()}>
+                  Start over from v1.0
+                </button>
+              </>
+            ) : (
+              <button type="button" className={s.go} onClick={() => start()}>
+                git checkout v1.0
+              </button>
+            )}
+            <LevelSelect
+              title="Releases"
+              levels={LEVELS.map((g) => ({ name: g.name, sub: `${g.cols}×${g.rows} · ${g.bugs} bugs` }))}
+              reached={prog?.reached ?? 0}
+              marks={(prog?.best ?? []).map((b) => (b === null ? null : `shipped · ${b} pts`))}
+              onPick={(k) => start(k)}
+            />
             <p className={s.small}>Three releases, each bigger. Your first click is always safe.</p>
           </section>
         )}
@@ -476,8 +507,8 @@ export function BugSweep() {
                         </p>
                       </>
                     )}
-                    <button type="button" className={s.go} onClick={() => (phase === 'won' ? load(level + 1) : start())}>
-                      {phase === 'won' ? `git checkout ${LEVELS[level + 1].name}` : 'Start over from v1.0'}
+                    <button type="button" className={s.go} onClick={() => (phase === 'won' ? load(level + 1) : phase === 'lost' ? start(level, score) : start())}>
+                      {phase === 'won' ? `git checkout ${LEVELS[level + 1].name}` : phase === 'lost' ? `Retry release-${L.name}` : 'Start over from v1.0'}
                     </button>
                   </div>
                 )}
