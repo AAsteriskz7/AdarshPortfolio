@@ -10,7 +10,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { bringIntoView, getBest, saveBest, setBarColours } from '@/lib/arcade';
+import { bringIntoView, getBest, getLevels, saveBest, saveLevels, setBarColours, type LevelProgress } from '@/lib/arcade';
+import { LevelSelect } from '../LevelSelect';
 import { isMuted, setMuted, sfx } from '@/lib/sfx';
 import s from './GradientDescent.module.css';
 
@@ -75,6 +76,16 @@ function step(h: Hole, b: { x: number; v: number }, dt: number, kick = 0) {
 
 type Phase = 'intro' | 'aim' | 'rolling' | 'holed' | 'failed' | 'over';
 type Card = { par: number; strokes: number; points: number };
+type Resume = { hole: number; cards: Card[] };
+
+/** save after every hole: unlock the next, keep your best, and remember the round so far */
+function persist(phase: Phase, no: number, cards: Card[]) {
+  if (phase === 'intro') return;
+  const finished = phase === 'over' || cards.length >= HOLES;
+  const at = phase === 'holed' || phase === 'failed' ? no + 1 : no;
+  saveLevels<Resume>(ID, HOLES, cards.map((c) => c.points), finished ? null : { hole: at, cards });
+}
+
 
 const RANKS: [number, string][] = [
   [0, 'Exploding gradients'],
@@ -96,6 +107,7 @@ export function GradientDescent() {
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
+  const [prog, setProg] = useState<LevelProgress<Resume> | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const board = useRef<HTMLElement>(null);
   // the ball and the aim live outside React, so the physics can run every frame
@@ -106,12 +118,16 @@ export function GradientDescent() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBest(getBest(ID));
+    setProg(getLevels<Resume>(ID));
     setMute(isMuted());
     return setBarColours({ bg: '#120c22', ink: '#efe9ff', soft: 'rgba(239,233,255,0.08)', accent: '#ff7ab6', accentInk: '#1a0b14' });
   }, []);
   useEffect(() => {
     live.current = { phase, hole, strokes };
   }, [phase, hole, strokes]);
+  useEffect(() => {
+    persist(phase, hole.no, cards);
+  }, [phase, hole.no, cards]);
 
   const total = cards.reduce((n, c) => n + c.points, 0);
 
@@ -127,10 +143,10 @@ export function GradientDescent() {
     setMsg(no === 1 ? 'Pull back from the ball and let go. Pull further for a bigger learning rate.' : h.opt.name !== prev ? h.opt.blurb : '');
     setPhase('aim');
   };
-  const start = () => {
-    setCards([]);
+  const start = (no = 1, keep: Card[] = []) => {
+    setCards(keep);
     setRecord(false);
-    loadHole(1);
+    loadHole(no);
     sfx('click');
   };
 
@@ -322,9 +338,27 @@ export function GradientDescent() {
               <li>It rolls for real: downhill speeds it up, momentum carries it over bumps.</li>
               <li>Make it stop under the dashed line. Too hard and it flies off the map.</li>
             </ol>
-            <button type="button" className={s.go} onClick={start}>
-              Start training
-            </button>
+            {prog?.resume ? (
+              <>
+                <button type="button" className={s.go} onClick={() => start(prog.resume!.hole, prog.resume!.cards)}>
+                  Continue · hole {prog.resume.hole}
+                </button>
+                <button type="button" className={s.again} onClick={() => start()}>
+                  Start a new round
+                </button>
+              </>
+            ) : (
+              <button type="button" className={s.go} onClick={() => start()}>
+                Start training
+              </button>
+            )}
+            <LevelSelect
+              title="Holes"
+              levels={Array.from({ length: HOLES }, (_, k) => ({ name: `Hole ${k + 1}`, sub: OPTS[Math.min(2, Math.floor(k / 3))].name }))}
+              reached={prog?.reached ?? 0}
+              marks={(prog?.best ?? []).map((b) => (b === null ? null : `${b} pts`))}
+              onPick={(k) => start(k + 1)}
+            />
             {best > 0 && <p className={s.small}>Your best: {best.toLocaleString()}</p>}
           </section>
         )}
@@ -418,7 +452,7 @@ export function GradientDescent() {
                 </tr>
               </tbody>
             </table>
-            <button type="button" className={s.go} onClick={start}>
+            <button type="button" className={s.go} onClick={() => start()}>
               Train again
             </button>
           </section>
