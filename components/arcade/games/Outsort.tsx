@@ -8,7 +8,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { bringIntoView, getBest, saveBest, setBarColours } from '@/lib/arcade';
+import { bringIntoView, getBest, getLevels, saveBest, saveLevels, setBarColours, type LevelProgress } from '@/lib/arcade';
+import { LevelSelect } from '../LevelSelect';
 import { isMuted, setMuted, sfx } from '@/lib/sfx';
 import { trace, scramble, type AlgoId, type Op } from './outsortCore';
 import s from './Outsort.module.css';
@@ -26,6 +27,20 @@ const ROUNDS: Round[] = [
 ];
 
 type Phase = 'intro' | 'count' | 'race' | 'result' | 'over';
+type Resume = { round: number; score: number; lives: number };
+
+/** save after every race: a win unlocks the next bot; the run so far can be picked back up */
+function persist(phase: Phase, round: number, result: { won: boolean; points: number } | null, score: number, lives: number) {
+  if (phase === 'over') {
+    saveLevels<Resume>(ID, ROUNDS.length, [], null);
+    return;
+  }
+  if (phase !== 'result' || !result) return;
+  const scores = ROUNDS.map((_, k) => (k === round && result.won ? result.points : null));
+  const at = result.won ? round + 1 : round;
+  const alive = lives > 0 && at < ROUNDS.length;
+  saveLevels<Resume>(ID, ROUNDS.length, scores, alive ? { round: at, score, lives } : null);
+}
 type Result = { won: boolean; you: number; bot: number; points: number };
 
 const sorted = (a: number[]) => a.every((v, i) => v === i + 1);
@@ -58,12 +73,14 @@ export function Outsort() {
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
+  const [prog, setProg] = useState<LevelProgress<Resume> | null>(null);
   const board = useRef<HTMLElement>(null);
   const race = useRef({ t0: 0, ops: [] as Op[], k: 0, botArr: [] as number[], youDone: null as number | null, botDone: null as number | null });
 
   useEffect(() => {
      
     setBest(getBest(ID));
+    setProg(getLevels<Resume>(ID));
     setMute(isMuted());
     return setBarColours({ bg: '#160b0e', ink: '#fbe9ec', soft: 'rgba(251,233,236,0.08)', accent: '#ff4d6d', accentInk: '#22050b' });
   }, []);
@@ -87,11 +104,11 @@ export function Outsort() {
     setCount(3);
     setPhase('count');
   };
-  const start = () => {
-    setLives(LIVES);
-    setScore(0);
+  const start = (k = 0, keep?: Resume) => {
+    setLives(keep?.lives ?? LIVES);
+    setScore(keep?.score ?? 0);
     setRecord(false);
-    setup(0);
+    setup(k);
   };
 
   /* 3, 2, 1 */
@@ -207,6 +224,9 @@ export function Outsort() {
   useEffect(() => {
     if (phase !== 'intro') bringIntoView(board.current);
   }, [phase]);
+  useEffect(() => {
+    persist(phase, round, result, score, lives);
+  }, [phase, round, result, score, lives]);
 
   /* keys: ←/→ move, Space/Enter pick and swap */
   useEffect(() => {
@@ -279,9 +299,27 @@ export function Outsort() {
               <li>Click a bar, then another, to swap them. Or drag one onto another.</li>
               <li>Six bots, bubble sort to heapsort. Lose three races and you&rsquo;re out.</li>
             </ol>
-            <button type="button" className={s.go} onClick={start}>
-              Race bubble sort
-            </button>
+            {prog?.resume ? (
+              <>
+                <button type="button" className={s.go} onClick={() => start(prog.resume!.round, prog.resume!)}>
+                  Continue · race {ROUNDS[prog.resume.round].name.toLowerCase()}
+                </button>
+                <button type="button" className={s.again} onClick={() => start()}>
+                  Start over from bubble sort
+                </button>
+              </>
+            ) : (
+              <button type="button" className={s.go} onClick={() => start()}>
+                Race bubble sort
+              </button>
+            )}
+            <LevelSelect
+              title="Bots"
+              levels={ROUNDS.map((r) => ({ name: r.name, sub: r.big }))}
+              reached={prog?.reached ?? 0}
+              marks={(prog?.best ?? []).map((b) => (b === null ? null : `beat it · ${b} pts`))}
+              onPick={(k) => start(k)}
+            />
             {best > 0 && <p className={s.small}>Your best: {best.toLocaleString()}</p>}
           </section>
         )}
@@ -397,7 +435,7 @@ export function Outsort() {
               {record && <em>New best</em>}
             </p>
             <p className={s.sum}>Reached round {round + 1} of {ROUNDS.length}: {ROUNDS[round].name}.</p>
-            <button type="button" className={s.go} onClick={start}>
+            <button type="button" className={s.go} onClick={() => start()}>
               Race again
             </button>
           </section>
