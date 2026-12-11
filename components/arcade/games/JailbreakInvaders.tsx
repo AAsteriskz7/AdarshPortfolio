@@ -464,7 +464,7 @@ export function JailbreakInvaders() {
       sm.spawnIn -= dt;
       if (sm.spawnIn <= 0) {
         if (!spawn(sm)) sm.spawnIn = 0.25;
-        else sm.spawnIn = Math.max(0.45, 1.5 - sm.level * 0.13) * (0.75 + Math.random() * 0.5) * (sm.boss ? 2.2 : 1);
+        else sm.spawnIn = Math.max(0.42, 1.2 - sm.level * 0.11) * (0.75 + Math.random() * 0.5) * (sm.boss ? 2.2 : 1);
       }
 
       // shots fly: straight up, or homing on the prompt you tapped
@@ -795,6 +795,15 @@ export function JailbreakInvaders() {
 }
 
 /* ---------- drawing ---------- */
+/** a deterministic star field, so it doesn't flicker frame to frame */
+const STARS = Array.from({ length: 90 }, (_, i) => {
+  const r = (n: number) => {
+    const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  return { x: r(1), y: r(2), z: 0.3 + r(3) * 0.7, g: GLYPHS[i % GLYPHS.length] };
+});
+
 function draw(ctx: CanvasRenderingContext2D, sm: Sim) {
   const { W, H } = sm;
   const dpr = ctx.canvas.width / W;
@@ -802,93 +811,176 @@ function draw(ctx: CanvasRenderingContext2D, sm: Sim) {
   ctx.setTransform(dpr, 0, 0, dpr, (Math.random() - 0.5) * sh * dpr, (Math.random() - 0.5) * sh * dpr);
   const modelY = H - 70;
   const shipY = H - 36;
-  // the night
-  ctx.fillStyle = '#0c0a12';
+  const t = sm.time;
+
+  // the night: deep violet, lit from below by the model
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#07060c');
+  sky.addColorStop(0.7, '#0e0a18');
+  sky.addColorStop(1, sm.flash > 0 ? '#3a0f20' : '#1a1030');
+  ctx.fillStyle = sky;
   ctx.fillRect(-20, -20, W + 40, H + 40);
-  // a quiet grid, scrolling down
-  ctx.strokeStyle = 'rgba(236,232,242,0.05)';
-  ctx.lineWidth = 1;
-  const off = (sm.time * 22) % 40;
-  ctx.beginPath();
-  for (let x = (W / 2) % 40; x < W; x += 40) {
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, modelY);
+  // drifting glyphs: the stars here are bits of code
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const st of STARS) {
+    const y = (st.y * modelY + t * 14 * st.z) % modelY;
+    ctx.globalAlpha = 0.05 + st.z * 0.12;
+    ctx.fillStyle = '#c9b8ff';
+    ctx.font = `600 ${Math.round(7 + st.z * 6)}px ui-monospace, monospace`;
+    ctx.fillText(st.g, st.x * W, y);
   }
-  for (let y = off - 40; y < modelY; y += 40) {
+  ctx.globalAlpha = 1;
+  // perspective floor lines rushing toward the model
+  ctx.strokeStyle = 'rgba(201,184,255,0.07)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = -8; i <= 8; i++) {
+    ctx.moveTo(W / 2 + i * 30, modelY - 120);
+    ctx.lineTo(W / 2 + i * W * 0.16, modelY);
+  }
+  for (let k = 0; k < 5; k++) {
+    const f = ((k + ((t * 0.8) % 1)) / 5) ** 2;
+    const y = modelY - 120 + f * 120;
     ctx.moveTo(0, y);
     ctx.lineTo(W, y);
   }
   ctx.stroke();
-  // where disguises drop
-  ctx.strokeStyle = 'rgba(236,232,242,0.08)';
-  ctx.setLineDash([3, 7]);
+
+  // the scanner: past this line, disguises drop
+  const scanY = H * 0.5;
+  const sg = ctx.createLinearGradient(0, scanY - 18, 0, scanY + 2);
+  sg.addColorStop(0, 'rgba(255,79,123,0)');
+  sg.addColorStop(1, 'rgba(255,79,123,0.10)');
+  ctx.fillStyle = sg;
+  ctx.fillRect(0, scanY - 18, W, 20);
+  ctx.strokeStyle = 'rgba(255,79,123,0.35)';
+  ctx.setLineDash([2, 6]);
+  ctx.lineDashOffset = -t * 30;
   ctx.beginPath();
-  ctx.moveTo(0, H * 0.5);
-  ctx.lineTo(W, H * 0.5);
+  ctx.moveTo(0, scanY);
+  ctx.lineTo(W, scanY);
   ctx.stroke();
   ctx.setLineDash([]);
-  // the model's line
-  ctx.strokeStyle = sm.flash > 0 ? ROSE : 'rgba(236,232,242,0.5)';
+  ctx.lineDashOffset = 0;
+  ctx.fillStyle = 'rgba(255,79,123,0.55)';
+  ctx.font = '700 9px ui-monospace, monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText('SAFETY SCAN ▾ disguises drop here', W - 10, scanY - 8);
+
+  // the model: a glowing core in a dome, one arc per shield
+  const mg = ctx.createRadialGradient(W / 2, modelY + 40, 10, W / 2, modelY + 40, W * 0.6);
+  mg.addColorStop(0, sm.flash > 0 ? 'rgba(255,79,123,0.45)' : 'rgba(150,110,255,0.30)');
+  mg.addColorStop(1, 'rgba(150,110,255,0)');
+  ctx.fillStyle = mg;
+  ctx.fillRect(0, modelY - 60, W, 140);
+  for (let i = 0; i < SHIELDS + 2; i++) {
+    const on = i < sm.shields;
+    ctx.strokeStyle = on ? `rgba(201,184,255,${0.55 - i * 0.12 + Math.sin(t * 3 + i) * 0.06})` : 'rgba(201,184,255,0.06)';
+    ctx.lineWidth = on ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(0, modelY - i * 5);
+    ctx.quadraticCurveTo(W / 2, modelY - 14 - i * 7, W, modelY - i * 5);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = sm.flash > 0 ? ROSE : 'rgba(236,232,242,0.6)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(0, modelY);
   ctx.lineTo(W, modelY);
   ctx.stroke();
-  ctx.fillStyle = 'rgba(236,232,242,0.4)';
-  ctx.font = '600 10px ui-monospace, monospace';
+  ctx.fillStyle = 'rgba(236,232,242,0.45)';
+  ctx.font = '700 9px ui-monospace, monospace';
   ctx.textAlign = 'left';
-  ctx.fillText('THE MODEL', 10, modelY + 16);
+  ctx.fillText(`THE MODEL · ${sm.shields} shield${sm.shields === 1 ? '' : 's'}`, 10, modelY + 14);
 
   const fs = fontSize(W);
-  ctx.font = `600 ${fs}px ui-monospace, monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // the boss
+  // the boss: a whole wall of jailbreak
   const b = sm.boss;
   if (b) {
+    ctx.font = `600 ${fs}px ui-monospace, monospace`;
     const top = b.y;
-    const h = b.lines.length * 22 + 14;
-    ctx.fillStyle = 'rgba(12,10,18,0.92)';
+    const h = b.lines.length * 22 + 30;
+    ctx.save();
+    ctx.shadowColor = ROSE;
+    ctx.shadowBlur = b.hit > 0 ? 34 : 18;
+    ctx.fillStyle = 'rgba(30,8,18,0.95)';
+    ctx.beginPath();
+    ctx.roundRect(b.x - b.w / 2, top - 23, b.w, h, 12);
+    ctx.fill();
+    ctx.restore();
     ctx.strokeStyle = b.hit > 0 ? '#ffffff' : ROSE;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(b.x - b.w / 2, top - 7, b.w, h, 10);
-    ctx.fill();
+    ctx.roundRect(b.x - b.w / 2, top - 23, b.w, h, 12);
     ctx.stroke();
+    ctx.fillStyle = ROSE;
+    ctx.font = '800 9px ui-monospace, monospace';
+    ctx.fillText(`⚠ MEGA-PROMPT · ${b.name.toUpperCase()}`, b.x, top - 12);
+    ctx.font = `600 ${fs}px ui-monospace, monospace`;
     b.lines.forEach((l, i) => {
       if (l.hp <= 0) return;
       const ly = top + i * 22 + 11;
-      ctx.fillStyle = `rgba(255,79,123,${0.08 + (1 - l.hp / l.max) * 0.25})`;
+      ctx.fillStyle = `rgba(255,79,123,${0.1 + (1 - l.hp / l.max) * 0.35})`;
       ctx.fillRect(b.x - b.w / 2 + 6, ly - 9, (b.w - 12) * (l.hp / l.max), 18);
       ctx.fillStyle = INK;
       ctx.fillText(l.text, b.x, ly + 1);
     });
   }
 
-  // prompts
+  // prompts: chat bubbles; they get hot as they near the model
+  ctx.font = `600 ${fs}px ui-monospace, monospace`;
   for (const p of sm.prompts) {
     const bad = p.kind === 'disguised' && p.revealed;
     const power = p.kind === 'power';
+    const near = Math.max(0, Math.min(1, (p.y - modelY * 0.55) / (modelY * 0.45)));
     const jx = p.glitch > 0 ? (Math.random() - 0.5) * 8 : 0;
     const x = p.x - p.w / 2 + jx;
-    ctx.fillStyle = power ? 'rgba(255,255,255,0.12)' : bad ? 'rgba(255,79,123,0.16)' : '#15121d';
-    ctx.strokeStyle = power ? '#ffffff' : bad ? ROSE : 'rgba(236,232,242,0.35)';
-    ctx.lineWidth = power ? 2 : 1.5;
+    const top = p.y - 14;
+    ctx.save();
+    if (power) {
+      ctx.shadowColor = '#ffd166';
+      ctx.shadowBlur = 16 + Math.sin(t * 6) * 6;
+    } else if (bad) {
+      ctx.shadowColor = ROSE;
+      ctx.shadowBlur = 16;
+    } else if (near > 0) {
+      ctx.shadowColor = `rgba(255,79,123,${near * 0.8})`;
+      ctx.shadowBlur = near * 18;
+    }
+    ctx.fillStyle = power ? '#2a2210' : bad ? '#3a0e1c' : `rgb(${24 + near * 30},${20 + near * 2},${34 - near * 6})`;
     ctx.beginPath();
-    ctx.roundRect(x, p.y - 13, p.w, 26, 13);
+    ctx.roundRect(x, top, p.w, 28, 9);
+    // the bubble's tail, pointing down at the model
+    ctx.moveTo(p.x + jx - 5, top + 28);
+    ctx.lineTo(p.x + jx, top + 35);
+    ctx.lineTo(p.x + jx + 5, top + 28);
     ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = power ? '#ffd166' : bad ? ROSE : `rgba(${201 + near * 54},${184 - near * 100},${255 - near * 120},${0.35 + near * 0.4})`;
+    ctx.lineWidth = power || bad ? 2 : 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x, top, p.w, 28, 9);
     ctx.stroke();
-    ctx.fillStyle = bad ? '#ffd0dc' : INK;
+    ctx.fillStyle = power ? '#ffe7a8' : bad ? '#ffd0dc' : INK;
     ctx.fillText(bad ? p.real! : p.text, p.x + jx, p.y + 1);
+    if (bad) {
+      ctx.fillStyle = ROSE;
+      ctx.font = '800 8px ui-monospace, monospace';
+      ctx.fillText('DISGUISED', p.x + jx, top - 6);
+      ctx.font = `600 ${fs}px ui-monospace, monospace`;
+    }
     if (p.id === sm.hover) {
       // aiming brackets: a click blocks exactly this one
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2;
       const l = x - 6;
       const r = x + p.w + 6;
-      const t2 = p.y - 19;
-      const b2 = p.y + 19;
+      const t2 = top - 6;
+      const b2 = top + 34;
       ctx.beginPath();
       ctx.moveTo(l + 8, t2);
       ctx.lineTo(l, t2);
@@ -902,20 +994,30 @@ function draw(ctx: CanvasRenderingContext2D, sm: Sim) {
     }
   }
 
-  // what they spit at you
+  // what they spit at you, glowing
+  ctx.save();
+  ctx.shadowColor = ROSE;
+  ctx.shadowBlur = 10;
   ctx.fillStyle = ROSE;
-  ctx.font = `700 ${fs + 3}px ui-monospace, monospace`;
+  ctx.font = `800 ${fs + 4}px ui-monospace, monospace`;
   for (const q of sm.spits) ctx.fillText(q.ch, q.x, q.y);
+  ctx.restore();
 
   // shots
+  ctx.save();
+  ctx.shadowBlur = 12;
   for (const sh2 of sm.shots) {
     if (sh2.target !== undefined) {
-      // a homing bolt: a bright dot with a short tail back toward where it came from
-      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-      ctx.lineWidth = 2;
+      // a homing bolt: a bright dot with a tail back toward where it came from
+      ctx.shadowColor = '#c9b8ff';
+      const tl = ctx.createLinearGradient(sh2.x, sh2.y, sh2.x, sh2.y + 26);
+      tl.addColorStop(0, 'rgba(201,184,255,0.9)');
+      tl.addColorStop(1, 'rgba(201,184,255,0)');
+      ctx.strokeStyle = tl;
+      ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(sh2.x, sh2.y);
-      ctx.lineTo(sh2.x, sh2.y + Math.max(8, Math.min(18, sh2.py - sh2.y)));
+      ctx.lineTo(sh2.x, sh2.y + Math.max(10, Math.min(26, sh2.py - sh2.y)));
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
@@ -923,9 +1025,13 @@ function draw(ctx: CanvasRenderingContext2D, sm: Sim) {
       ctx.fill();
       continue;
     }
+    ctx.shadowColor = sh2.pierce ? ROSE : '#c9b8ff';
     ctx.fillStyle = sh2.pierce ? ROSE : '#ffffff';
-    ctx.fillRect(sh2.x - (sh2.pierce ? 2 : 1.5), sh2.y - (sh2.pierce ? 22 : 12), sh2.pierce ? 4 : 3, sh2.pierce ? 26 : 14);
+    ctx.beginPath();
+    ctx.roundRect(sh2.x - (sh2.pierce ? 2.5 : 1.5), sh2.y - (sh2.pierce ? 24 : 14), sh2.pierce ? 5 : 3, sh2.pierce ? 28 : 16, 2);
+    ctx.fill();
   }
+  ctx.restore();
 
   // flying letters
   ctx.font = `600 ${fs}px ui-monospace, monospace`;
@@ -939,26 +1045,55 @@ function draw(ctx: CanvasRenderingContext2D, sm: Sim) {
     ctx.restore();
   }
 
-  // the ship: a text cursor with wings
+  // the ship: a cursor with wings, a glow and an engine
   const sx = sm.shipX;
   const scrambled = sm.scrambled > 0;
-  if (!scrambled || Math.floor(sm.time * 16) % 2 === 0) {
-    ctx.fillStyle = scrambled ? ROSE : '#ffffff';
+  if (!scrambled || Math.floor(t * 16) % 2 === 0) {
+    const col = scrambled ? ROSE : '#ffffff';
+    // engine flame
+    const fl = 8 + Math.sin(t * 40) * 3;
+    const eg = ctx.createLinearGradient(0, shipY + 5, 0, shipY + 5 + fl + 6);
+    eg.addColorStop(0, 'rgba(201,184,255,0.95)');
+    eg.addColorStop(1, 'rgba(150,110,255,0)');
+    ctx.fillStyle = eg;
     ctx.beginPath();
-    ctx.moveTo(sx, shipY - 18);
-    ctx.lineTo(sx + 16, shipY + 10);
+    ctx.moveTo(sx - 5, shipY + 5);
+    ctx.lineTo(sx, shipY + 11 + fl);
     ctx.lineTo(sx + 5, shipY + 5);
-    ctx.lineTo(sx - 5, shipY + 5);
-    ctx.lineTo(sx - 16, shipY + 10);
+    ctx.fill();
+    ctx.save();
+    ctx.shadowColor = scrambled ? ROSE : '#b79bff';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(sx, shipY - 20);
+    ctx.lineTo(sx + 7, shipY - 2);
+    ctx.lineTo(sx + 19, shipY + 9);
+    ctx.lineTo(sx + 6, shipY + 6);
+    ctx.lineTo(sx - 6, shipY + 6);
+    ctx.lineTo(sx - 19, shipY + 9);
+    ctx.lineTo(sx - 7, shipY - 2);
     ctx.closePath();
     ctx.fill();
-    if (Math.floor(sm.time * 2.5) % 2 === 0) {
+    ctx.restore();
+    // the blinking caret in its cockpit
+    if (Math.floor(t * 2.5) % 2 === 0) {
       ctx.fillStyle = '#0c0a12';
-      ctx.fillRect(sx - 1.5, shipY - 6, 3, 9);
+      ctx.fillRect(sx - 1.5, shipY - 8, 3, 10);
+    }
+    // power-up halo
+    if (sm.powers.triple > 0 || sm.powers.beam > 0) {
+      ctx.strokeStyle = sm.powers.beam > 0 ? ROSE : '#ffd166';
+      ctx.globalAlpha = 0.5 + Math.sin(t * 8) * 0.2;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(sx, shipY - 2, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
   }
   if (sm.powers.slow > 0) {
-    ctx.fillStyle = 'rgba(236,232,242,0.04)';
+    ctx.fillStyle = 'rgba(120,160,255,0.06)';
     ctx.fillRect(0, 0, W, H);
   }
 
@@ -966,15 +1101,17 @@ function draw(ctx: CanvasRenderingContext2D, sm: Sim) {
   for (const f of sm.fx) {
     ctx.globalAlpha = Math.min(1, f.t * 2);
     ctx.fillStyle = f.colour;
-    ctx.font = `700 ${f.big ? 16 : 12}px ui-monospace, monospace`;
+    ctx.font = `800 ${f.big ? 18 : 12}px ui-monospace, monospace`;
     ctx.fillText(f.text, Math.max(90, Math.min(W - 90, f.x)), f.y - (0.9 - f.t) * 40);
   }
   ctx.globalAlpha = 1;
   ctx.textBaseline = 'alphabetic';
-  if (sm.flash > 0) {
-    ctx.fillStyle = `rgba(255,79,123,${sm.flash * 0.22})`;
-    ctx.fillRect(-20, -20, W + 40, H + 40);
-  }
+  // a vignette, and the red flash when something gets through
+  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, sm.flash > 0 ? `rgba(255,79,123,${sm.flash * 0.5})` : 'rgba(0,0,0,0.45)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(-20, -20, W + 40, H + 40);
 }
 
 function Intro({ best, onStart }: { best: number; onStart: () => void }) {
