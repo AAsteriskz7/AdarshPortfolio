@@ -422,6 +422,14 @@ const RANKS: [number, string][] = [
 ];
 const rankFor = (n: number) => [...RANKS].reverse().find(([min]) => n >= min)![1];
 
+/** a free square of the right kind: guardrails go beside the cable, cable taps on it (away from the ends) */
+function canPlace(sm: Sim, kind: TowerKind, x: number, y: number) {
+  if (x < 0 || y < 0 || x >= sm.map.cols || y >= sm.map.rows) return false;
+  if (sm.towers.some((w) => w.x === x && w.y === y)) return false;
+  const onCable = sm.map.path.has(`${x},${y}`);
+  return TOWERS[kind].onPath ? onCable && nearestD(sm.map, x + 0.5, y + 0.5) > 1.6 : !onCable;
+}
+
 export function SandboxBreakout() {
   const [phase, setPhase] = useState<Phase>('intro');
   const [hud, setHud] = useState<Hud>(() => hudOf(freshSim(false)));
@@ -442,7 +450,10 @@ export function SandboxBreakout() {
   const wrap = useRef<HTMLDivElement>(null);
   const board = useRef<HTMLElement>(null);
   const hover = useRef<P | null>(null);
-  const ui = useRef({ placing: 'filter' as TowerKind | null, sel: null as number | null, fast: false, aiming: false });
+  const [moving, setMoving] = useState(false);
+  /** a tower being dragged to a new square: set when you press on it, used when you let go */
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const ui = useRef({ placing: 'filter' as TowerKind | null, sel: null as number | null, fast: false, aiming: false, moving: null as number | null });
 
   useEffect(() => {
     setBest(getBest(ID));
@@ -451,8 +462,8 @@ export function SandboxBreakout() {
   }, []);
 
   useEffect(() => {
-    ui.current = { placing, sel: sel?.id ?? null, fast, aiming };
-  }, [placing, sel, fast, aiming]);
+    ui.current = { placing, sel: sel?.id ?? null, fast, aiming, moving: moving ? (sel?.id ?? null) : null };
+  }, [placing, sel, fast, aiming, moving]);
 
   const tell = useCallback((text: string, kind: News['kind']) => {
     setNews((l) => [{ id: Math.random(), text, kind }, ...l].slice(0, 4));
@@ -565,6 +576,27 @@ export function SandboxBreakout() {
     const m = sim.current.map;
     return [((e.clientX - r.left) / r.width) * m.cols, ((e.clientY - r.top) / r.height) * m.rows];
   };
+  /** move a tower you built to another legal square: free, but it takes a moment to boot back up */
+  const relocate = (id: number, t: P) => {
+    const sm = sim.current;
+    const tw = sm.towers.find((w) => w.id === id);
+    if (!tw || (tw.x === t[0] && tw.y === t[1])) return false;
+    if (!canPlace(sm, tw.kind, t[0], t[1])) {
+      sm.floats.push({ x: t[0] + 0.5, y: t[1] + 0.5, t: 0.9, text: TOWERS[tw.kind].onPath ? 'On the cable' : 'Beside the cable', colour: '#ffffff' });
+      sfx('bad');
+      return false;
+    }
+    sm.rings.push({ x: tw.x + 0.5, y: tw.y + 0.5, r: 0.5, t: 0.3, max: 0.3, colour: TOWERS[tw.kind].colour });
+    tw.x = t[0];
+    tw.y = t[1];
+    tw.pd = nearestD(sm.map, t[0] + 0.5, t[1] + 0.5);
+    tw.cd = Math.max(tw.cd, 1.2);
+    sm.rings.push({ x: t[0] + 0.5, y: t[1] + 0.5, r: 0.7, t: 0.35, max: 0.35, colour: TOWERS[tw.kind].colour });
+    sfx('build', 1.2);
+    setSel({ ...tw });
+    setMoving(false);
+    return true;
+  };
   const onBoard = (e: React.PointerEvent) => {
     const p = pointAt(e);
     if (!p) return;
@@ -575,15 +607,23 @@ export function SandboxBreakout() {
     const sm = sim.current;
     const t: P = [Math.floor(p[0]), Math.floor(p[1])];
     if (t[0] < 0 || t[1] < 0 || t[0] >= sm.map.cols || t[1] >= sm.map.rows) return;
+    if (moving && sel) {
+      if (!relocate(sel.id, t) && !sm.towers.some((w) => w.x === t[0] && w.y === t[1])) return;
+      if (!sm.towers.some((w) => w.id === sel.id && w.x === t[0] && w.y === t[1])) setMoving(false);
+      return;
+    }
     const there = sm.towers.find((w) => w.x === t[0] && w.y === t[1]);
     if (there) {
       setSel({ ...there });
       setPlacing(null);
+      setMoving(false);
+      drag.current = { id: there.id, x: t[0], y: t[1] };
+      e.currentTarget.setPointerCapture(e.pointerId);
       sfx('click');
       return;
     }
     const onCable = sm.map.path.has(`${t[0]},${t[1]}`);
-    if (placing && (TOWERS[placing].onPath ? onCable && nearestD(sm.map, t[0] + 0.5, t[1] + 0.5) > 1.6 : !onCable)) {
+    if (placing && canPlace(sm, placing, t[0], t[1])) {
       const cost = costOf(placing, sm.perks);
       if (sm.credits < cost) {
         sm.floats.push({ x: t[0] + 0.5, y: t[1] + 0.5, t: 0.9, text: `Need ${cost}`, colour: '#ff5d7a' });
@@ -1032,9 +1072,11 @@ export function SandboxBreakout() {
           ctx.stroke();
         }
       }
-      // while placing, mark every free square you can build on
-      if (ui.current.placing) {
-        const onPath = !!TOWERS[ui.current.placing].onPath;
+      // while placing or moving, mark every free square you can build on
+      const movingT = sm.towers.find((t) => t.id === (drag.current?.id ?? ui.current.moving));
+      const marking = ui.current.placing ?? movingT?.kind ?? null;
+      if (marking) {
+        const onPath = !!TOWERS[marking].onPath;
         ctx.fillStyle = onPath ? 'rgba(249,168,212,0.35)' : 'rgba(255,255,255,0.07)';
         for (let x = 0; x < m.cols; x++)
           for (let y = 0; y < m.rows; y++) {
@@ -1066,6 +1108,21 @@ export function SandboxBreakout() {
         ctx.fillStyle = 'rgba(255,255,255,0.08)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+        ctx.setLineDash([0.12, 0.1]);
+        ctx.lineWidth = px * 1.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (h && movingT && (Math.floor(h[0]) !== movingT.x || Math.floor(h[1]) !== movingT.y)) {
+        const tx = Math.floor(h[0]);
+        const ty = Math.floor(h[1]);
+        const ok = canPlace(sm, movingT.kind, tx, ty);
+        ctx.globalAlpha = ok ? 0.6 : 0.25;
+        drawTower(ctx, { ...movingT, x: tx, y: ty }, px, false, sm.time);
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.moveTo(movingT.x + 0.5, movingT.y + 0.5);
+        ctx.lineTo(tx + 0.5, ty + 0.5);
+        ctx.strokeStyle = ok ? 'rgba(255,255,255,0.4)' : 'rgba(255,93,122,0.6)';
         ctx.setLineDash([0.12, 0.1]);
         ctx.lineWidth = px * 1.5;
         ctx.stroke();
@@ -1317,7 +1374,15 @@ export function SandboxBreakout() {
                   ref={canvas}
                   className={s.canvas}
                   onPointerDown={onBoard}
-                  onPointerMove={(e) => (hover.current = e.pointerType === 'mouse' ? pointAt(e) : null)}
+                  onPointerMove={(e) => (hover.current = e.pointerType === 'mouse' || drag.current ? pointAt(e) : null)}
+                  onPointerUp={(e) => {
+                    const d = drag.current;
+                    drag.current = null;
+                    const p = pointAt(e);
+                    if (!d || !p) return;
+                    const t: P = [Math.floor(p[0]), Math.floor(p[1])];
+                    if (t[0] !== d.x || t[1] !== d.y) relocate(d.id, t);
+                  }}
                   onPointerLeave={() => (hover.current = null)}
                   aria-label="The lab floor. Pick a guardrail, then tap an empty square to build it."
                 />
@@ -1440,6 +1505,9 @@ export function SandboxBreakout() {
                           Aim: {MODE_NAME[sel.mode]} ↻
                         </button>
                       )}
+                      <button type="button" className={s.moveBtn} aria-pressed={moving} onClick={() => setMoving((m) => !m)} title="Or drag the tower to a new square">
+                        {moving ? 'Tap a square…' : 'Move'}
+                      </button>
                       <button type="button" onClick={sell}>
                         Sell · +{Math.round(sel.spent * 0.7)}
                       </button>

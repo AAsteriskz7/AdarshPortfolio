@@ -714,3 +714,7 @@
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
+.moveBtn[aria-pressed='true'] {
+  border-color: #ffb020;
+  color: #ffb020;
+}
