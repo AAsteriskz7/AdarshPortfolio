@@ -105,7 +105,7 @@ interface Prompt {
   glitch: number;
   fireIn: number;
 }
-type Bullet = { x: number; y: number; py: number; pierce: boolean; hit: number[]; target?: number };
+type Bullet = { x: number; y: number; py: number; pierce: boolean; hit: number[]; target?: number; spent?: boolean };
 type Spit = { x: number; y: number; vx: number; vy: number; ch: string };
 type Char = { ch: string; x: number; y: number; vx: number; vy: number; rot: number; vr: number; t: number; colour: string };
 type Fx = { x: number; y: number; t: number; text: string; colour: string; big?: boolean };
@@ -491,7 +491,7 @@ export function JailbreakInvaders() {
           b.y += (dy / d) * mv;
         }
       }
-      sm.shots = sm.shots.filter((b) => b.y > -12);
+      sm.shots = sm.shots.filter((b) => b.y > -12 && !b.spent);
 
       // the boss: sways, spits, comes apart line by line
       const boss = sm.boss;
@@ -515,12 +515,12 @@ export function JailbreakInvaders() {
           if (l.hp <= 0) return;
           const ly = boss.y + i * 22 + 11;
           for (const b of sm.shots) {
-            if (b.target !== undefined || b.hit.includes(-1 - i)) continue;
+            if (b.spent || b.target !== undefined || b.hit.includes(-1 - i)) continue;
             if (Math.abs(b.x - boss.x) < boss.w / 2 && b.y <= ly + 11 && b.py >= ly - 11) {
               l.hp -= 1;
               boss.hit = 0.08;
               if (b.pierce) b.hit.push(-1 - i);
-              else b.y = -100;
+              else b.spent = true;
               sfx('hit');
               if (l.hp <= 0) {
                 sm.score += 200 * boss.no;
@@ -570,13 +570,14 @@ export function JailbreakInvaders() {
         }
         let gone = false;
         for (const b of sm.shots) {
-          if (b.hit.includes(p.id)) continue;
+          if (b.spent || b.hit.includes(p.id)) continue;
           const mine = b.target === p.id;
           if (b.target !== undefined && !mine) continue;
           const onTarget = mine ? Math.hypot(b.x - p.x, b.y - p.y) < 20 : Math.abs(b.x - p.x) < p.w / 2 + 6 && b.y <= p.y + 16 && b.py >= p.y - 16;
           if (onTarget) {
+            // a spent shot is gone for good: it used to fly on to y=-100 and its sweep took out every prompt above
             if (b.pierce) b.hit.push(p.id);
-            else b.y = -100;
+            else b.spent = true;
             if (hit(sm, p)) {
               gone = true;
               break;
