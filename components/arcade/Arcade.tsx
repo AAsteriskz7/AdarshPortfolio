@@ -11,7 +11,7 @@ import { pixel } from './pixelFont';
 import s from './Arcade.module.css';
 
 /** the colour of each world's level cards */
-const WORLD_COLOURS: Record<GameCategory, string> = { ai: '#7048e8', markets: '#2f9e6b', product: '#e2483d', photo: '#d9480f', classics: '#3b5bdb' };
+const WORLD_COLOURS: Record<GameCategory, string> = { ai: '#7048e8', markets: '#2f9e6b', product: '#e2483d', photo: '#d9480f', engineering: '#0c8599', classics: '#3b5bdb' };
 
 /** the visitor's best score for a game, saved in their browser by each game once games exist */
 /** hidden games the visitor has unlocked (only Lost Packet so far: reach 200 on the 404 page) */
@@ -187,7 +187,7 @@ export function Arcade() {
         <div>
           <h1 className={`${s.pixTitle} ${s.pixFont}`}>Arcade</h1>
           <p className={s.pixLede}>
-            Small games built around what I work on: AI safety, markets, startups, photography, and a few classics with a twist. Every category is a world, every game a level.
+            Small games built around what I work on: AI safety, markets, startups, photography, engineering, and a few classics with a twist. Every category is a world, every game a level.
           </p>
           <p className={`${s.start} ${s.pixFont}`}>Press start ▸</p>
         </div>
