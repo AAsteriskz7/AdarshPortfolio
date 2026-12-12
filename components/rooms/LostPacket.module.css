@@ -66,3 +66,62 @@
     display: inline;
   }
 }
+
+/* lost packets: one per route banner, and the secret at 200 */
+.packets {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.packetsHead {
+  color: #7b8aa3;
+  font: 700 11px var(--font-geist-mono), ui-monospace, monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.slot {
+  padding: 6px 10px;
+  border: 1px dashed rgba(123, 138, 163, 0.4);
+  border-radius: 8px;
+  background: transparent;
+  color: #7b8aa3;
+  font: 600 12px var(--font-geist-mono), ui-monospace, monospace;
+  text-decoration: none;
+}
+.slot[data-got] {
+  border-style: solid;
+  border-color: #7dffb3;
+  color: #7dffb3;
+  cursor: pointer;
+}
+.slot[data-got][aria-expanded='true'] {
+  background: rgba(125, 255, 179, 0.12);
+}
+.slot[data-gold] {
+  border: 1px solid #ffd166;
+  color: #ffd166;
+}
+.slot:disabled {
+  cursor: default;
+}
+.packetText {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 2px solid #7dffb3;
+  background: rgba(125, 255, 179, 0.06);
+  color: #e8eef8;
+  font-size: 14px;
+}
+.secret {
+  color: #ffd166;
+  font-weight: 700;
+  text-decoration: none;
+}
+.secret:hover {
+  text-decoration: underline;
+}

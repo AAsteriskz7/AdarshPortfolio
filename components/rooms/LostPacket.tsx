@@ -7,7 +7,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { saveBest, getBest } from '@/lib/arcade';
+import { saveBest, getBest, getProgress, saveProgress } from '@/lib/arcade';
+import { GAMES } from '@/data/games';
 import { sfx } from '@/lib/sfx';
 import st from './LostPacket.module.css';
 
@@ -36,6 +37,17 @@ const C = {
   ink: '#e8eef8',
   dim: '#7b8aa3',
 };
+
+/* Lost packets: one is recovered at each route banner (hops 40, 80, 120, 160), each a true thing
+   about this site. They stay found between visits. Reaching 200 unlocks a hidden arcade game. */
+export const PACKETS = [
+  'Arcade scores and progress live only in your browser. Nothing about them is sent anywhere.',
+  'Every page has a terminal: the >_ button, top right.',
+  'This site rebuilds and redeploys itself on every push to main.',
+  `The arcade has ${GAMES.filter((g) => g.status === 'live' && !g.hidden).length} games, each built from scratch for this site.`,
+];
+type Found = { found: number[]; unlocked: boolean };
+const KEY = 'lost-packet';
 
 // the route the packet takes, a banner every 40 hops
 const ROUTE = ['leaving your browser', 'ATL edge router', 'IAD exchange', 'ORD backbone', 'SFO peering', 'adarshsetty.is-a.dev'];
@@ -167,7 +179,7 @@ const TILE = 640;
 const NODES = Array.from({ length: 16 }, (_, i) => ({ x: (i * 97) % TILE, y: 24 + ((i * 53) % 130) }));
 const LINKS = NODES.flatMap((a, i) => NODES.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < 150).map((b) => [a, b] as const));
 
-export function LostPacket({ path }: { path: string }) {
+export function LostPacket({ path, secret = false }: { path: string; secret?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const cvs = useRef<HTMLCanvasElement>(null);
   const sim = useRef<Sim | null>(null);
@@ -175,6 +187,22 @@ export function LostPacket({ path }: { path: string }) {
   const phaseRef = useRef<Phase>('ready');
   const [phase, setPhase] = useState<Phase>('ready');
   const [result, setResult] = useState({ hops: 0, best: 0, record: false, secs: 0 });
+  const [found, setFound] = useState<Found>({ found: [], unlocked: false });
+  const foundRef = useRef(found);
+  const [open, setOpen] = useState<number | null>(null);
+  const keep = (f: Found) => {
+    foundRef.current = f;
+    setFound(f);
+    saveProgress(KEY, f);
+  };
+  useEffect(() => {
+    const f = getProgress<Found>(KEY);
+    if (f) {
+      foundRef.current = f;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFound(f);
+    }
+  }, []);
 
   const go = (p: Phase) => {
     phaseRef.current = p;
@@ -325,8 +353,14 @@ export function LostPacket({ path }: { path: string }) {
         // banners along the route, and a gentle chime each time
         const leg = Math.floor(hops / 40);
         if (hops > 0 && hops % 40 === 0 && Math.floor((s.dist - dx) / HOP_PX) % 40 !== 0 && ROUTE[leg]) {
-          s.banner = { text: `hop ${hops} · ${ROUTE[leg]}`, t: 2 };
-          sfx('wave');
+          const k = leg - 1;
+          const fresh = k >= 0 && k < PACKETS.length && !foundRef.current.found.includes(k);
+          s.banner = { text: `hop ${hops} · ${ROUTE[leg]}${fresh ? ' · lost packet recovered' : ''}`, t: fresh ? 2.6 : 2 };
+          if (fresh) {
+            keep({ ...foundRef.current, found: [...foundRef.current.found, k].sort() });
+            for (let i = 0; i < 2; i++) burst(s, s.w * 0.3, 80, C.digits, 16, 0.9);
+            sfx('coin', 1.3);
+          } else sfx('wave');
         }
 
         // physics
@@ -414,6 +448,7 @@ export function LostPacket({ path }: { path: string }) {
           setResult({ hops: GOAL, best: r.best, record: r.record, secs: Math.round(s.time) });
           for (let i = 0; i < 5; i++) burst(s, rnd(0, s.w), rnd(30, 150), pick([C.packet, C.ack, C.digits]), 24, 1.2);
           sfx('win');
+          if (!foundRef.current.unlocked) keep({ ...foundRef.current, unlocked: true });
           go('won');
         }
 
@@ -461,6 +496,11 @@ export function LostPacket({ path }: { path: string }) {
       <p className={st.help} data-phase={phase}>
         {phase === 'won' ? (
           <>
+            {!secret && (
+              <Link href="/arcade/lost-packet" className={st.secret}>
+                ★ Secret unlocked: this game is now in the arcade
+              </Link>
+            )}
             <Link href="/" className={st.home}>
               Enter the site →
             </Link>
@@ -482,6 +522,40 @@ export function LostPacket({ path }: { path: string }) {
           </>
         )}
       </p>
+      <div className={st.packets}>
+        <span className={st.packetsHead}>
+          Lost packets {found.found.length}/{PACKETS.length + 1}
+        </span>
+        <div className={st.slots}>
+          {PACKETS.map((_, k) => {
+            const got = found.found.includes(k);
+            return (
+              <button
+                key={k}
+                type="button"
+                className={st.slot}
+                data-got={got ? '' : undefined}
+                disabled={!got}
+                aria-expanded={open === k}
+                onClick={() => setOpen(open === k ? null : k)}
+                aria-label={got ? `Packet ${k + 1}, recovered` : `Packet ${k + 1}, still lost: reach hop ${(k + 1) * 40}`}
+              >
+                {got ? `#${k + 1}` : `hop ${(k + 1) * 40}`}
+              </button>
+            );
+          })}
+          {found.unlocked && !secret ? (
+            <Link href="/arcade/lost-packet" className={st.slot} data-got="" data-gold="">
+              ★ 200
+            </Link>
+          ) : (
+            <span className={st.slot} data-gold={found.unlocked ? '' : undefined}>
+              {found.unlocked ? '★ 200' : 'hop 200 · ?'}
+            </span>
+          )}
+        </div>
+        {open !== null && found.found.includes(open) && <p className={st.packetText}>{PACKETS[open]}</p>}
+      </div>
     </div>
   );
 }
