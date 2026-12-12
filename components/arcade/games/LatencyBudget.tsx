@@ -5,16 +5,21 @@
    of their links, and you flip them. Every order has to reach the exchange inside a 50ms budget.
    Links get congested (slower) or go down (orders on them are lost), with a short warning flash
    first, so you reroute on the fly. Fast fills score more and build a streak; late fills cost money
-   and reliability, lost orders cost more reliability. It speeds up as you fill orders, and the
-   session ends when reliability hits zero. */
+   and reliability, lost orders cost more reliability.
+   Trading days: six levels, Monday to expiry day. Each has a number of orders to fill, a network
+   that grows, and one new problem (slow links, outages, block trades, volatility, a rush, a
+   tighter budget). Fill the target before reliability runs out; stars for clean fills.
+   Endless mode keeps the old session that speeds up until reliability hits zero. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { bringIntoView, getBest, saveBest, setBarColours } from '@/lib/arcade';
+import { bringIntoView, getBest, getLevels, getProgress, saveBest, saveLevels, saveProgress, setBarColours, type LevelProgress } from '@/lib/arcade';
+import { LevelSelect } from '../LevelSelect';
 import { isMuted, setMuted, sfx } from '@/lib/sfx';
 import s from './LatencyBudget.module.css';
 
 const ID = 'latency-budget';
+const STARS_ID = 'latency-budget-stars';
 const BUDGET = 50;
 /** real seconds per network millisecond: a 40ms route takes about 2.4 seconds to watch */
 const MS = 0.06;
@@ -51,8 +56,25 @@ const EDGE_LIST: { from: NodeId; to: NodeId; base: number }[] = [
   { from: 'c1', to: 'X', base: 9 },
   { from: 'c2', to: 'X', base: 9 },
 ];
-const outsOf = (n: NodeId) => EDGE_LIST.map((e, i) => ({ ...e, i })).filter((e) => e.from === n);
-const JUNCTIONS = (Object.keys(NODES) as NodeId[]).filter((n) => outsOf(n).length > 1);
+/** Monday's smaller network: no middle lane out of the desk */
+const SMALL = new Set(EDGE_LIST.map((e, i) => (e.from === 'a2' || e.to === 'a2' ? -1 : i)).filter((i) => i >= 0));
+const FULL = new Set(EDGE_LIST.map((_, i) => i));
+const outsOf = (net: Set<number>, n: NodeId) => EDGE_LIST.map((e, i) => ({ ...e, i })).filter((e) => e.from === n && net.has(e.i));
+const junctionsOf = (net: Set<number>) => (Object.keys(NODES) as NodeId[]).filter((n) => outsOf(net, n).length > 1);
+
+/* ---------- trading days ---------- */
+type Day = { name: string; sub: string; note: string; target: number; budget: number; spawn: number; events: number; down: number; warn: number; big: number; rush: number; net: Set<number> };
+const DAYS: Day[] = [
+  { name: 'Monday', sub: 'Slow links', note: 'Links that flash amber are about to slow down. Route around them.', target: 12, budget: 50, spawn: 1.2, events: 6.5, down: 0, warn: 2.3, big: 0, rush: 0, net: SMALL },
+  { name: 'Tuesday', sub: 'Outages', note: 'More routes today. A red flash means a link is going down: orders on it are lost.', target: 15, budget: 50, spawn: 1.05, events: 5.5, down: 0.4, warn: 2.1, big: 0, rush: 0, net: FULL },
+  { name: 'Wednesday', sub: 'Block trades', note: 'Big ringed orders score triple, and losing one hurts double.', target: 18, budget: 50, spawn: 0.95, events: 5, down: 0.4, warn: 1.9, big: 0.2, rush: 0, net: FULL },
+  { name: 'Thursday', sub: 'Volatility', note: 'Trouble comes faster today, with shorter warnings.', target: 20, budget: 50, spawn: 0.88, events: 3.6, down: 0.45, warn: 1.4, big: 0.15, rush: 0, net: FULL },
+  { name: 'Friday', sub: 'Earnings rush', note: 'Every so often a burst of orders hits at once. Have a clean route ready.', target: 24, budget: 50, spawn: 0.88, events: 4, down: 0.45, warn: 1.5, big: 0.15, rush: 11, net: FULL },
+  { name: 'Expiry day', sub: '45ms budget', note: 'The budget drops to 45ms. Only the quickest routes make it.', target: 28, budget: 45, spawn: 0.78, events: 3.4, down: 0.5, warn: 1.3, big: 0.2, rush: 12, net: FULL },
+];
+/** stars for a finished day: clean fills earn them */
+const starsFor = (late: number, lost: number) => (late + lost === 0 ? 3 : late + lost <= 3 ? 2 : 1);
+type Resume = { day: number };
 
 interface Edge {
   from: NodeId;
@@ -75,6 +97,13 @@ interface Order {
 type Fx = { x: number; y: number; t: number; text: string; colour: string; big?: boolean };
 type Ring = { x: number; y: number; t: number; colour: string };
 interface Sim {
+  /** the trading day, or -1 for endless */
+  day: number;
+  net: Set<number>;
+  budget: number;
+  target: number;
+  rushIn: number;
+  won: boolean;
   edges: Edge[];
   sel: Record<string, number>;
   orders: Order[];
@@ -93,6 +122,8 @@ interface Sim {
   totalMs: number;
   n: number;
   level: number;
+  /** orders left in the current rush */
+  burst: number;
 }
 
 /** how long a link takes right now */
@@ -102,11 +133,19 @@ function latency(e: Edge, t: number) {
 }
 const isDown = (e: Edge, t: number) => e.trouble === 'down' && t >= e.troubleFrom;
 
-function freshSim(): Sim {
+function freshSim(day = -1): Sim {
+  const d = DAYS[day];
+  const net = d?.net ?? FULL;
   const sel: Record<string, number> = {};
-  for (const j of JUNCTIONS) sel[j] = 0;
+  for (const j of junctionsOf(net)) sel[j] = 0;
   sel.S = 1; // start down the middle
   return {
+    day,
+    net,
+    budget: d?.budget ?? BUDGET,
+    target: d?.target ?? 0,
+    rushIn: d?.rush ?? 0,
+    won: false,
     edges: EDGE_LIST.map((e) => ({ ...e, warnUntil: 0, trouble: 'none', troubleFrom: 0, troubleUntil: 0, wobble: Math.random() * 6 })),
     sel,
     orders: [],
@@ -125,12 +164,13 @@ function freshSim(): Sim {
     totalMs: 0,
     n: 0,
     level: 1,
+    burst: 0,
   };
 }
 
 /** the edge an order leaving a node takes */
 const nextEdge = (sm: Sim, node: NodeId) => {
-  const outs = outsOf(node);
+  const outs = outsOf(sm.net, node);
   return outs[(sm.sel[node] ?? 0) % outs.length].i;
 };
 /** the route an order leaving the desk right now would take, and how long it would take */
@@ -150,13 +190,13 @@ function route(sm: Sim) {
   return { path, ms, broken };
 }
 
-type Hud = { score: number; rel: number; streak: number; level: number; routeMs: number; broken: boolean; fills: number };
+type Hud = { score: number; rel: number; streak: number; level: number; routeMs: number; broken: boolean; fills: number; target: number; budget: number; day: number; keys: number };
 const hudOf = (sm: Sim): Hud => {
   const r = route(sm);
-  return { score: sm.score, rel: sm.rel, streak: sm.streak, level: sm.level, routeMs: r.ms, broken: r.broken, fills: sm.fills };
+  return { score: sm.score, rel: sm.rel, streak: sm.streak, level: sm.level, routeMs: r.ms, broken: r.broken, fills: sm.fills, target: sm.target, budget: sm.budget, day: sm.day, keys: junctionsOf(sm.net).length };
 };
 type Phase = 'intro' | 'play' | 'over';
-type Result = { score: number; fills: number; late: number; lost: number; avg: number; bestStreak: number; level: number };
+type Result = { score: number; fills: number; late: number; lost: number; avg: number; bestStreak: number; level: number; day: number; won: boolean; stars: number };
 
 const RANKS: [number, string][] = [
   [0, 'Dial-up'],
@@ -174,6 +214,9 @@ export function LatencyBudget() {
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
+  const [prog, setProg] = useState<LevelProgress<Resume> | null>(null);
+  const [stars, setStars] = useState<number[]>([]);
+  const [note, setNote] = useState<string | null>(null);
   const sim = useRef<Sim>(freshSim());
   const canvas = useRef<HTMLCanvasElement>(null);
   const board = useRef<HTMLElement>(null);
@@ -181,12 +224,15 @@ export function LatencyBudget() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBest(getBest(ID));
+    setProg(getLevels<Resume>(ID));
+    setStars(getProgress<number[]>(STARS_ID) ?? []);
     setMute(isMuted());
     return setBarColours({ bg: '#0a1114', ink: INK, soft: 'rgba(94,234,212,0.08)', accent: TEAL, accentInk: '#04201c' });
   }, []);
 
-  const start = () => {
-    sim.current = freshSim();
+  const start = (day = -1) => {
+    sim.current = freshSim(day);
+    setNote(day >= 0 ? `${DAYS[day].name}: ${DAYS[day].note}` : null);
     setHud(hudOf(sim.current));
     setResult(null);
     setRecord(false);
@@ -199,14 +245,27 @@ export function LatencyBudget() {
     const r = saveBest(ID, sm.score);
     setBest(r.best);
     setRecord(r.record);
-    setResult({ score: sm.score, fills: sm.fills, late: sm.late, lost: sm.lost, avg: sm.fills ? sm.totalMs / sm.fills : 0, bestStreak: sm.bestStreak, level: sm.level });
+    const st = sm.won ? starsFor(sm.late, sm.lost) : 0;
+    if (sm.day >= 0 && sm.won) {
+      // a cleared day unlocks the next; keep the best score and the most stars per day
+      const scores = Array<number | null>(DAYS.length).fill(null);
+      scores[sm.day] = sm.score;
+      const nextDay = sm.day + 1 < DAYS.length ? { day: sm.day + 1 } : null;
+      saveLevels<Resume>(ID, DAYS.length, scores, nextDay);
+      const all = getProgress<number[]>(STARS_ID) ?? [];
+      all[sm.day] = Math.max(all[sm.day] ?? 0, st);
+      saveProgress(STARS_ID, all);
+      setStars([...all]);
+      setProg(getLevels<Resume>(ID));
+    }
+    setResult({ score: sm.score, fills: sm.fills, late: sm.late, lost: sm.lost, avg: sm.fills ? sm.totalMs / sm.fills : 0, bestStreak: sm.bestStreak, level: sm.level, day: sm.day, won: sm.won, stars: st });
     setPhase('over');
-    sfx('bad');
+    sfx(sm.won ? 'win' : 'bad');
   }, []);
 
   const flip = useCallback((node: string) => {
     const sm = sim.current;
-    const outs = outsOf(node as NodeId);
+    const outs = outsOf(sm.net, node as NodeId);
     sm.sel[node] = ((sm.sel[node] ?? 0) + 1) % outs.length;
     sfx('click');
     setHud(hudOf(sm));
@@ -224,15 +283,16 @@ export function LatencyBudget() {
     const finish = (sm: Sim, o: Order) => {
       const at = NODES.X;
       const mult = o.big ? 3 : 1;
-      if (o.ms <= BUDGET) {
+      if (o.ms <= sm.budget) {
         sm.streak += 1;
         sm.bestStreak = Math.max(sm.bestStreak, sm.streak);
-        const pts = Math.round(mult * Math.max(30, 60 + (BUDGET - o.ms) * 6) * (1 + Math.min(sm.streak, 10) * 0.1));
+        const pts = Math.round(mult * Math.max(30, 60 + (sm.budget - o.ms) * 6) * (1 + Math.min(sm.streak, 10) * 0.1));
         sm.score += pts;
         sm.fills += 1;
         sm.totalMs += o.ms;
         sm.rel = Math.min(100, sm.rel + 1);
         sm.fx.push({ x: at.x, y: at.y - 0.06, t: 0.9, text: `${Math.round(o.ms)}ms  +${pts}`, colour: TEAL, big: o.big });
+        if (sm.day >= 0 && sm.fills >= sm.target) sm.won = true;
         sm.rings.push({ x: at.x, y: at.y, t: 0.4, colour: TEAL });
         sfx('coin', 1 + Math.min(sm.streak, 12) * 0.04);
       } else {
@@ -255,15 +315,32 @@ export function LatencyBudget() {
 
     const step = (sm: Sim, dt: number) => {
       sm.time += dt;
-      sm.level = 1 + Math.floor(sm.fills / 15);
+      const day = DAYS[sm.day];
+      sm.level = day ? sm.day + 1 : 1 + Math.floor(sm.fills / 15);
       const t = sm.time;
+      const p = day ?? { spawn: Math.max(0.32, 1.25 - sm.level * 0.11), events: Math.max(2.6, 7.5 - sm.level * 0.6), down: 0.35 + Math.min(0.2, sm.level * 0.03), warn: Math.max(1.2, 2.3 - sm.level * 0.12), big: sm.level >= 2 ? 0.12 : 0, rush: 0 };
+
+      // a rush: a burst of orders all at once
+      if (p.rush) {
+        sm.rushIn -= dt;
+        if (sm.rushIn <= 0) {
+          sm.rushIn = p.rush * (0.8 + Math.random() * 0.4);
+          sm.spawnIn = 0;
+          sm.burst = 5;
+          sm.fx.push({ x: NODES.S.x + 0.06, y: NODES.S.y - 0.16, t: 1.4, text: 'Rush!', colour: AMBER, big: true });
+          sfx('wave');
+        }
+      }
 
       // new orders
       sm.spawnIn -= dt;
       if (sm.spawnIn <= 0) {
-        sm.spawnIn = Math.max(0.32, 1.25 - sm.level * 0.11) * (0.7 + Math.random() * 0.6);
+        if (sm.burst > 0) {
+          sm.burst -= 1;
+          sm.spawnIn = 0.22;
+        } else sm.spawnIn = p.spawn * (0.7 + Math.random() * 0.6);
         const e = nextEdge(sm, 'S');
-        const big = sm.level >= 2 && Math.random() < 0.12;
+        const big = Math.random() < p.big;
         if (isDown(sm.edges[e], t)) lose(sm, { id: 0, edge: e, p: 0, ms: 0, big }, NODES.S.x, NODES.S.y);
         else sm.orders.push({ id: ++sm.n, edge: e, p: 0, ms: 0, big });
       }
@@ -271,12 +348,12 @@ export function LatencyBudget() {
       // trouble on the wire: a warning, then congestion or an outage
       sm.eventIn -= dt;
       if (sm.eventIn <= 0) {
-        sm.eventIn = Math.max(2.6, 7.5 - sm.level * 0.6) * (0.7 + Math.random() * 0.6);
-        const calm = sm.edges.map((e, i) => ({ e, i })).filter(({ e }) => e.trouble === 'none');
+        sm.eventIn = p.events * (0.7 + Math.random() * 0.6);
+        const calm = sm.edges.map((e, i) => ({ e, i })).filter(({ e, i }) => e.trouble === 'none' && sm.net.has(i));
         if (calm.length > 4) {
           const { e } = calm[Math.floor(Math.random() * calm.length)];
-          const warn = Math.max(1.2, 2.3 - sm.level * 0.12);
-          e.trouble = Math.random() < 0.35 + Math.min(0.2, sm.level * 0.03) ? 'down' : 'slow';
+          const warn = p.warn;
+          e.trouble = Math.random() < p.down ? 'down' : 'slow';
           e.warnUntil = t + warn;
           e.troubleFrom = t + warn;
           e.troubleUntil = t + warn + 4.5 + Math.random() * 3;
@@ -330,7 +407,7 @@ export function LatencyBudget() {
         hudAt = now;
         setHud(hudOf(sm));
       }
-      if (sm.rel <= 0) end();
+      if (sm.rel <= 0 || sm.won) end();
       else raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -348,14 +425,15 @@ export function LatencyBudget() {
       if (phase !== 'play') {
         if ((e.key === ' ' || e.key === 'Enter') && !(e.target instanceof HTMLButtonElement)) {
           e.preventDefault();
-          start();
+          start(phase === 'over' && result ? (result.won && result.day >= 0 && result.day + 1 < DAYS.length ? result.day + 1 : result.day) : (prog?.resume?.day ?? 0));
         }
         return;
       }
+      const js = junctionsOf(sim.current.net);
       const n = Number(e.key);
-      if (n >= 1 && n <= JUNCTIONS.length && !e.repeat) {
+      if (n >= 1 && n <= js.length && !e.repeat) {
         e.preventDefault();
-        flip(JUNCTIONS[n - 1]);
+        flip(js[n - 1]);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -370,7 +448,7 @@ export function LatencyBudget() {
     const py = e.clientY - r.top;
     let bestJ: string | null = null;
     let bestD = e.pointerType === 'mouse' ? 40 : 56;
-    for (const j of JUNCTIONS) {
+    for (const j of junctionsOf(sim.current.net)) {
       const [x, y] = toScreen(NODES[j], r.width, r.height);
       const d = Math.hypot(px - x, py - y);
       if (d < bestD) {
@@ -418,10 +496,20 @@ export function LatencyBudget() {
             <ol className={s.steps}>
               <li>Tap a junction to switch its route</li>
               <li>Dodge links that flash: they’re about to slow down or break</li>
-              <li>Late or lost orders cost reliability</li>
+              <li>Fill the day&rsquo;s orders before reliability runs out</li>
             </ol>
-            <button type="button" className={s.go} onClick={start}>
-              Open the market
+            <button type="button" className={s.go} onClick={() => start(prog?.resume?.day ?? 0)}>
+              {prog?.resume ? `Open ${DAYS[prog.resume.day].name}` : 'Open Monday'}
+            </button>
+            <LevelSelect
+              title="Trading days"
+              levels={DAYS.map((d) => ({ name: d.name, sub: d.sub }))}
+              reached={prog?.reached ?? 0}
+              marks={DAYS.map((_, k) => (prog?.best[k] == null ? null : `${'★'.repeat(stars[k] ?? 1)}${'☆'.repeat(3 - (stars[k] ?? 1))} · ${prog.best[k]!.toLocaleString()}`))}
+              onPick={(k) => start(k)}
+            />
+            <button type="button" className={s.again} onClick={() => start(-1)}>
+              Endless session
             </button>
             {best > 0 && <p className={s.small}>Your best: {best.toLocaleString()}</p>}
           </section>
@@ -429,10 +517,18 @@ export function LatencyBudget() {
 
         {phase === 'play' && (
           <section className={s.desk}>
-            <div className={s.bar}>
+            <div className={s.bar} data-day={hud.target > 0 ? '' : undefined}>
+              {hud.target > 0 && (
+                <div>
+                  <small>{DAYS[hud.day]?.name ?? 'Day'} · filled</small>
+                  <b>
+                    {Math.min(hud.fills, hud.target)}/{hud.target}
+                  </b>
+                </div>
+              )}
               <div>
                 <small>Current route</small>
-                <b data-state={hud.broken ? 'broken' : hud.routeMs > BUDGET ? 'late' : 'ok'}>{hud.broken ? 'Broken!' : `${Math.round(hud.routeMs)}ms`}</b>
+                <b data-state={hud.broken ? 'broken' : hud.routeMs > hud.budget ? 'late' : 'ok'}>{hud.broken ? 'Broken!' : `${Math.round(hud.routeMs)}ms`}</b>
               </div>
               <div className={s.rel}>
                 <small>Reliability</small>
@@ -445,17 +541,27 @@ export function LatencyBudget() {
                 <b>{hud.streak > 1 ? `×${(1 + Math.min(hud.streak, 10) * 0.1).toFixed(1)}` : '–'}</b>
               </div>
             </div>
+            {note && (
+              <p className={s.note}>
+                {note}
+                <button type="button" onClick={() => setNote(null)} aria-label="Hide">
+                  ×
+                </button>
+              </p>
+            )}
             <div className={s.netWrap}>
               <canvas ref={canvas} className={s.net} onPointerDown={onDown} aria-label="The network. Tap a junction to switch which way it sends orders." />
             </div>
-            <p className={s.help}>Tap a junction (or press 1–4) to switch its route · budget 50ms</p>
+            <p className={s.help}>
+              Tap a junction (or press 1–{hud.keys}) to switch its route · budget {hud.budget}ms
+            </p>
           </section>
         )}
 
         {phase === 'over' && result && (
           <section className={s.intro}>
-            <p className={s.kicker}>Session over · reliability gone</p>
-            <h2>{rankFor(result.score)}</h2>
+            <p className={s.kicker}>{result.day >= 0 ? (result.won ? `${DAYS[result.day].name} closed` : `${DAYS[result.day].name} · reliability gone`) : 'Session over · reliability gone'}</p>
+            <h2>{result.day >= 0 ? (result.won ? `${'★'.repeat(result.stars)}${'☆'.repeat(3 - result.stars)}` : 'The market beat you') : rankFor(result.score)}</h2>
             <p className={s.big}>
               {result.score.toLocaleString()}
               {record && <em>New best</em>}
@@ -481,13 +587,30 @@ export function LatencyBudget() {
                 <dt>Best streak</dt>
                 <dd>{result.bestStreak}</dd>
               </div>
-              <div>
-                <dt>Reached level</dt>
-                <dd>{result.level}</dd>
-              </div>
+              {result.day < 0 && (
+                <div>
+                  <dt>Reached level</dt>
+                  <dd>{result.level}</dd>
+                </div>
+              )}
             </dl>
-            <button type="button" className={s.go} onClick={start}>
-              Reboot the network
+            {result.day >= 0 && result.won && result.stars < 3 && <p className={s.small}>Three stars: no late or lost orders.</p>}
+            {result.day >= 0 && result.won && result.day + 1 < DAYS.length ? (
+              <>
+                <button type="button" className={s.go} onClick={() => start(result.day + 1)}>
+                  Open {DAYS[result.day + 1].name}
+                </button>
+                <button type="button" className={s.again} onClick={() => start(result.day)}>
+                  Replay {DAYS[result.day].name}
+                </button>
+              </>
+            ) : (
+              <button type="button" className={s.go} onClick={() => start(result.day)}>
+                {result.day >= 0 ? (result.won ? 'Replay expiry day' : `Retry ${DAYS[result.day].name}`) : 'Reboot the network'}
+              </button>
+            )}
+            <button type="button" className={s.again} onClick={() => setPhase('intro')}>
+              All trading days
             </button>
             <p className={s.small}>Best: {best.toLocaleString()}</p>
           </section>
@@ -521,13 +644,14 @@ function draw(ctx: CanvasRenderingContext2D, c: HTMLCanvasElement, sm: Sim) {
   const at = (n: NodeId) => toScreen(NODES[n], W, H);
   const active = new Set<number>();
   for (const n of Object.keys(NODES) as NodeId[]) {
-    if (n === 'X') continue;
+    if (n === 'X' || !outsOf(sm.net, n).length) continue;
     active.add(nextEdge(sm, n));
   }
   const live = new Set(route(sm).path);
 
   // links
   sm.edges.forEach((e, i) => {
+    if (!sm.net.has(i)) return;
     const [x1, y1] = at(e.from);
     const [x2, y2] = at(e.to);
     const warning = e.trouble !== 'none' && t < e.troubleFrom;
@@ -580,8 +704,9 @@ function draw(ctx: CanvasRenderingContext2D, c: HTMLCanvasElement, sm: Sim) {
   });
 
   // nodes
-  const keys = Object.fromEntries(JUNCTIONS.map((j, i) => [j, String(i + 1)]));
+  const keys = Object.fromEntries(junctionsOf(sm.net).map((j, i) => [j, String(i + 1)]));
   for (const n of Object.keys(NODES) as NodeId[]) {
+    if (n !== 'X' && !outsOf(sm.net, n).length) continue;
     const [x, y] = at(n);
     const end = n === 'S' || n === 'X';
     const j = n in keys;
@@ -619,7 +744,7 @@ function draw(ctx: CanvasRenderingContext2D, c: HTMLCanvasElement, sm: Sim) {
     const [x2, y2] = at(e.to);
     const x = x1 + (x2 - x1) * o.p;
     const y = y1 + (y2 - y1) * o.p;
-    const frac = o.ms / BUDGET;
+    const frac = o.ms / sm.budget;
     ctx.fillStyle = frac > 0.85 ? RED : frac > 0.6 ? AMBER : '#ffffff';
     ctx.beginPath();
     ctx.arc(x, y, o.big ? 8 : 5.5, 0, Math.PI * 2);
