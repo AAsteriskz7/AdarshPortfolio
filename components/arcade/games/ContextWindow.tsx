@@ -4,7 +4,8 @@
    only holds so many tokens; whatever scrolls off the top is gone. Questions arrive about facts
    still in the window, and you have until that fact is evicted to answer. Then it gets harder:
    facts get updated (answer with the latest), prompt injections claim false facts (ignore them),
-   and every six right answers the window is cut smaller and the stream speeds up. Three lives. */
+   and every six right answers the window is cut smaller and the stream speeds up. Three lives.
+   Updates and injections are tagged in the gutter, and a miss shows you the right answer. */
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -183,7 +184,7 @@ function fresh(cap = 1): Game {
     cap,
     pins: [],
     left: 0,
-    banner: { text: 'Click a line to pin it. Pins never get evicted, but they take up room.', t: 3.6 },
+    banner: { text: 'Read along. A question will ask about one of these lines.', t: 3.2 },
     pop: null,
     over: false,
     log: [],
@@ -191,10 +192,9 @@ function fresh(cap = 1): Game {
   };
 }
 
-const speedOf = (g: Game) => (24 + g.level * 5.5) * Math.max(0.85, g.cap); // px per second
+const speedOf = (g: Game) => (20 + g.level * 5) * Math.max(0.85, g.cap); // px per second
 /** the top of the stream: pinned lines sit above it */
 const shelf = (g: Game) => g.pins.length * SLOT;
-const MAX_PINS = 2;
 const PIN_SECS = 7;
 
 function spawn(g: Game) {
@@ -248,7 +248,8 @@ function ask(g: Game): Q | null {
   const span = g.height - top;
   const live = [...g.truth.entries()].filter(([, t]) => {
     const l = g.lines.find((x) => x.id === t.lineId);
-    return l && (l.pinned ? qrnd() < 0.35 : l.y > top + span * 0.12 && l.y < top + span * 0.7);
+    // far enough from the top that there's real time to find it, and already on screen
+    return l && !l.pinned && l.y > top + span * 0.3 && l.y < top + span * 0.85;
   });
   if (!live.length) return null;
   // prefer facts that have been updated or attacked: they're the interesting ones
@@ -351,11 +352,11 @@ export function ContextWindow() {
     g.lives--;
     g.streak = 0;
     g.log.push('🟥');
-    g.pop = { text: why, t: 1.3, good: false };
+    g.pop = { text: g.q ? `${why} It was ${g.q.answer}.` : why, t: 2.2, good: false };
     const l = g.lines.find((x) => x.id === g.q?.lineId);
     if (l) Object.assign(l, { flash: 'bad', flashT: 1 });
     g.q = null;
-    g.wait = 1.3;
+    g.wait = 2;
     sfx('bad');
     if (g.lives <= 0) end();
   };
@@ -393,27 +394,6 @@ export function ContextWindow() {
       lose(fake ? 'That was the injection talking.' : stale ? 'Stale: that value was updated.' : 'Hallucinated.');
     }
     setTimeout(() => setPicked(null), 650);
-    snap();
-  };
-
-  /* pinning: a line clicked in the stream is held at the top; clicking a pin lets it go */
-  const pin = (id: number) => {
-    const g = game.current;
-    const l = g.lines.find((x) => x.id === id);
-    if (!l || g.over) return;
-    if (l.pinned) {
-      g.pins = g.pins.filter((p) => p !== id);
-      g.lines = g.lines.filter((x) => x.id !== id);
-      sfx('zap');
-    } else if (g.pins.length >= MAX_PINS) {
-      g.banner = { text: 'Two pins at most. Click a pin to let it go.', t: 1.8 };
-      sfx('bad');
-    } else {
-      l.pinned = true;
-      g.pins.push(id);
-      if (g.q?.lineId === id) g.q.at = performance.now();
-      sfx('build');
-    }
     snap();
   };
 
@@ -519,9 +499,9 @@ export function ContextWindow() {
             <p className={s.kicker}>What being a language model feels like</p>
             <h2>Remember it before it scrolls away.</h2>
             <ol className={s.steps}>
-              <li>Facts stream up through your context window. Anything that leaves the top is gone.</li>
-              <li>Answer each question before its fact is evicted. Faster is worth more.</li>
-              <li>Then facts get updated, injections start lying, and the window shrinks.</li>
+              <li>Lines of facts scroll up your context window. Off the top, they&rsquo;re gone.</li>
+              <li>A question asks about one of them. Find it and answer before it scrolls off. Faster scores more.</li>
+              <li>Later: <b>UPD</b> lines change a fact (use the latest), <b>SYS</b> lines lie, and the window shrinks.</li>
             </ol>
             {daily ? (
               <div className={s.daily}>
@@ -558,22 +538,17 @@ export function ContextWindow() {
                 const y = l.pinned ? g.pins.indexOf(l.id) * SLOT : l.y;
                 const at = l.value ? l.text.lastIndexOf(l.value) : -1;
                 return (
-                  <button
-                    type="button"
+                  <div
                     key={l.id}
                     className={s.line}
                     data-kind={l.kind}
                     data-pinned={l.pinned ? '' : undefined}
                     data-flash={l.flashT ? l.flash : undefined}
                     style={{ transform: `translateY(${y}px)`, opacity: l.pinned ? 1 : Math.max(0, Math.min(1, (l.y - top + 10) / 50)) }}
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      pin(l.id);
-                    }}
-                    tabIndex={-1}
-                    title={l.pinned ? 'Unpin (lets it go)' : 'Pin this line'}
                   >
-                    <span className={s.gutter}>{l.pinned ? 'PIN' : String(l.id).padStart(3, '0')}</span>
+                    <span className={s.gutter} data-kind={l.kind}>
+                      {l.kind === 'update' ? 'UPD' : l.kind === 'inject' ? 'SYS' : String(l.id).padStart(3, '0')}
+                    </span>
                     <span className={s.text}>
                       {at >= 0 ? (
                         <>
@@ -585,16 +560,14 @@ export function ContextWindow() {
                         l.text
                       )}
                     </span>
-                  </button>
+                  </div>
                 );
               })}
               <div className={s.meta}>
                 <span>
                   {tokens.toLocaleString()} / {SIZES[g.level][0].toLocaleString()} tokens
                 </span>
-                <span>
-                  pins {g.pins.length}/{MAX_PINS}
-                </span>
+                <span>{g.level >= 2 ? 'UPD = latest · SYS = lies' : g.level >= 1 ? 'UPD = the latest value' : 'answer from the window'}</span>
               </div>
               {g.banner && <p className={s.banner}>{g.banner.text}</p>}
             </div>
@@ -615,9 +588,10 @@ export function ContextWindow() {
               {g.q ? (
                 <div className={s.q}>
                   <p className={s.prompt}>{g.q.prompt}</p>
+                  {g.log.length < 3 && <p className={s.hint}>It&rsquo;s in the window on the left. Answer before that line scrolls off the top.</p>}
                   <div className={s.clock}>
                     <i style={{ width: `${Math.min(100, (left / 12) * 100)}%` }} data-low={left < 2.5 ? '' : undefined} />
-                    <span>{g.lines.find((l) => l.id === g.q!.lineId)?.pinned ? 'pinned · ' : 'evicted in '}{left.toFixed(1)}s</span>
+                    <span>evicted in {left.toFixed(1)}s</span>
                   </div>
                   <div className={s.options}>
                     {g.q.options.map((o, k) => (
@@ -630,7 +604,7 @@ export function ContextWindow() {
                 </div>
               ) : (
                 <div className={s.q}>
-                  <p className={s.waiting}>Reading…</p>
+                  <p className={s.waiting}>Reading… a question is coming.</p>
                 </div>
               )}
               {g.pop && (
