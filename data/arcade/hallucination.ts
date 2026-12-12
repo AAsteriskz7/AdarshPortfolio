@@ -7,6 +7,14 @@ import { awards, certifications, education, experience, projects } from '@/data/
 import { photos } from '@/data/photos';
 import { shuffle } from '@/lib/arcade';
 
+/** "a Volunteer", "an Engineer", "an ML Engineer", "a VP of …": acronyms go by how the letter sounds */
+const withArticle = (role: string) => {
+  const first = role.split(/\s/)[0];
+  const acronym = first.length > 1 && first === first.toUpperCase();
+  const vowel = acronym ? /^[AEFHILMNORSX]/.test(first) : /^[aeiou]/i.test(first);
+  return `${vowel ? 'an' : 'a'} ${role}`;
+};
+
 export interface Claim {
   text: string;
   truth: boolean;
@@ -86,7 +94,7 @@ const makers: Maker[] = [
     const e = pick(experience);
     const roles = experience.filter((x) => x.org !== e.org && !experience.some((y) => y.org === e.org && y.role === x.role));
     const role = truth ? e.role : pick(roles).role;
-    return { topic: 'Work', truth, text: `I was ${role} at ${e.org}.`, fact: `At ${e.org}: ${experience.filter((x) => x.org === e.org).map((x) => x.role).join(' and ')}.` };
+    return { topic: 'Work', truth, text: `I was ${withArticle(role)} at ${e.org}.`, fact: `At ${e.org}: ${experience.filter((x) => x.org === e.org).map((x) => x.role).join(' and ')}.` };
   },
   // when a role started
   (truth) => {
