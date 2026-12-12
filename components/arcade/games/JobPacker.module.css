@@ -244,7 +244,7 @@
   display: none;
 }
 .canvas[data-mouse] {
-  cursor: none;
+  cursor: crosshair;
 }
 .holdBtn {
   width: 100%;
