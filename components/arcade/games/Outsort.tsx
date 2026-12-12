@@ -296,7 +296,7 @@ export function Outsort() {
             <h2>Sort the bars before the bot does.</h2>
             <ol className={s.steps}>
               <li>Same scrambled bars, side by side. Shortest on the left, tallest on the right.</li>
-              <li>Click a bar, then another, to swap them. Or drag one onto another.</li>
+              <li>Click anywhere in a bar’s column, then another, to swap them. Or drag one onto another.</li>
               <li>Six bots, bubble sort to heapsort. Lose three races and you&rsquo;re out.</li>
             </ol>
             {prog?.resume ? (
@@ -352,7 +352,17 @@ export function Outsort() {
                   </span>
                   <strong data-done={done.you !== null ? '' : undefined}>{clock.you.toFixed(1)}s</strong>
                 </div>
-                <div className={s.bars} style={{ ['--n' as string]: R.n }} onPointerUp={() => setDrag(null)} onPointerLeave={() => setDrag(null)}>
+                <div
+                  className={s.bars}
+                  style={{ ['--n' as string]: R.n }}
+                  data-picking={sel !== null || (drag && drag.over !== drag.from) ? '' : undefined}
+                  onPointerUp={() => setDrag(null)}
+                  onPointerLeave={() => setDrag(null)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setSel(null);
+                  }}
+                >
                   {mine.map((v, i) => (
                     <button
                       key={v}
@@ -422,7 +432,7 @@ export function Outsort() {
                 </button>
               </div>
             )}
-            {phase === 'race' && <p className={s.small}>Click two bars to swap them, or drag one onto another. Keys: ← → to move, Space to pick.</p>}
+            {phase === 'race' && <p className={s.small}>Click anywhere in a bar’s column, then another, to swap them (or drag). Right-click to drop the pick. Keys: ← → to move, Space to pick.</p>}
           </section>
         )}
 

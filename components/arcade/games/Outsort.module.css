@@ -395,3 +395,21 @@
     animation: none;
   }
 }
+/* the whole column above a bar is clickable, so short bars are as easy to hit as tall ones */
+.lane[data-who='you'] .bar::before {
+  content: '';
+  position: absolute;
+  left: calc(clamp(3px, 0.6vw, 6px) / -2);
+  right: calc(clamp(3px, 0.6vw, 6px) / -2);
+  bottom: 0;
+  height: calc(100% / var(--h));
+  border-radius: 8px;
+  cursor: pointer;
+}
+.lane[data-who='you'] .bar:hover::before {
+  background: rgba(255, 255, 255, 0.05);
+}
+.bars[data-picking] .bar:not([data-sel]):hover {
+  outline: 3px dashed var(--pink);
+  outline-offset: 3px;
+}
