@@ -43,6 +43,10 @@ interface Sim {
   held: boolean;
   fall: number;
   lock: number;
+  /** moves and turns that have reset the lock timer on this piece (capped, like modern stackers) */
+  resets: number;
+  /** the lowest row this piece has reached: dropping lower refills its resets */
+  low: number;
   lines: number;
   score: number;
   level: number;
@@ -89,8 +93,57 @@ const RANKS: [number, string][] = [
 ];
 const rankFor = (n: number) => [...RANKS].reverse().find(([min]) => n >= min)![1];
 
+/* handling, tuned like today's online stackers: a short delay before a held key starts sliding, then fast */
+const DAS = 0.15;
+const ARR = 0.035;
+const SOFT_STEP = 0.03;
+const MAX_RESETS = 15;
+
+/** a successful move or turn buys the piece more time on the floor, up to MAX_RESETS times */
+function touched(sm: Sim) {
+  if (sm.resets < MAX_RESETS) {
+    sm.lock = 0;
+    sm.resets++;
+  }
+}
+function shift(sm: Sim, dx: number) {
+  const p = sm.piece;
+  if (!p || !fits(sm.board, p.cells, p.x + dx, p.y)) return false;
+  p.x += dx;
+  touched(sm);
+  return true;
+}
+function turn(sm: Sim, dir: 1 | -1) {
+  const p = sm.piece;
+  if (!p) return false;
+  const r = dir === 1 ? rotate(p.cells) : rotate(rotate(rotate(p.cells)));
+  for (const [kx, ky] of [[0, 0], [-1, 0], [1, 0], [0, -1], [-2, 0], [2, 0]]) {
+    if (fits(sm.board, r, p.x + kx, p.y + ky)) {
+      p.cells = r;
+      p.x += kx;
+      p.y += ky;
+      touched(sm);
+      return true;
+    }
+  }
+  return false;
+}
+/** slide the piece toward a column, stopping at anything in the way */
+function slideTo(sm: Sim, col: number) {
+  const p = sm.piece;
+  if (!p) return false;
+  const xs = p.cells.map(([x]) => x);
+  const target = col - Math.floor((Math.min(...xs) + Math.max(...xs)) / 2);
+  let moved = false;
+  for (let n = 0; n < COLS && p.x !== target; n++) {
+    if (!shift(sm, p.x < target ? 1 : -1)) break;
+    moved = true;
+  }
+  return moved;
+}
+
 function freshSim(): Sim {
-  return { board: emptyBoard(), piece: null, next: [...bag(), ...bag()], hold: null, held: false, fall: 0, lock: 0, lines: 0, score: 0, level: 1, breaches: 0, urgentDeadlines: new Map(), n: 0, t: 0, clearing: [], clearT: 0, over: false, urgentEvery: 0, pops: [] };
+  return { board: emptyBoard(), piece: null, next: [...bag(), ...bag()], hold: null, held: false, fall: 0, lock: 0, resets: 0, low: -9, lines: 0, score: 0, level: 1, breaches: 0, urgentDeadlines: new Map(), n: 0, t: 0, clearing: [], clearT: 0, over: false, urgentEvery: 0, pops: [] };
 }
 
 export function JobPacker() {
@@ -101,6 +154,10 @@ export function JobPacker() {
   const [muted, setMute] = useState(false);
   const [paused, setPaused] = useState(false);
   const sim = useRef<Sim>(freshSim());
+  /** keys held down, run on the game's clock */
+  const held = useRef({ dir: 0 as -1 | 0 | 1, t: 0, next: DAS, soft: false });
+  /** the column under the mouse, while the mouse is steering */
+  const aimCol = useRef<number | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const board = useRef<HTMLElement>(null);
 
@@ -129,12 +186,15 @@ export function JobPacker() {
     }
     sm.piece = piece;
     sm.lock = 0;
+    sm.resets = 0;
+    sm.low = piece.y;
   };
 
   const start = () => {
     const sm = freshSim();
     spawn(sm);
     sim.current = sm;
+    held.current = { dir: 0, t: 0, next: DAS, soft: false };
     setRecord(false);
     setPaused(false);
     setPhase('play');
@@ -183,28 +243,14 @@ export function JobPacker() {
 
   /* input */
   const act = useCallback(
-    (a: 'left' | 'right' | 'rotate' | 'soft' | 'drop' | 'hold') => {
+    (a: 'left' | 'right' | 'rotate' | 'ccw' | 'soft' | 'drop' | 'hold') => {
       const sm = sim.current;
       const p = sm.piece;
       if (phase !== 'play' || paused || !p || sm.clearing.length) return;
       if (a === 'left' || a === 'right') {
-        const dx = a === 'left' ? -1 : 1;
-        if (fits(sm.board, p.cells, p.x + dx, p.y)) {
-          p.x += dx;
-          sm.lock = 0;
-          sfx('click');
-        }
-      } else if (a === 'rotate') {
-        const r = rotate(p.cells);
-        for (const kick of [0, -1, 1, -2, 2]) {
-          if (fits(sm.board, r, p.x + kick, p.y)) {
-            p.cells = r;
-            p.x += kick;
-            sm.lock = 0;
-            sfx('click', 1.3);
-            break;
-          }
-        }
+        if (shift(sm, a === 'left' ? -1 : 1)) sfx('click');
+      } else if (a === 'rotate' || a === 'ccw') {
+        if (turn(sm, a === 'rotate' ? 1 : -1)) sfx('click', 1.3);
       } else if (a === 'soft') {
         if (fits(sm.board, p.cells, p.x, p.y + 1)) {
           p.y++;
@@ -254,14 +300,31 @@ export function JobPacker() {
         }
       } else if (sm.piece) {
         const p = sm.piece;
+        // a held arrow: one step at once, then a short pause, then a fast slide
+        const h = held.current;
+        if (h.dir) {
+          h.t += dt;
+          while (h.t >= h.next) {
+            h.next += ARR;
+            if (!shift(sm, h.dir)) {
+              h.next = h.t + ARR;
+              break;
+            }
+          }
+        } else if (aimCol.current !== null) slideTo(sm, aimCol.current); // the mouse keeps steering each new job
         sm.fall += dt;
-        if (sm.fall >= gravityFor(sm.level)) {
+        if (sm.fall >= (h.soft ? Math.min(SOFT_STEP, gravityFor(sm.level)) : gravityFor(sm.level))) {
+          if (h.soft && fits(sm.board, p.cells, p.x, p.y + 1)) sm.score += 1;
           sm.fall = 0;
           if (fits(sm.board, p.cells, p.x, p.y + 1)) p.y++;
         }
+        if (p.y > sm.low) {
+          sm.low = p.y;
+          sm.resets = 0;
+        }
         if (!fits(sm.board, p.cells, p.x, p.y + 1)) {
           sm.lock += dt;
-          if (sm.lock > 0.45) {
+          if (sm.lock > 0.5) {
             settle(sm);
             if (!sm.clearing.length && !sm.over) spawn(sm);
           }
@@ -309,21 +372,11 @@ export function JobPacker() {
   const aim = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType !== 'mouse') return;
     if (!mouse) setMouse(true);
-    const p = sim.current.piece;
-    if (!p) return;
-    const c = e.currentTarget;
-    const rect = c.getBoundingClientRect();
+    const rect = e.currentTarget.getBoundingClientRect();
     const cs = Math.min(rect.width / COLS, rect.height / ROWS);
     const ox = (rect.width - cs * COLS) / 2;
-    const col = Math.floor((e.clientX - rect.left - ox) / cs);
-    const xs = p.cells.map(([x]) => x);
-    const target = col - Math.floor((Math.min(...xs) + Math.max(...xs)) / 2);
-    // step toward the column under the mouse, stopping at anything in the way
-    for (let n = 0; n < COLS && p.x !== target; n++) {
-      const before = p.x;
-      act(p.x < target ? 'right' : 'left');
-      if (p.x === before) break;
-    }
+    aimCol.current = Math.max(0, Math.min(COLS - 1, Math.floor((e.clientX - rect.left - ox) / cs)));
+    if (phase === 'play' && !paused && !sim.current.clearing.length) slideTo(sim.current, aimCol.current);
   };
   const lastWheel = useRef(0);
   useEffect(() => {
@@ -333,7 +386,7 @@ export function JobPacker() {
       e.preventDefault();
       if (performance.now() - lastWheel.current < 120) return;
       lastWheel.current = performance.now();
-      act('rotate');
+      act(e.deltaY > 0 ? 'rotate' : 'ccw');
     };
     c.addEventListener('wheel', onWheel, { passive: false });
     return () => c.removeEventListener('wheel', onWheel);
@@ -350,7 +403,7 @@ export function JobPacker() {
         }
         return;
       }
-      const map: Record<string, Parameters<typeof act>[0]> = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'rotate', w: 'rotate', x: 'rotate', arrowdown: 'soft', s: 'soft', ' ': 'drop', c: 'hold', shift: 'hold' };
+      const map: Record<string, Parameters<typeof act>[0]> = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'rotate', w: 'rotate', x: 'rotate', z: 'ccw', control: 'ccw', arrowdown: 'soft', s: 'soft', ' ': 'drop', c: 'hold', shift: 'hold' };
       if (k === 'p' || k === 'escape') {
         setPaused((v) => !v);
         return;
@@ -358,11 +411,32 @@ export function JobPacker() {
       const a = map[k];
       if (!a) return;
       e.preventDefault();
-      if (e.repeat && (a === 'drop' || a === 'hold' || a === 'rotate')) return;
+      if (e.repeat) return; // held keys repeat on the game's own clock, not the keyboard's
+      aimCol.current = null; // keys take over from the mouse until it moves again
+      if (a === 'left' || a === 'right') {
+        held.current.dir = a === 'left' ? -1 : 1;
+        held.current.t = 0;
+        held.current.next = DAS;
+      }
+      if (a === 'soft') {
+        held.current.soft = true;
+        return;
+      }
       act(a);
     };
+    const onUp = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      const h = held.current;
+      if ((k === 'arrowleft' || k === 'a') && h.dir === -1) h.dir = 0;
+      if ((k === 'arrowright' || k === 'd') && h.dir === 1) h.dir = 0;
+      if (k === 'arrowdown' || k === 's') h.soft = false;
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onUp);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onUp);
+    };
   });
 
   return (
@@ -403,7 +477,7 @@ export function JobPacker() {
             <button type="button" className={s.go} onClick={start}>
               Boot the cluster
             </button>
-            <p className={s.small}>← → move · ↑ rotate · ↓ soft drop · Space drop · C hold · P pause</p>
+            <p className={s.small}>Mouse: move to aim, click to drop, scroll to rotate. Keys: ← → · ↑ X Z rotate · ↓ · Space · C hold · P pause</p>
           </section>
         )}
 
@@ -484,11 +558,11 @@ export function JobPacker() {
             <p className={s.mouseHint}>
               {mouse ? (
                 <>
-                  <b>Mouse</b> move to aim · click to drop · scroll or right-click to rotate · click Hold to stash
+                  <b>Mouse</b> move to aim · click to drop · scroll or right-click to rotate · middle-click or Hold to stash
                 </>
               ) : (
                 <>
-                  <b>Keys</b> ← → move · ↑ rotate · ↓ soft drop · Space drop · C hold · or just use the mouse
+                  <b>Keys</b> ← → move (hold to slide) · ↑/X rotate · Z rotate back · ↓ soft drop · Space drop · C hold · or just use the mouse
                 </>
               )}
             </p>
@@ -592,7 +666,9 @@ function draw(ctx: CanvasRenderingContext2D, c: HTMLCanvasElement, sm: Sim) {
     for (const [cx, cy] of p.cells) {
       const yy = gy + cy;
       if (yy < 0) continue;
-      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+      ctx.fillStyle = p.urgent ? 'rgba(255,77,106,0.14)' : `${SHAPES[p.kind].colour}24`;
+      ctx.fillRect(ox + (p.x + cx) * cs + 2, oy + yy * cs + 2, cs - 5, cs - 5);
+      ctx.strokeStyle = p.urgent ? 'rgba(255,77,106,0.6)' : `${SHAPES[p.kind].colour}99`;
       ctx.lineWidth = 1.5;
       ctx.strokeRect(ox + (p.x + cx) * cs + 2, oy + yy * cs + 2, cs - 5, cs - 5);
     }
