@@ -1,12 +1,13 @@
 'use client';
 
-/* Gradient Descent: golf on a loss landscape, with a ball that really rolls. Pull back from the
-   ball like a slingshot and let go: how far you pull is your learning rate. Then physics takes
-   over: the ball speeds up downhill, slows uphill, and keeps its momentum, so it can roll out of
-   a shallow trap or straight past the minimum. Get it to rest under the dashed target line.
-   The optimizer changes as you go: plain SGD has heavy friction and stops quickly, Momentum
-   glides, and noisy SGD gets random kicks as it rolls. Fly off either edge and the loss goes NaN.
-   Nine holes, each with a par. */
+/* Gradient Descent: golf on a loss landscape, in two modes.
+   Steps (SGD): pull back from the ball like a slingshot and let go. The ball hops in an arc and
+   stays where it lands, like a golf shot. How far it goes is your pull (the learning rate) times
+   how steep the ground is (the gradient): on a steep wall a small pull flies, on flat ground a
+   big pull barely moves you. From hole 4 the gradients are noisy, so the landing wobbles.
+   Momentum: the ball rolls for real and keeps its speed, through valleys full of decoy minima.
+   You only see which way you're pushing and how hard, not where it ends up.
+   Get the ball to rest under the dashed target line. Fly off either edge and the loss goes NaN. */
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -16,6 +17,9 @@ import { isMuted, setMuted, sfx } from '@/lib/sfx';
 import s from './GradientDescent.module.css';
 
 const ID = 'gradient-descent';
+type Mode = 'step' | 'roll';
+/** each mode keeps its own holes and best */
+const MODE_ID: Record<Mode, string> = { step: ID, roll: 'gradient-descent-momentum' };
 const HOLES = 9;
 const MAX_STROKES = 10;
 const N = 400;
@@ -24,11 +28,16 @@ const MAX_V = 2.4; // the launch speed at a full pull
 
 type Well = { c: number; a: number; w: number };
 type Opt = { name: string; friction: number; noise: number; blurb: string };
-const OPTS: Opt[] = [
-  { name: 'SGD', friction: 2.6, noise: 0, blurb: 'Plain SGD: lots of friction, so it stops close to where it lands.' },
-  { name: 'Momentum', friction: 0.85, noise: 0, blurb: 'Momentum: it keeps rolling. Enough speed carries it over a bump.' },
-  { name: 'Noisy SGD', friction: 1.2, noise: 1.6, blurb: 'Noisy SGD + momentum: random kicks as it rolls. Sometimes they help.' },
-];
+const optFor = (mode: Mode, no: number): Opt =>
+  mode === 'step'
+    ? no < 4
+      ? { name: 'SGD', friction: 0, noise: 0, blurb: 'Each step is learning rate × slope: steep ground sends you far, flat ground barely moves you.' }
+      : { name: 'Noisy SGD', friction: 0, noise: 0.018 + (no - 4) * 0.006, blurb: 'Noisy gradients: where you land wobbles a little now.' }
+    : no < 4
+      ? { name: 'Momentum', friction: 1.1, noise: 0, blurb: 'Momentum: it keeps rolling. Leave it resting in the deepest valley, not a decoy.' }
+      : no < 7
+        ? { name: 'High momentum', friction: 0.65, noise: 0, blurb: 'Less friction: it glides much further before it settles.' }
+        : { name: 'Noisy momentum', friction: 0.75, noise: 1.4, blurb: 'Noisy momentum: random kicks as it rolls.' };
 interface Hole {
   no: number;
   wells: Well[];
@@ -42,11 +51,22 @@ interface Hole {
 }
 const rawLoss = (h: Pick<Hole, 'wells' | 'bowl'>, x: number) => 0.4 + h.bowl * (x - 0.5) ** 2 - h.wells.reduce((n, w) => n + w.a * Math.exp(-((x - w.c) ** 2) / (2 * w.w * w.w)), 0);
 
-function makeHole(no: number): Hole {
-  const count = no === 1 ? 1 : Math.min(5, 1 + Math.ceil(no / 2));
-  const wells: Well[] = Array.from({ length: count }, () => ({ c: 0.12 + Math.random() * 0.76, a: 0.12 + Math.random() * 0.3, w: 0.035 + Math.random() * 0.06 }));
-  wells[0].a = 0.65 + Math.random() * 0.2;
-  wells[0].w = 0.04 + Math.random() * 0.03;
+function makeHole(no: number, mode: Mode = 'step'): Hole {
+  let wells: Well[];
+  let flip = false;
+  if (mode === 'step') {
+    const count = no === 1 ? 1 : Math.min(5, 1 + Math.ceil(no / 2));
+    wells = Array.from({ length: count }, () => ({ c: 0.12 + Math.random() * 0.76, a: 0.15 + Math.random() * 0.35, w: 0.03 + Math.random() * 0.06 }));
+    wells[0].a = 0.65 + Math.random() * 0.2;
+    wells[0].w = 0.035 + Math.random() * 0.03;
+  } else {
+    // the real minimum is narrow and far from the tee, with deep decoys on the way
+    const count = Math.min(6, 2 + Math.ceil(no / 2));
+    wells = Array.from({ length: count }, () => ({ c: 0.15 + Math.random() * 0.6, a: 0.35 + Math.random() * 0.2, w: 0.03 + Math.random() * 0.03 }));
+    wells[0] = { c: 0.62 + Math.random() * 0.26, a: 0.72 + Math.random() * 0.12, w: 0.024 + Math.random() * 0.012 };
+    flip = Math.random() < 0.5;
+    if (flip) wells = wells.map((w) => ({ ...w, c: 1 - w.c }));
+  }
   const h = { wells, bowl: 1.6 + Math.random() * 0.8 };
   let min = Infinity;
   let max = -Infinity;
@@ -55,9 +75,12 @@ function makeHole(no: number): Hole {
     min = Math.min(min, v);
     max = Math.max(max, v);
   }
-  const start = Math.abs(wells[0].c - 0.06) > Math.abs(wells[0].c - 0.94) ? 0.06 : 0.94;
-  return { no, ...h, start, par: 2 + Math.floor(no / 3), min, max, target: min + (max - min) * 0.08, opt: OPTS[Math.min(2, Math.floor((no - 1) / 3))] };
+  const start = mode === 'roll' ? (flip ? 0.94 : 0.06) : Math.abs(wells[0].c - 0.06) > Math.abs(wells[0].c - 0.94) ? 0.06 : 0.94;
+  const par = mode === 'step' ? 2 + Math.floor(no / 3) : 2 + Math.floor(no / 4);
+  return { no, ...h, start, par, min, max, target: min + (max - min) * (mode === 'step' ? 0.08 : 0.06), opt: optFor(mode, no) };
 }
+type Fly = { from: number; to: number; t: number; dur: number };
+const gauss = () => Math.sqrt(-2 * Math.log(Math.random() || 1e-9)) * Math.cos(2 * Math.PI * Math.random());
 const loss = (h: Hole, x: number) => (rawLoss(h, x) - h.min) / (h.max - h.min);
 const slope = (h: Hole, x: number) => (loss(h, x + 0.0005) - loss(h, x - 0.0005)) / 0.001;
 const targetN = (h: Hole) => (h.target - h.min) / (h.max - h.min);
@@ -79,12 +102,16 @@ type Card = { par: number; strokes: number; points: number };
 type Resume = { hole: number; cards: Card[] };
 
 /** save after every hole: unlock the next, keep your best, and remember the round so far */
-function persist(phase: Phase, no: number, cards: Card[]) {
+function persist(phase: Phase, mode: Mode, no: number, cards: Card[]) {
   if (phase === 'intro') return;
   const finished = phase === 'over' || cards.length >= HOLES;
   const at = phase === 'holed' || phase === 'failed' ? no + 1 : no;
-  saveLevels<Resume>(ID, HOLES, cards.map((c) => c.points), finished ? null : { hole: at, cards });
+  saveLevels<Resume>(MODE_ID[mode], HOLES, cards.map((c) => c.points), finished ? null : { hole: at, cards });
 }
+
+/** an SGD step: the pull is the learning rate, the ground's steepness the gradient */
+const hopFor = (h: Hole, x: number, dir: number, power: number) => dir * power * 0.3 * (0.2 + Math.min(4, Math.abs(slope(h, x))) * 0.35);
+
 
 
 const RANKS: [number, string][] = [
@@ -107,46 +134,53 @@ export function GradientDescent() {
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
-  const [prog, setProg] = useState<LevelProgress<Resume> | null>(null);
+  const [mode, setMode] = useState<Mode>('step');
+  const [progs, setProgs] = useState<Record<Mode, LevelProgress<Resume>> | null>(null);
+  const [bests, setBests] = useState<Record<Mode, number>>({ step: 0, roll: 0 });
+  const prog = progs?.[mode] ?? null;
   const canvas = useRef<HTMLCanvasElement>(null);
   const board = useRef<HTMLElement>(null);
   // the ball and the aim live outside React, so the physics can run every frame
-  const ball = useRef({ x: 0.06, v: 0, angle: 0, from: 0.06, trail: [] as number[], kick: 0 });
+  const ball = useRef({ x: 0.06, v: 0, angle: 0, from: 0.06, trail: [] as number[], kick: 0, fly: null as Fly | null });
   const aim = useRef<{ dir: number; power: number; px?: number; py?: number; sx?: number; sy?: number } | null>(null);
-  const live = useRef({ phase: 'intro' as Phase, hole, strokes: 0 });
+  const live = useRef({ phase: 'intro' as Phase, hole, strokes: 0, mode: 'step' as Mode });
 
   useEffect(() => {
+    const b = { step: getBest(MODE_ID.step), roll: getBest(MODE_ID.roll) };
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setBest(getBest(ID));
-    setProg(getLevels<Resume>(ID));
+    setBests(b);
+    setBest(b.step);
+    setProgs({ step: getLevels<Resume>(MODE_ID.step), roll: getLevels<Resume>(MODE_ID.roll) });
     setMute(isMuted());
     return setBarColours({ bg: '#120c22', ink: '#efe9ff', soft: 'rgba(239,233,255,0.08)', accent: '#ff7ab6', accentInk: '#1a0b14' });
   }, []);
   useEffect(() => {
-    live.current = { phase, hole, strokes };
-  }, [phase, hole, strokes]);
+    live.current = { phase, hole, strokes, mode };
+  }, [phase, hole, strokes, mode]);
   useEffect(() => {
-    persist(phase, hole.no, cards);
-  }, [phase, hole.no, cards]);
+    persist(phase, mode, hole.no, cards);
+  }, [phase, mode, hole.no, cards]);
 
   const total = cards.reduce((n, c) => n + c.points, 0);
 
-  const loadHole = (no: number) => {
-    const h = makeHole(no);
+  const loadHole = (no: number, m: Mode = mode) => {
+    const h = makeHole(no, m);
     setHole(h);
-    ball.current = { x: h.start, v: 0, angle: 0, from: h.start, trail: [], kick: 0 };
+    ball.current = { x: h.start, v: 0, angle: 0, from: h.start, trail: [], kick: 0, fly: null };
     aim.current = null;
     setStrokes(0);
     setLr(0);
     setLossNow(loss(h, h.start));
-    const prev = no > 1 ? makeHole(no - 1).opt.name : '';
-    setMsg(no === 1 ? 'Pull back from the ball and let go. Pull further for a bigger learning rate.' : h.opt.name !== prev ? h.opt.blurb : '');
+    const prev = no > 1 ? optFor(m, no - 1).name : '';
+    setMsg(no === 1 ? `Pull back from the ball and let go. ${h.opt.blurb}` : h.opt.name !== prev ? h.opt.blurb : '');
     setPhase('aim');
   };
-  const start = (no = 1, keep: Card[] = []) => {
+  const start = (no = 1, keep: Card[] = [], m: Mode = mode) => {
+    setMode(m);
+    setBest(bests[m]);
     setCards(keep);
     setRecord(false);
-    loadHole(no);
+    loadHole(no, m);
     sfx('click');
   };
 
@@ -159,8 +193,13 @@ export function GradientDescent() {
     }
     const b = ball.current;
     b.from = b.x;
-    b.v = a.dir * a.power * MAX_V;
     b.trail = [];
+    if (live.current.mode === 'step') {
+      const h = live.current.hole;
+      const noise = h.opt.noise ? gauss() * h.opt.noise * (0.5 + a.power) : 0;
+      const to = b.x + hopFor(h, b.x, a.dir, a.power) + noise;
+      b.fly = { from: b.x, to, t: 0, dur: 0.45 + Math.min(0.4, Math.abs(to - b.x) * 0.8) };
+    } else b.v = a.dir * a.power * MAX_V;
     aim.current = null;
     setLr(0);
     setStrokes((n) => n + 1);
@@ -171,8 +210,9 @@ export function GradientDescent() {
 
   const next = () => {
     if (hole.no >= HOLES) {
-      const r = saveBest(ID, total);
+      const r = saveBest(MODE_ID[mode], total);
       setBest(r.best);
+      setBests((bs) => ({ ...bs, [mode]: r.best }));
       setRecord(r.record);
       setPhase('over');
     } else loadHole(hole.no + 1);
@@ -192,8 +232,26 @@ export function GradientDescent() {
       last = now;
       const { phase: ph, hole: h } = live.current;
       const b = ball.current;
-      if (ph === 'rolling') {
-        let moving = true;
+      if (ph === 'rolling' && b.fly) {
+        // a step: one hop along an arc, and it stays where it lands
+        const f = b.fly;
+        f.t = Math.min(1, f.t + dt / f.dur);
+        b.x = f.from + (f.to - f.from) * f.t;
+        b.angle += Math.sign(f.to - f.from) * dt * 14;
+        if (f.t >= 1) {
+          b.fly = null;
+          b.x = f.to;
+          b.v = 0;
+          if (b.x < 0 || b.x > 1) b.x = -1; // let the shared landing code call it NaN
+          else sfx('hit', 0.9);
+        }
+        if (now - lastLossPost > 80 && b.x >= 0) {
+          lastLossPost = now;
+          setLossNow(loss(h, Math.max(0, Math.min(1, b.x))));
+        }
+      }
+      if (ph === 'rolling' && !b.fly) {
+        let moving = live.current.mode === 'roll';
         const sub = 8;
         for (let i = 0; i < sub && moving; i++) {
           if (h.opt.noise && Math.random() < 0.04) b.kick = (Math.random() - 0.5) * 2 * h.opt.noise * 6;
@@ -237,13 +295,13 @@ export function GradientDescent() {
             setPhase('failed');
             sfx('bad');
           } else {
-            setMsg(Math.abs(slope(h, b.x)) < 0.5 ? 'Stuck on flat ground: the gradient is tiny here. Give it a big push.' : '');
+            setMsg(Math.abs(slope(h, b.x)) < 0.5 ? 'Flat ground: the gradient is tiny here, so steps barely move you. Pull hard.' : '');
             setPhase('aim');
             sfx('hit', 0.8);
           }
         }
       }
-      draw(ctx, c, h, b, aim.current, ph, now);
+      draw(ctx, c, h, b, aim.current, ph, now, live.current.mode);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
@@ -332,10 +390,24 @@ export function GradientDescent() {
         {phase === 'intro' && (
           <section className={s.card}>
             <p className={s.kicker}>Golf on a loss landscape</p>
-            <h2>Roll the loss down to the target.</h2>
+            <h2>Get the loss under the target.</h2>
+            <div className={s.modes} role="radiogroup" aria-label="Mode">
+              {(
+                [
+                  ['step', 'Steps', 'SGD. Each shot hops and sticks. Steep ground flies, flat ground crawls.'],
+                  ['roll', 'Momentum', 'It rolls and keeps rolling. Decoy valleys, no landing preview.'],
+                ] as const
+              ).map(([m, name, note]) => (
+                <button key={m} type="button" role="radio" aria-checked={mode === m} className={s.modePick} onClick={() => setMode(m)}>
+                  <b>{name}</b>
+                  <span>{note}</span>
+                  {bests[m] > 0 && <small>Best {bests[m].toLocaleString()}</small>}
+                </button>
+              ))}
+            </div>
             <ol className={s.steps}>
               <li>Pull back from the ball and let go, like a slingshot. Further = bigger learning rate.</li>
-              <li>It rolls for real: downhill speeds it up, momentum carries it over bumps.</li>
+              <li>{mode === 'step' ? 'The ball hops in an arc and stays where it lands.' : 'Downhill speeds it up, uphill slows it, friction stops it.'}</li>
               <li>Make it stop under the dashed line. Too hard and it flies off the map.</li>
             </ol>
             {prog?.resume ? (
@@ -354,12 +426,11 @@ export function GradientDescent() {
             )}
             <LevelSelect
               title="Holes"
-              levels={Array.from({ length: HOLES }, (_, k) => ({ name: `Hole ${k + 1}`, sub: OPTS[Math.min(2, Math.floor(k / 3))].name }))}
+              levels={Array.from({ length: HOLES }, (_, k) => ({ name: `Hole ${k + 1}`, sub: optFor(mode, k + 1).name }))}
               reached={prog?.reached ?? 0}
               marks={(prog?.best ?? []).map((b) => (b === null ? null : `${b} pts`))}
               onPick={(k) => start(k + 1)}
             />
-            {best > 0 && <p className={s.small}>Your best: {best.toLocaleString()}</p>}
           </section>
         )}
 
@@ -455,6 +526,17 @@ export function GradientDescent() {
             <button type="button" className={s.go} onClick={() => start()}>
               Train again
             </button>
+            <button
+              type="button"
+              className={s.again}
+              onClick={() => {
+                setProgs({ step: getLevels<Resume>(MODE_ID.step), roll: getLevels<Resume>(MODE_ID.roll) });
+                setMode(mode === 'step' ? 'roll' : 'step');
+                setPhase('intro');
+              }}
+            >
+              {mode === 'step' ? 'Try Momentum mode' : 'Try Steps mode'}
+            </button>
           </section>
         )}
       </main>
@@ -468,10 +550,11 @@ function draw(
   ctx: CanvasRenderingContext2D,
   c: HTMLCanvasElement,
   h: Hole,
-  b: { x: number; v: number; angle: number; trail: number[] },
+  b: { x: number; v: number; angle: number; trail: number[]; fly: Fly | null },
   a: { dir: number; power: number; px?: number; py?: number; sx?: number; sy?: number } | null,
   phase: Phase,
   now: number,
+  mode: Mode,
 ) {
   const W = c.clientWidth;
   const H = c.clientHeight;
@@ -577,19 +660,43 @@ function draw(
     const ny = -1 / Math.hypot(1, sl * k);
     return [sx + nx * R, sy + ny * R];
   };
+  /** a point on a hop's arc, in screen space */
+  const arcAt = (from: number, to: number, t: number): [number, number] => {
+    const [x0, y0] = ballAt(Math.max(0, Math.min(1, from)));
+    const [, y1] = ballAt(Math.max(0, Math.min(1, to)));
+    const ex = X(to);
+    const lift = 26 + Math.abs(ex - x0) * 0.45;
+    return [x0 + (ex - x0) * t, y0 + (y1 - y0) * t - Math.sin(Math.PI * t) * lift];
+  };
   if (phase === 'aim' && a && a.power > 0) {
-    const sim = { x: bx, v: a.dir * a.power * 2.4 };
-    ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    for (let i = 0; i < 70; i++) {
-      for (let j = 0; j < 3; j++) step(h, sim, 1 / 120);
-      if (sim.x < 0 || sim.x > 1) break;
-      if (i % 3 === 0) {
-        const [px, py] = ballAt(sim.x);
-        ctx.globalAlpha = 1 - i / 70;
+    if (mode === 'step') {
+      // a golf aim guide: the start of the arc, fading out well before it lands
+      const to = bx + hopFor(h, bx, a.dir, a.power);
+      ctx.fillStyle = to < 0 || to > 1 ? '#ff5d7a' : 'rgba(255,255,255,0.85)';
+      for (let i = 1; i <= 9; i++) {
+        const [px, py] = arcAt(bx, to, i * 0.045);
+        ctx.globalAlpha = 1 - i / 10;
         ctx.beginPath();
-        ctx.arc(px, py, 2.6, 0, Math.PI * 2);
+        ctx.arc(px, py, 2.8, 0, Math.PI * 2);
         ctx.fill();
       }
+    } else {
+      // momentum: only which way and how hard, not where it ends up
+      const [cx0, cy0] = ballAt(bx);
+      const len = 24 + a.power * 90;
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cx0 + a.dir * (R + 4), cy0);
+      ctx.lineTo(cx0 + a.dir * (R + len), cy0);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx0 + a.dir * (R + len + 10), cy0);
+      ctx.lineTo(cx0 + a.dir * (R + len), cy0 - 7);
+      ctx.lineTo(cx0 + a.dir * (R + len), cy0 + 7);
+      ctx.closePath();
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
     // the slingshot band
@@ -609,14 +716,24 @@ function draw(
   }
 
   // the trail and the ball, turning as it rolls
-  b.trail.forEach((tx, i) => {
+  if (mode === 'roll') b.trail.forEach((tx, i) => {
     const [px, py] = ballAt(Math.max(0, Math.min(1, tx)));
     ctx.fillStyle = `rgba(255,122,182,${(i / b.trail.length) * 0.35})`;
     ctx.beginPath();
     ctx.arc(px, py, R * (0.3 + (i / b.trail.length) * 0.5), 0, Math.PI * 2);
     ctx.fill();
   });
-  const [cx, cy] = ballAt(bx);
+  const [cx, cy] = b.fly ? arcAt(b.fly.from, b.fly.to, b.fly.t) : ballAt(bx);
+  if (b.fly) {
+    // the hop's dotted path behind the ball
+    ctx.fillStyle = 'rgba(255,122,182,0.5)';
+    for (let t = 0; t < b.fly.t; t += 0.06) {
+      const [px, py] = arcAt(b.fly.from, b.fly.to, t);
+      ctx.beginPath();
+      ctx.arc(px, py, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   ctx.save();
   ctx.translate(cx, cy);
   ctx.shadowColor = '#ff7ab6';
