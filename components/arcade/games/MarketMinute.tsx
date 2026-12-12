@@ -852,7 +852,7 @@ function Report({ r, best, record, onAgain }: { r: Result; best: number; record:
   );
 }
 
-/* ---------- the chart: one candle a second across the whole minute ---------- */
+/* ---------- the chart: one candle a second, zooming out to the whole minute ---------- */
 function drawChart(ctx: CanvasRenderingContext2D, c: HTMLCanvasElement, candles: Candle[], marks: Mark[], sm: Sim | null, live: boolean) {
   const W = c.clientWidth;
   const H = c.clientHeight;
@@ -880,7 +880,10 @@ function drawChart(ctx: CanvasRenderingContext2D, c: HTMLCanvasElement, candles:
     hi = sm.hi;
   }
   const y = (p: number) => bottom - ((p - lo) / (hi - lo)) * (bottom - top);
-  const slot = plotW / ROUND;
+  // while live, the time axis starts zoomed in on the first 20 seconds and widens to the whole
+  // minute as candles arrive, so the chart is never one tick in an empty box
+  const span = live ? Math.min(ROUND, Math.max(20, candles.length + 4)) : ROUND;
+  const slot = plotW / span;
 
   // grid and price labels
   ctx.strokeStyle = 'rgba(230,233,239,0.06)';
@@ -896,7 +899,7 @@ function drawChart(ctx: CanvasRenderingContext2D, c: HTMLCanvasElement, candles:
     ctx.stroke();
     ctx.fillText(p.toFixed(2), plotW + 8, yy + 4);
   }
-  for (let sec = 0; sec <= ROUND; sec += 10) {
+  for (let sec = 0; sec <= span; sec += span > 30 ? 10 : 5) {
     ctx.fillText(`${sec}s`, Math.min(plotW - 20, sec * slot), H - 6);
   }
 
