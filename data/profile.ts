@@ -115,7 +115,7 @@ export const experience: Experience[] = [
     kind: 'industry',
     location: 'Atlanta, GA',
     start: '2026-09',
-    end: '2026-12',
+    end: 'present',
     lenses: ['swe'],
     tier: 1,
     // under NDA: kept general on purpose, no client, architecture or internal details

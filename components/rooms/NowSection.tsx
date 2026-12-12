@@ -42,6 +42,18 @@ export const ITEMS: NowItem[] = [
     lenses: ['product'],
   },
   {
+    id: 'cana',
+    kind: 'Role',
+    name: 'CANA LLC',
+    short: 'CANA',
+    line: 'Data science intern',
+    since: 'Since Sep 2026',
+    status: 'Now',
+    // under NDA: kept as general as the experience entry
+    blurb: 'Building AI agent tooling and data visualisations for an analytics platform, continuing next semester.',
+    lenses: ['swe'],
+  },
+  {
     id: 'aisrl',
     kind: 'Role',
     name: 'AI Security Research Lab',
