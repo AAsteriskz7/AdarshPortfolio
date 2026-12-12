@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { bringIntoView, getBest, saveBest, setBarColours, shuffle } from '@/lib/arcade';
+import { bringIntoView, getBest, getProgress, saveBest, saveProgress, setBarColours } from '@/lib/arcade';
 import { isMuted, setMuted, sfx } from '@/lib/sfx';
 import s from './ContextWindow.module.css';
 
@@ -29,7 +29,37 @@ const SIZES: [number, number][] = [
 /* ---------- the facts ---------- */
 const NAMES = ['Mira', 'Theo', 'Ines', 'Kofi', 'Priya', 'Jonah', 'Lena', 'Arjun', 'Wren', 'Noor', 'Dev', 'Sol'];
 type Kind = { id: string; pool: string[]; subjects: string[]; say: (who: string, v: string) => string; again: (who: string, v: string) => string; ask: (who: string) => string };
-const digits = () => String(1000 + Math.floor(Math.random() * 9000));
+/* Two random streams: one writes the facts, one picks the questions. In the daily run both are
+   seeded from the date, so everyone reads the same facts in the same order that day. */
+let rnd: () => number = Math.random;
+let qrnd: () => number = Math.random;
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/** today, in the player's own calendar */
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const hashOf = (str: string) => [...str].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261);
+/** the daily's number, counting from the first one */
+const dailyNo = (day: string) => Math.round((Date.parse(day) - Date.parse('2026-12-11')) / 86400000) + 1;
+const mix = <T,>(xs: T[], r: () => number) => {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+const digits = () => String(1000 + Math.floor(rnd() * 9000));
 const KINDS: Kind[] = [
   {
     id: 'pet',
@@ -92,13 +122,20 @@ const NOISE = [
   'Two tabs, or four spaces? Unresolved.',
   'The plants by the window need water.',
 ];
-const valueFor = (k: Kind) => (k.id === 'code' ? digits() : k.pool[Math.floor(Math.random() * k.pool.length)]);
-const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
+const valueFor = (k: Kind) => (k.id === 'code' ? digits() : k.pool[Math.floor(rnd() * k.pool.length)]);
+const pick = <T,>(xs: T[], r: () => number = rnd) => xs[Math.floor(r() * xs.length)];
 
 type LineKind = 'fact' | 'update' | 'inject' | 'noise';
 type Line = { id: number; text: string; kind: LineKind; key?: string; value?: string; y: number; flash?: 'ok' | 'bad'; flashT?: number; pinned?: boolean };
 type Q = { key: string; prompt: string; options: string[]; answer: string; lineId: number; at: number };
 type Phase = 'intro' | 'play' | 'over';
+/** today's daily, once played: the first run of the day is the one that counts */
+type Daily = { day: string; score: number; log: string[]; right: number };
+const shareText = (d: Daily) => {
+  const rows = [];
+  for (let i = 0; i < d.log.length; i += 10) rows.push(d.log.slice(i, i + 10).join(''));
+  return `Context Window #${dailyNo(d.day)}\n${rows.join('\n') || '·'}\n${d.score.toLocaleString()} · ${rankFor(d.score)}\nadarshsetty.is-a.dev/arcade/context-window`;
+};
 
 interface Game {
   lines: Line[];
@@ -123,6 +160,9 @@ interface Game {
   banner: { text: string; t: number } | null;
   pop: { text: string; t: number; good: boolean } | null;
   over: boolean;
+  /** one square per question: fast, slow or lost */
+  log: string[];
+  daily: boolean;
 }
 
 function fresh(cap = 1): Game {
@@ -146,6 +186,8 @@ function fresh(cap = 1): Game {
     banner: { text: 'Click a line to pin it. Pins never get evicted, but they take up room.', t: 3.6 },
     pop: null,
     over: false,
+    log: [],
+    daily: false,
   };
 }
 
@@ -156,7 +198,7 @@ const MAX_PINS = 2;
 const PIN_SECS = 7;
 
 function spawn(g: Game) {
-  const r = Math.random();
+  const r = rnd();
   const keys = [...g.truth.keys()].filter((k) => k !== g.q?.key);
   const line: Line = { id: g.nextId++, text: '', kind: 'noise', y: g.height };
   if (g.level >= 1 && keys.length > 2 && r < 0.2) {
@@ -206,20 +248,20 @@ function ask(g: Game): Q | null {
   const span = g.height - top;
   const live = [...g.truth.entries()].filter(([, t]) => {
     const l = g.lines.find((x) => x.id === t.lineId);
-    return l && (l.pinned ? Math.random() < 0.35 : l.y > top + span * 0.12 && l.y < top + span * 0.7);
+    return l && (l.pinned ? qrnd() < 0.35 : l.y > top + span * 0.12 && l.y < top + span * 0.7);
   });
   if (!live.length) return null;
   // prefer facts that have been updated or attacked: they're the interesting ones
-  live.sort((a, b) => b[1].history.length + (g.fakes.get(b[0])?.length ?? 0) - (a[1].history.length + (g.fakes.get(a[0])?.length ?? 0)) || Math.random() - 0.5);
-  const [key, t] = Math.random() < 0.7 ? live[0] : pick(live);
+  live.sort((a, b) => b[1].history.length + (g.fakes.get(b[0])?.length ?? 0) - (a[1].history.length + (g.fakes.get(a[0])?.length ?? 0)) || qrnd() - 0.5);
+  const [key, t] = qrnd() < 0.7 ? live[0] : pick(live, qrnd);
   const wrong = new Set<string>([...t.history, ...(g.fakes.get(key) ?? [])].filter((v) => v !== t.value));
   // then other values of the same kind that were in the stream, then anything plausible
   for (const [, o] of g.truth) if (o.kind.id === t.kind.id && o.value !== t.value) wrong.add(o.value);
   while (wrong.size < 3) {
-    const v = valueFor(t.kind);
+    const v = t.kind.id === 'code' ? String(1000 + Math.floor(qrnd() * 9000)) : pick(t.kind.pool, qrnd);
     if (v !== t.value) wrong.add(v);
   }
-  const options = shuffle([t.value, ...shuffle([...wrong]).slice(0, 3)]);
+  const options = mix([t.value, ...mix([...wrong], qrnd).slice(0, 3)], qrnd);
   return { key, prompt: t.kind.ask(t.who), options, answer: t.value, lineId: t.lineId, at: performance.now() };
 }
 
@@ -240,6 +282,8 @@ export function ContextWindow() {
   const [best, setBest] = useState(0);
   const [record, setRecord] = useState(false);
   const [muted, setMute] = useState(false);
+  const [daily, setDaily] = useState<Daily | null>(null);
+  const [copied, setCopied] = useState(false);
   const [picked, setPicked] = useState<{ v: string; good: boolean } | null>(null);
   const game = useRef<Game>(fresh());
   const board = useRef<HTMLElement>(null);
@@ -248,15 +292,22 @@ export function ContextWindow() {
      
     setBest(getBest(ID));
     setMute(isMuted());
+    const d = getProgress<Daily>(ID);
+    setDaily(d && d.day === today() ? d : null);
     return setBarColours({ bg: '#14110c', ink: '#f4ead5', soft: 'rgba(244,234,213,0.08)', accent: '#ffb547', accentInk: '#1e1405' });
   }, []);
 
   const snap = () => setView({ ...game.current, lines: game.current.lines.map((l) => ({ ...l })) });
 
-  const start = () => {
+  const start = (isDaily = false) => {
+    const seed = hashOf(`context-window:${today()}`);
+    rnd = isDaily ? seeded(seed) : Math.random;
+    qrnd = isDaily ? seeded(seed ^ 0x9e3779b9) : Math.random;
+    setCopied(false);
     const narrow = window.innerWidth < 760;
     const cap = narrow ? Math.max(0.7, Math.min(1, (window.innerHeight - 430) / 420)) : Math.max(0.9, Math.min(1.3, (window.innerHeight - 230) / 420));
     game.current = fresh(cap);
+    game.current.daily = isDaily;
     // start with the lower half already streaming, so there's something to read at once
     const g0 = game.current;
     for (let k = 4; k >= 1; k--) {
@@ -276,14 +327,30 @@ export function ContextWindow() {
     const r = saveBest(ID, g.score);
     setBest(r.best);
     setRecord(r.record);
+    // the first daily of the day is the one that counts
+    if (g.daily && !daily) {
+      const d: Daily = { day: today(), score: g.score, log: g.log, right: g.right };
+      saveProgress(ID, d);
+      setDaily(d);
+    }
     setPhase('over');
     sfx('boom');
+  };
+
+  const share = async (d: Daily) => {
+    try {
+      await navigator.clipboard.writeText(shareText(d));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
   };
 
   const lose = (why: string) => {
     const g = game.current;
     g.lives--;
     g.streak = 0;
+    g.log.push('🟥');
     g.pop = { text: why, t: 1.3, good: false };
     const l = g.lines.find((x) => x.id === g.q?.lineId);
     if (l) Object.assign(l, { flash: 'bad', flashT: 1 });
@@ -303,6 +370,7 @@ export function ContextWindow() {
       const mult = Math.min(3, 1 + g.streak * 0.25);
       const pts = Math.round((100 + Math.max(0, 120 - secs * 22)) * mult);
       g.score += pts;
+      g.log.push(secs < 2.5 ? '🟩' : '🟨');
       g.streak++;
       g.bestStreak = Math.max(g.bestStreak, g.streak);
       g.right++;
@@ -455,9 +523,27 @@ export function ContextWindow() {
               <li>Answer each question before its fact is evicted. Faster is worth more.</li>
               <li>Then facts get updated, injections start lying, and the window shrinks.</li>
             </ol>
-            <button type="button" className={s.go} onClick={start}>
-              Start reading
+            {daily ? (
+              <div className={s.daily}>
+                <small>Today&rsquo;s daily · #{dailyNo(daily.day)}</small>
+                <b>
+                  {daily.score.toLocaleString()} · {rankFor(daily.score)}
+                </b>
+                <span className={s.log}>{daily.log.join('') || '·'}</span>
+                <button type="button" className={s.again} onClick={() => share(daily)}>
+                  {copied ? 'Copied ✓' : 'Copy your result'}
+                </button>
+                <p className={s.small}>A new daily tomorrow. Replays today don&rsquo;t change your score.</p>
+              </div>
+            ) : (
+              <button type="button" className={s.go} onClick={() => start(true)}>
+                Play today&rsquo;s daily · #{dailyNo(today())}
+              </button>
+            )}
+            <button type="button" className={daily ? s.go : s.again} onClick={() => start(false)}>
+              {daily ? 'Endless mode' : 'Endless mode instead'}
             </button>
+            {!daily && <p className={s.small}>The daily is the same stream of facts for everyone today. Your first run counts.</p>}
             {best > 0 && <p className={s.small}>Your best: {best.toLocaleString()}</p>}
           </section>
         )}
@@ -567,8 +653,17 @@ export function ContextWindow() {
             <p className={s.sum}>
               {g.right} answered · best streak {g.bestStreak} · window down to {SIZES[g.level][0].toLocaleString()} tokens
             </p>
-            <button type="button" className={s.go} onClick={start}>
-              Read again
+            {g.daily && daily && (
+              <div className={s.daily}>
+                <small>Daily #{dailyNo(daily.day)}{daily.score !== g.score ? ' · your first run counts' : ''}</small>
+                <span className={s.log}>{daily.log.join('') || '·'}</span>
+                <button type="button" className={s.again} onClick={() => share(daily)}>
+                  {copied ? 'Copied ✓' : 'Copy your result'}
+                </button>
+              </div>
+            )}
+            <button type="button" className={s.go} onClick={() => start(g.daily)}>
+              {g.daily ? 'Replay the daily' : 'Read again'}
             </button>
           </section>
         )}
