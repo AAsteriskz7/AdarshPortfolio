@@ -16,6 +16,7 @@ import { FocusPull } from './games/FocusPull';
 import { HallucinationHunt } from './games/HallucinationHunt';
 import { JailbreakInvaders } from './games/JailbreakInvaders';
 import { JobPacker } from './games/JobPacker';
+import { LostPacketGame } from './games/LostPacketGame';
 import { LatencyBudget } from './games/LatencyBudget';
 import { MarketMinute } from './games/MarketMinute';
 import { Pathfinder } from './games/Pathfinder';
@@ -46,6 +47,7 @@ const PLAY: Record<string, () => React.ReactNode> = {
   'pathfinder': () => <Pathfinder />,
   'context-window': () => <ContextWindow />,
   'outsort': () => <Outsort />,
+  'lost-packet': () => <LostPacketGame />,
 };
 
 const SMALL = '(max-width: 700px)';
@@ -61,7 +63,7 @@ export function GameScreen({ id }: { id: string }) {
   const [anyway, setAnyway] = useState(false);
 
   if (game?.desktopOnly && small && !anyway) {
-    const phoneFriendly = GAMES.filter((g) => g.status === 'live' && !g.desktopOnly);
+    const phoneFriendly = GAMES.filter((g) => g.status === 'live' && !g.desktopOnly && !g.hidden);
     return (
       <div className={s.gate}>
         <div className={s.card}>

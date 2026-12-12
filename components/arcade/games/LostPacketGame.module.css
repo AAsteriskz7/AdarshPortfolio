@@ -1,0 +1,37 @@
+.room {
+  min-height: 100vh;
+  padding: 92px clamp(12px, 3vw, 40px) 56px;
+  background: #05080d;
+  color: #e8eef8;
+  font: 16px/1.5 var(--font-geist-sans), system-ui, sans-serif;
+}
+.room > * {
+  max-width: 1240px;
+  margin-right: auto;
+  margin-left: auto;
+}
+.top {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  margin-bottom: 8px;
+}
+.back {
+  color: #7b8aa3;
+  font: 600 14px var(--font-geist-mono), monospace;
+  text-decoration: none;
+}
+.title {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 36px);
+}
+.title span {
+  color: #ffd166;
+  font: 700 13px var(--font-geist-mono), monospace;
+  vertical-align: middle;
+}
+.lede {
+  margin-top: 0;
+  margin-bottom: 18px;
+  color: #b8c4d6;
+}

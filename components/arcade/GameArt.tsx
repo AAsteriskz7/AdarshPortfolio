@@ -14,6 +14,17 @@ export function GameArt({ id, className }: { id: string; className?: string }) {
 }
 
 const ART: Record<string, React.ReactNode> = {
+  'lost-packet': (
+    <>
+      <path d="M8 78 H152" />
+      {[34, 82, 120].map((x, i) => (
+        <rect key={x} x={x} y={78 - [18, 28, 14][i]} width="10" height={[18, 28, 14][i]} fill={B} stroke="none" />
+      ))}
+      <path d="M20 70 Q48 22 76 46" stroke={A} strokeWidth="2" strokeDasharray="3 4" />
+      <rect x="70" y="38" width="16" height="11" rx="2" fill={A} stroke="none" />
+      <text x="140" y="24" fill="currentColor" stroke="none" fontSize="10" fontWeight="700" textAnchor="end" fontFamily="monospace">★ 200</text>
+    </>
+  ),
   pathfinder: (
     <>
       {[30, 62, 94, 126].map((x, i) => (

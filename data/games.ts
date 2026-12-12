@@ -21,9 +21,12 @@ export interface Game {
   /** built for a laptop: on a phone it opens to a note first (you can still play) */
   desktopOnly?: boolean;
   status: 'soon' | 'live';
+  /** kept out of the arcade's list until it's unlocked (Lost Packet: reach 200 on the 404 page) */
+  hidden?: boolean;
 }
 
 export const GAMES: Game[] = [
+  { id: 'lost-packet', title: 'Lost Packet', tagline: 'The 404 page’s runner: get a lost request 200 hops home. A secret, unlocked by finishing it.', category: 'classics', hidden: true, status: 'live' },
   { id: 'outsort', title: 'Outsort', tagline: 'Race a sorting algorithm with your own hands. Bubble sort first, heapsort last.', category: 'classics', status: 'live' },
   { id: 'pathfinder', title: 'Pathfinder', tagline: 'You build the maze, a pathfinding bot solves it. Make its route as long as you can.', category: 'classics', status: 'live' },
   { id: 'sandbox-breakout', title: 'Sandbox Breakout', tagline: 'Tower defense against an AI that learns your guardrails.', category: 'ai', endless: true, desktopOnly: true, status: 'live' },

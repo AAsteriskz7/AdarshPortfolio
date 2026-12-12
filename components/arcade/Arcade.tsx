@@ -14,6 +14,19 @@ import s from './Arcade.module.css';
 const WORLD_COLOURS: Record<GameCategory, string> = { ai: '#7048e8', markets: '#2f9e6b', product: '#e2483d', photo: '#d9480f', classics: '#3b5bdb' };
 
 /** the visitor's best score for a game, saved in their browser by each game once games exist */
+/** hidden games the visitor has unlocked (only Lost Packet so far: reach 200 on the 404 page) */
+function useUnlocked() {
+  const [ids, setIds] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem('arcade-progress') ?? '{}');
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (p?.['lost-packet']?.unlocked) setIds(['lost-packet']);
+    } catch {}
+  }, []);
+  return ids;
+}
+
 function useBests() {
   const [bests, setBests] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -140,8 +153,10 @@ function Hero({ className }: { className: string }) {
 export function Arcade() {
   const [cat, setCat] = useState<GameCategory | 'all'>('all');
   const bests = useBests();
+  const unlocked = useUnlocked();
+  const games = GAMES.filter((g) => !g.hidden || unlocked.includes(g.id));
   const cats = CATEGORIES.filter((c) => cat === 'all' || c.id === cat);
-  const cleared = GAMES.filter((g) => bests[g.id]).length;
+  const cleared = games.filter((g) => bests[g.id]).length;
   return (
     <main className={`${s.pix} ${pixel.variable}`}>
       <div className={s.clouds} aria-hidden>
@@ -163,7 +178,7 @@ export function Arcade() {
 
       <div className={`${s.hud} ${s.pixFont}`}>
         <span>Player<b>Adarsh</b></span>
-        <span>Cleared<b>{String(cleared).padStart(2, '0')}/{GAMES.length}</b></span>
+        <span>Cleared<b>{String(cleared).padStart(2, '0')}/{games.length}</b></span>
         <span>Worlds<b>{CATEGORIES.length}</b></span>
         <span>Coins<b>Free</b></span>
       </div>
@@ -192,7 +207,7 @@ export function Arcade() {
               <p>{c.blurb}</p>
             </div>
             <div className={s.levels}>
-              {GAMES.filter((g) => g.category === c.id).map((g, i) => (
+              {games.filter((g) => g.category === c.id).map((g, i) => (
                 <article key={g.id} className={`${s.lvl} ${s.pixBox}`} data-live={g.status === 'live' ? '' : undefined} style={{ ['--w' as string]: WORLD_COLOURS[g.category] }}>
                   <div className={`${s.lvlTop} ${s.pixFont}`}>
                     <span>
@@ -227,7 +242,7 @@ export function Arcade() {
       <section className={`${s.pixScores} ${s.pixBox}`}>
         <h2 className={s.pixFont}>High scores</h2>
         <ol>
-          {GAMES.map((g, i) => (
+          {games.map((g, i) => (
             <li key={g.id}>
               <span>{i + 1}.</span>
               <span>{g.title}</span>
