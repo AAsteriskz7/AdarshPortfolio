@@ -11,7 +11,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Caveat } from 'next/font/google';
 import {
   BUGS,
   CAST,
@@ -36,8 +35,6 @@ import {
 } from '@/data/arcade/sprint';
 import { bringIntoView, getBest, saveBest, setBarColours, shuffle } from '@/lib/arcade';
 import s from './SprintPlanner.module.css';
-
-const hand = Caveat({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-hand' });
 
 const ID = 'sprint-planner';
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
@@ -471,7 +468,7 @@ export function SprintPlanner() {
   const sprintTickets: { ticket: Ticket; status: Job['status']; cut?: boolean }[] = phase === 'run' && run ? run.jobs : picked.map((t) => ({ ticket: t, status: 'todo' }));
 
   return (
-    <div className={`${s.room} ${hand.variable}`}>
+    <div className={s.room}>
       <div className={s.top}>
         <Link href="/arcade" className={s.back}>
           ← Arcade

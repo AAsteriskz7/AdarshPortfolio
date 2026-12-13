@@ -9,7 +9,7 @@
   --soft: #5b6573;
   --red: #dc2626;
   --green: #15803d;
-  --hand: var(--font-hand), 'Comic Sans MS', cursive;
+  --hand: var(--font-caveat), 'Comic Sans MS', cursive;
   min-height: 100vh;
   padding: 84px clamp(10px, 3vw, 40px) 90px;
   background:
