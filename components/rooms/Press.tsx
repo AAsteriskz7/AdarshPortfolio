@@ -93,19 +93,6 @@ export function Press({ latest, posts }: { latest: Latest[]; posts: Post[] }) {
           );
         });
 
-        // Pull-quote number counts up
-        const n = { v: 0 };
-        gsap.to(n, {
-          v: 92,
-          duration: 1.6,
-          ease: 'power3.out',
-          scrollTrigger: { trigger: '[data-count]', start: 'top 80%' },
-          onUpdate: () => {
-            const el = root.current?.querySelector('[data-count]');
-            if (el) el.textContent = `${Math.round(n.v)}%`;
-          },
-        });
-
         gsap.from('[data-brief]', {
           opacity: 0,
           y: 30,
@@ -278,8 +265,8 @@ export function Press({ latest, posts }: { latest: Latest[]; posts: Post[] }) {
 
 const mon = (iso: string) => (iso ? `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '');
 const DESK_INFO = [
-  { id: 'substack', name: 'Substack', angle: 'The who & the safeties', about: 'Personal essays on balancing Georgia Tech with building companies, and deep dives into AI safety.', url: 'https://substack.com/@aasteriskz' },
-  { id: 'medium', name: 'Medium', angle: 'The what & the strategy', about: 'Product strategy, where tech is heading, and what building an early startup really takes.', url: 'https://medium.com/@aasteriskz' },
+  { id: 'substack', name: 'Substack', angle: 'Founder’s diary & AI safety', about: 'Personal essays on balancing Georgia Tech with building startups, and deep dives into AI safety, alignment and policy.', url: 'https://substack.com/@aasteriskz' },
+  { id: 'medium', name: 'Medium', angle: 'The what & the strategy', about: 'Product strategy, tech, fintech and security trends, and what running an early startup as CPO really takes.', url: 'https://medium.com/@aasteriskz' },
   { id: 'hashnode', name: 'Hashnode', angle: 'The how', about: 'Engineering deep dives: system design, architecture and code-heavy walkthroughs.', url: 'https://aasteriskz.hashnode.dev/' },
   { id: 'devto', name: 'dev.to', angle: 'The quick fix', about: 'Short, tactical posts: quick fixes, today-I-learned notes and handy snippets.', url: 'https://dev.to/aasteriskz' },
 ];

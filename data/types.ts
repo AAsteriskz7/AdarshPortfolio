@@ -111,17 +111,6 @@ export interface Skill {
   level: 'core' | 'strong' | 'working';
 }
 
-export interface Writing {
-  id: string;
-  title: string;
-  platform: 'substack' | 'hashnode' | 'medium' | 'devto';
-  url: string;
-  date: YearMonth;
-  excerpt: string;
-  lenses: Lens[];
-  readingMinutes?: number;
-}
-
 export interface Profile {
   name: string;
   location: string;

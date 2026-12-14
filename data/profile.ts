@@ -20,7 +20,6 @@ import type {
   Profile,
   Project,
   Skill,
-  Writing,
 } from './types';
 
 const b = (label: string, text: string, lenses?: Lens[]): Bullet => ({ label, text, lenses });
@@ -1487,29 +1486,4 @@ export const skills: Skill[] = [
   { name: 'Figma', group: 'design', lenses: ['product', 'visual'], level: 'strong' },
   { name: 'Canva / Pixlr', group: 'design', lenses: ['visual'], level: 'working' },
   { name: 'Onshape (3D CAD)', group: 'design', lenses: ['visual'], level: 'working' },
-];
-
-/* ------------------------------------------------------------------ */
-/* Writing                                                             */
-/* ------------------------------------------------------------------ */
-
-export const writing: Writing[] = [
-  {
-    id: 'era-of-chatbots-is-over',
-    title: 'The Era of Chatbots is Over: Why AI is Now a Cybersecurity Problem',
-    platform: 'substack',
-    url: 'https://aasteriskz.substack.com/p/the-era-of-chatbots-is-over-why-ai',
-    date: '2026-07',
-    excerpt: 'Stepping back from building to look at AI alignment as an engineering and security problem.',
-    lenses: ['safety'],
-  },
-  {
-    id: 'ghost-in-the-machine',
-    title: 'The Ghost in the Machine: What “Model Weights” Actually Are (And Why They Matter)',
-    platform: 'substack',
-    url: 'https://aasteriskz.substack.com/p/the-ghost-in-the-machine-what-model',
-    date: '2026-07',
-    excerpt: 'What model weights are, in plain terms, and why keeping them secure matters.',
-    lenses: ['safety'],
-  },
 ];
