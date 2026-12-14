@@ -152,6 +152,8 @@ interface Game {
   right: number;
   level: number;
   height: number;
+  /** px the stream still has to scroll up after the window shrank */
+  squeeze: number;
   /** scales the window to the screen */
   cap: number;
   /** pinned line ids, oldest first */
@@ -181,6 +183,7 @@ function fresh(cap = 1): Game {
     right: 0,
     level: 0,
     height: Math.round(SIZES[0][1] * cap),
+    squeeze: 0,
     cap,
     pins: [],
     left: 0,
@@ -383,7 +386,10 @@ export function ContextWindow() {
       g.wait = 0.7;
       if (g.right % PER_LEVEL === 0 && g.level < SIZES.length - 1) {
         g.level++;
-        g.height = Math.round(SIZES[g.level][1] * g.cap);
+        const h = Math.round(SIZES[g.level][1] * g.cap);
+        // the whole stream scrolls up together, so the oldest lines get evicted and the spacing holds
+        g.squeeze += Math.max(0, g.height - h);
+        g.height = h;
         const tw = [, 'Facts can be updated now. Answer with the latest.', 'Watch for prompt injections. They lie.'][g.level];
         g.banner = { text: `Context cut to ${SIZES[g.level][0].toLocaleString()} tokens.${tw ? ` ${tw}` : ''}`, t: 3.4 };
         sfx('power');
@@ -410,13 +416,13 @@ export function ContextWindow() {
       last = now;
       const v = speedOf(g);
       const top = shelf(g);
+      const extra = Math.min(g.squeeze, 220 * dt);
+      g.squeeze -= extra;
       for (const l of g.lines) {
-        if (!l.pinned) l.y -= v * dt;
+        if (!l.pinned) l.y -= v * dt + extra;
         if (l.flashT) l.flashT = Math.max(0, l.flashT - dt);
       }
       g.lines = g.lines.filter((l) => l.pinned || l.y > top - SLOT);
-      // lines past the bottom of a window that just shrank move up with it
-      for (const l of g.lines) if (!l.pinned && l.y > g.height) l.y = Math.max(g.height, l.y - 200 * dt);
       const lowest = g.lines.reduce((m, l) => (l.pinned ? m : Math.max(m, l.y)), -Infinity);
       if (lowest <= g.height - SLOT) spawn(g);
       // the question's fact left the window
@@ -425,7 +431,7 @@ export function ContextWindow() {
         // a pinned fact can't be evicted, so its question runs on a plain clock instead
         g.left = !l ? 0 : l.pinned ? PIN_SECS - (now - g.q.at) / 1000 : (l.y - top + SLOT * 0.4) / v;
         if (!l || g.left <= 0) lose(l?.pinned ? 'Too slow, even with the pin.' : 'Out of context: that fact was evicted.');
-      } else if ((g.wait -= dt) <= 0) {
+      } else if ((g.wait -= dt) <= 0 && g.squeeze <= 0) {
         g.q = ask(g);
         if (g.q) sfx('click', 1.3);
         else g.wait = 0.3;
