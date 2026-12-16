@@ -1,0 +1,324 @@
+'use client';
+
+/* The resume, tailored live. One master list of everything (data/profile.ts); each track keeps
+   the entries and bullets tagged for it, the way Adarsh tailors his master resume for a role.
+   Switching tracks animates the cut: lines that stay slide into place, lines that go fade out,
+   lines that come in are marked. Every track has its own PDF in public/resume/. */
+
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import gsap from 'gsap';
+import { Flip } from 'gsap/Flip';
+import { education, experience, profile, projects, skills } from '@/data/profile';
+import type { Bullet, Lens, Skill } from '@/data/types';
+import { byRecency, byTier, formatMonth } from '@/lib/content';
+import { cmu } from '@/app/fonts';
+import s from './Resume.module.css';
+
+gsap.registerPlugin(Flip);
+
+type Track = 'swe' | 'safety' | 'product' | 'all';
+const TRACKS: { id: Track; name: string; short: string; pdf?: string; about: string }[] = [
+  { id: 'swe', name: 'Engineering', short: 'Engineering', pdf: '/resume/swe.pdf', about: 'Full-stack products, systems and applied ML.' },
+  { id: 'safety', name: 'AI Safety', short: 'AI Safety', pdf: '/resume/safety.pdf', about: 'Red-teaming, evals, oversight and policy.' },
+  { id: 'product', name: 'Product', short: 'Product', pdf: '/resume/pm.pdf', about: 'Founding, research and shipping to users.' },
+  { id: 'all', name: 'Master', short: 'Master', about: 'Everything, before any cutting. Too long to send, which is why it gets tailored.' },
+];
+
+const MAX_ROLES = 4;
+const MAX_PROJECTS = 3;
+const MAX_BULLETS = 3;
+const MAX_PROJECT_BULLETS = 2;
+
+/* ---------- the master: everything that can ever appear ---------- */
+
+const ROLES = byRecency(experience.filter((e) => e.tier <= 2));
+const PROJECTS = byTier(projects.filter((p) => p.tier <= 2));
+// the printed resume's skill lines
+const SKILL_GROUPS: { id: Skill['group'][]; name: string }[] = [
+  { id: ['language'], name: 'Languages' },
+  { id: ['frontend'], name: 'Frontend & Mobile' },
+  { id: ['backend', 'data'], name: 'Backend & Databases' },
+  { id: ['ai'], name: 'AI & ML' },
+  { id: ['devops'], name: 'DevOps & Systems' },
+  { id: ['product', 'design'], name: 'Product & Design' },
+];
+// the header line, as printed
+const EMAIL = 'adarsh@gatech.edu';
+const PAGE_W = 816; // US Letter at 96 px per inch
+
+const tagged = (b: Bullet, t: Track) => t === 'all' || !b.lenses || b.lenses.includes(t as Lens);
+/** the bullets a track keeps: tagged ones first, capped; never empty */
+function keepBullets(bullets: Bullet[], t: Track, max: number): Set<Bullet> {
+  if (t === 'all') return new Set(bullets);
+  const picked = bullets.filter((b) => tagged(b, t));
+  return new Set((picked.length ? picked : bullets).slice(0, max));
+}
+
+/** what a track keeps, as sets of ids */
+function cut(t: Track) {
+  const roles = t === 'all' ? ROLES : [...ROLES].filter((e) => e.lenses.includes(t)).sort((a, b) => a.tier - b.tier).slice(0, MAX_ROLES);
+  const projs = t === 'all' ? PROJECTS : PROJECTS.filter((p) => p.lenses.includes(t)).slice(0, MAX_PROJECTS);
+  const bullets = new Set<Bullet>();
+  for (const e of roles) keepBullets(e.bullets, t, MAX_BULLETS).forEach((b) => bullets.add(b));
+  for (const p of projs) keepBullets(p.bullets, t, MAX_PROJECT_BULLETS).forEach((b) => bullets.add(b));
+  const skillSet = new Set(skills.filter((k) => t === 'all' || (k.lenses.includes(t) && k.level !== 'working')).map((k) => k.name));
+  return { roles: new Set(roles.map((e) => e.id)), projects: new Set(projs.map((p) => p.id)), bullets, skills: skillSet };
+}
+
+const CUTS = Object.fromEntries(TRACKS.map((t) => [t.id, cut(t.id)])) as Record<Track, ReturnType<typeof cut>>;
+const TOTAL = CUTS.all.bullets.size;
+
+const span = (a: string, b: string) => (a === b ? a : `${a} – ${b}`);
+const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+const GITHUB = profile.socials.find((x) => x.label === 'GitHub')!.url;
+const LINKEDIN = profile.socials.find((x) => x.label === 'LinkedIn')!.url;
+const DEGREE = `${education.degree.replace(/^B\.S\. /, 'Bachelor of Science in ')}${education.minor ? `; Minor in ${education.minor}` : ''}${
+  education.concentrations?.length ? ` | ${education.concentrations.map((c) => c.replace('Artificial Intelligence', 'AI')).join(' & ')}` : ''
+}${education.gpa ? ` (GPA: ${education.gpa}/4.0)` : ''}`;
+
+function readTrack(): Track {
+  const q = new URLSearchParams(window.location.search);
+  const v = q.get('track') ?? q.get('lens');
+  return v === 'swe' || v === 'safety' || v === 'product' || v === 'all' ? v : 'swe';
+}
+
+export function Resume() {
+  // the track shown, and the one before it (to mark what came in)
+  const [{ track, from }, setView] = useState<{ track: Track; from: Track }>({ track: 'swe', from: 'swe' });
+  const sheet = useRef<HTMLDivElement>(null);
+  const flip = useRef<Flip.FlipState | null>(null);
+  const tall = useRef(0);
+  const desk = useRef<HTMLElement>(null);
+  const [k, setK] = useState(1);
+
+  // the page is a real 8.5in sheet, scaled to fit the desk
+  useEffect(() => {
+    const el = desk.current;
+    if (!el) return;
+    const fit = () => setK(Math.min(1.35, el.clientWidth / PAGE_W));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const [pageH, setPageH] = useState(1056);
+  useEffect(() => {
+    const el = sheet.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setPageH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setView((v) => ({ ...v, track: readTrack(), from: readTrack() }));
+  }, []);
+
+  const pick = (t: Track) => {
+    if (t === track) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (sheet.current && !reduce) {
+      flip.current = Flip.getState(sheet.current.querySelectorAll('[data-flip]'));
+      tall.current = sheet.current.offsetHeight;
+    }
+    setView({ track: t, from: track });
+    const url = new URL(window.location.href);
+    url.searchParams.delete('lens');
+    url.searchParams.set('track', t);
+    window.history.replaceState(null, '', url);
+  };
+
+  // after the cut renders, animate from where everything was
+  useLayoutEffect(() => {
+    const state = flip.current;
+    if (!state) return;
+    flip.current = null;
+    // lines move out of the flow while they animate, so the paper's height is animated by hand
+    const paper = sheet.current!;
+    gsap.fromTo(paper, { height: tall.current }, { height: paper.offsetHeight, duration: 0.7, ease: 'power3.inOut', clearProps: 'height' });
+    Flip.from(state, {
+      duration: 0.7,
+      ease: 'power3.inOut',
+      nested: true,
+      absolute: true,
+      onEnter: (els) =>
+        gsap.fromTo(els, { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.55, delay: 0.25, stagger: 0.025, ease: 'power2.out' }),
+      onLeave: (els) => gsap.to(els, { opacity: 0, x: 14, duration: 0.35, stagger: 0.01, ease: 'power2.in' }),
+    });
+    // mark what came in, briefly
+    sheet.current?.querySelectorAll('[data-new]').forEach((el) => {
+      el.classList.remove(s.fresh);
+      void (el as HTMLElement).offsetWidth;
+      el.classList.add(s.fresh);
+    });
+  }, [track]);
+
+  const now = CUTS[track];
+  const was = CUTS[from];
+  const info = TRACKS.find((t) => t.id === track)!;
+  const kept = now.bullets.size;
+  const isNew = (has: boolean, had: boolean) => (has && !had && from !== track ? '' : undefined);
+
+  return (
+    <div className={`${s.room} ${cmu.variable}`} data-track={track}>
+      <aside className={s.rail}>
+        <p className={s.kicker}>Resume</p>
+        <h1 className={s.title}>Tailored live.</h1>
+        <p className={s.lede}>One master list of everything I’ve done. Pick a track and watch it get cut down to one page, the way I tailor it for a role.</p>
+
+        <div className={s.tracks} role="radiogroup" aria-label="Track">
+          {TRACKS.map((t) => (
+            <button key={t.id} type="button" role="radio" aria-checked={t.id === track} className={s.track} data-id={t.id} onClick={() => pick(t.id)}>
+              <span className={s.dot} aria-hidden />
+              <span className={s.trackName}>{t.name}</span>
+              <span className={s.trackCount}>{CUTS[t.id].bullets.size}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className={s.meter} aria-live="polite">
+          <div className={s.meterBar}>
+            <span style={{ width: `${(kept / TOTAL) * 100}%` }} />
+          </div>
+          <p>
+            {track === 'all' ? (
+              <>All {TOTAL} lines, nothing cut.</>
+            ) : (
+              <>
+                Kept <b>{kept}</b> of {TOTAL} lines for {info.name}.
+              </>
+            )}
+          </p>
+          <p className={s.about}>{info.about}</p>
+        </div>
+
+        {info.pdf ? (
+          <a className={s.download} href={info.pdf} download={`Adarsh_Setty_Resume_${info.short.replace(/\s/g, '_')}.pdf`}>
+            Download the {info.name} PDF <span aria-hidden>↓</span>
+          </a>
+        ) : (
+          <p className={s.noPdf}>The master isn’t sent anywhere, so it has no PDF. Pick a track to download one.</p>
+        )}
+        <Link href="/#contact" className={s.ask}>
+          Want one for a specific role? Send a note <span aria-hidden>→</span>
+        </Link>
+      </aside>
+
+      <main ref={desk} className={s.desk}>
+        <div className={s.frame} style={{ height: pageH * k }}>
+          <article ref={sheet} className={s.page} style={{ width: PAGE_W, transform: `scale(${k})` }} aria-label={`${info.name} resume`}>
+            <header className={s.head}>
+              <div className={s.row}>
+                <a href={profile.site} className={s.name}>
+                  {profile.name}
+                </a>
+                <span>
+                  Email: <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
+                </span>
+              </div>
+              <div className={s.row}>
+                <span>
+                  <a href={profile.site}>{bare(profile.site)}</a> | <a href={GITHUB}>{bare(GITHUB)}</a>
+                </span>
+                <a href={LINKEDIN}>{bare(LINKEDIN)}</a>
+              </div>
+            </header>
+
+            <h3 className={s.section}>Education</h3>
+            <ul className={s.entries}>
+              <li className={s.entry}>
+                <div className={s.row}>
+                  <b>{education.school}</b>
+                  <span>{education.location}</span>
+                </div>
+                <div className={`${s.row} ${s.sub}`}>
+                  <i>{DEGREE}</i>
+                  <i>{formatMonth(education.graduation)}</i>
+                </div>
+                <ul className={s.items}>
+                  <li>
+                    <b>Relevant Coursework</b>: {education.coursework.join(', ')}
+                  </li>
+                </ul>
+              </li>
+            </ul>
+
+            <h3 className={s.section}>Experience</h3>
+            <ul className={s.entries}>
+              {ROLES.map((e) => {
+                const on = now.roles.has(e.id);
+                return (
+                  <li key={e.id} className={s.entry} data-flip={`role-${e.id}`} hidden={!on} data-new={isNew(on, was.roles.has(e.id))}>
+                    <div className={s.row}>
+                      <b>{e.org}</b>
+                      <span>{e.location}</span>
+                    </div>
+                    <div className={`${s.row} ${s.sub}`}>
+                      <i>{e.role}</i>
+                      <i>{span(formatMonth(e.start), formatMonth(e.end))}</i>
+                    </div>
+                    <ul className={s.items}>
+                      {e.bullets.map((b) => {
+                        const has = now.bullets.has(b);
+                        return (
+                          <li key={b.label} data-flip={`b-${e.id}-${b.label}`} hidden={!has} data-new={on ? isNew(has, was.bullets.has(b)) : undefined}>
+                            <b>{b.label}</b>: {b.text}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <h3 className={s.section}>Projects</h3>
+            <ul className={s.entries}>
+              {PROJECTS.map((p) => {
+                const on = now.projects.has(p.id);
+                return (
+                  <li key={p.id} className={`${s.entry} ${s.project}`} data-flip={`proj-${p.id}`} hidden={!on} data-new={isNew(on, was.projects.has(p.id))}>
+                    <div className={s.row}>
+                      <span>
+                        <b>{p.title}</b> | <i className={s.small}>{p.stack.join(', ')}</i>
+                      </span>
+                      <span>{p.date ? formatMonth(p.date) : ''}</span>
+                    </div>
+                    <ul className={s.items}>
+                      {p.bullets.length ? (
+                        p.bullets.map((b) => {
+                          const has = now.bullets.has(b);
+                          return (
+                            <li key={b.label} data-flip={`b-${p.id}-${b.label}`} hidden={!has} data-new={on ? isNew(has, was.bullets.has(b)) : undefined}>
+                              <b>{b.label}</b>: {b.text}
+                            </li>
+                          );
+                        })
+                      ) : (
+                        <li>{p.summary}</li>
+                      )}
+                    </ul>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <h3 className={s.section}>Skills</h3>
+            <div className={s.skills}>
+              {SKILL_GROUPS.map((g) => {
+                const list = skills.filter((x) => g.id.includes(x.group) && now.skills.has(x.name)).map((x) => x.name);
+                return (
+                  <p key={g.name} data-flip={`sg-${g.name}`} hidden={!list.length}>
+                    <b>{g.name}</b>: {list.join(', ')}
+                  </p>
+                );
+              })}
+            </div>
+          </article>
+        </div>
+      </main>
+    </div>
+  );
+}

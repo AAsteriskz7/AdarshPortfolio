@@ -25,6 +25,7 @@ function toneFor(path: string, mode: string) {
   if (path.startsWith('/photography')) return 'darkroom';
   if (path.startsWith('/archive')) return 'lost'; // the record crate is dark: the bar's dark defaults
   if (path.startsWith('/work')) return 'blueprint';
+  if (path.startsWith('/resume')) return 'sheet';
   if (path.startsWith('/arcade/')) return 'game'; // each game sets its own colours
   if (path.startsWith('/arcade')) return 'arcade';
   return 'lost'; // any other address is the 404 page, which is dark: the bar's own dark defaults

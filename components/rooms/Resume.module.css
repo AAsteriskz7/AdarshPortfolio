@@ -1,0 +1,333 @@
+/* Resume: a sheet of paper on a desk, with the tailoring controls in the left margin.
+   The sheet borrows the printed resume's look (serif, small caps headings, ruled sections). */
+
+.room {
+  --desk: #d9d4c7;
+  --paper: #fffdf8;
+  --ink: #1a1a1f;
+  --muted: #5d5a54;
+  --rule: #1a1a1f;
+  --accent: #3b5bdb;
+  --accent-soft: rgba(59, 91, 219, 0.12);
+
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 64px);
+  min-height: 100vh;
+  padding: 104px clamp(16px, 4vw, 64px) 96px;
+  background: var(--desk);
+  color: var(--ink);
+  font-family: var(--font-hanken), system-ui, sans-serif;
+}
+.room[data-track='safety'] {
+  --accent: #7b3fd1;
+  --accent-soft: rgba(123, 63, 209, 0.12);
+}
+.room[data-track='product'] {
+  --accent: #1f8a5b;
+  --accent-soft: rgba(31, 138, 91, 0.14);
+}
+.room[data-track='all'] {
+  --accent: #1a1a1f;
+  --accent-soft: rgba(26, 26, 31, 0.08);
+}
+
+/* ---------- the margin: controls ---------- */
+
+.rail {
+  position: sticky;
+  top: 96px;
+  align-self: start;
+  display: grid;
+  gap: 22px;
+}
+.kicker {
+  font: 600 13px/1 var(--font-geist-mono), monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  transition: color 0.4s;
+}
+.title {
+  font: 400 clamp(48px, 5vw, 76px) / 0.95 var(--font-serif), Georgia, serif;
+  letter-spacing: -0.01em;
+}
+.lede {
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.tracks {
+  display: grid;
+  gap: 6px;
+}
+.track {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border: 1.5px solid rgba(26, 26, 31, 0.18);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 17px/1 var(--font-hanken), sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.25s,
+    border-color 0.25s,
+    color 0.25s;
+}
+.track:hover {
+  border-color: rgba(26, 26, 31, 0.45);
+}
+.track[aria-checked='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.track:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+}
+.track[aria-checked='true'] .dot {
+  background: currentColor;
+}
+.track[data-id='swe'] .dot {
+  color: #3b5bdb;
+}
+.track[data-id='safety'] .dot {
+  color: #7b3fd1;
+}
+.track[data-id='product'] .dot {
+  color: #1f8a5b;
+}
+.track[aria-checked='true'] .dot {
+  color: #fff;
+}
+.trackCount {
+  font: 500 13px/1 var(--font-geist-mono), monospace;
+  opacity: 0.7;
+}
+
+.meter {
+  display: grid;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.meterBar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(26, 26, 31, 0.12);
+  overflow: hidden;
+}
+.meterBar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition:
+    width 0.7s cubic-bezier(0.65, 0, 0.35, 1),
+    background-color 0.4s;
+}
+.about {
+  color: var(--muted);
+}
+
+.download {
+  display: inline-flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 15px 20px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+  font-size: 16px;
+  text-decoration: none;
+  transition: transform 0.2s;
+}
+.download:hover {
+  transform: translateY(-2px);
+}
+.noPdf {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.ask {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 2px;
+}
+
+/* ---------- the sheet: a copy of the LaTeX resume, at print size ----------
+   US Letter at 96px/in; 10pt body = 13.33px, \small = 12px, \large = 16px, \Large = 19.2px. */
+
+.desk {
+  min-width: 0;
+}
+.frame {
+  position: relative;
+  max-width: calc(816px * 1.35);
+  margin: 0 auto;
+}
+.page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-height: 1056px;
+  padding: 18px 33px 28px 35px;
+  background: #fff;
+  color: #000;
+  transform-origin: 0 0;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    0 24px 60px -20px rgba(40, 30, 10, 0.4);
+  font-family: var(--font-cmu), 'Latin Modern Roman', 'CMU Serif', serif;
+  font-size: 13.33px;
+  line-height: 16px;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+}
+.page a {
+  color: inherit;
+  text-decoration: none;
+}
+.page a:hover {
+  text-decoration: underline;
+}
+.page b {
+  font-weight: 700;
+}
+.page ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.head {
+  margin-bottom: 2px;
+}
+.name {
+  font-size: 19.2px;
+  font-weight: 700;
+  line-height: 22px;
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 98%;
+}
+.head .row {
+  width: 100%;
+}
+.row > :last-child {
+  flex: none;
+  text-align: right;
+}
+.sub {
+  font-size: 12px;
+  line-height: 14.5px;
+}
+
+.section {
+  margin: 5px 0 4px;
+  border-bottom: 0.6px solid #000;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 19px;
+  font-variant: small-caps;
+}
+
+/* each entry hangs a bullet in the margin, between its two lines (as the printed one does) */
+.entry {
+  position: relative;
+  padding-bottom: 1px;
+}
+.entry::before {
+  content: '•';
+  position: absolute;
+  left: -17px;
+  top: 7px;
+}
+.project::before {
+  left: -9px;
+  top: 0;
+}
+.items {
+  margin-top: 1px !important;
+  padding-left: 25px !important;
+  font-size: 12px;
+  line-height: 14.5px;
+}
+.items li {
+  position: relative;
+  margin-bottom: 1px;
+}
+.items li::before {
+  content: '◦';
+  position: absolute;
+  left: -11px;
+}
+.small {
+  font-size: 12px;
+}
+.skills {
+  padding-left: 10px;
+  font-size: 12px;
+  line-height: 15px;
+}
+
+
+.page [hidden] {
+  display: none !important;
+}
+
+/* what a switch brought in glows in the track's colour, then settles */
+.fresh {
+  animation: fresh 2.2s ease-out;
+}
+@keyframes fresh {
+  0%,
+  30% {
+    background-color: var(--accent-soft);
+    box-shadow: -6px 0 0 0 var(--accent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: -6px 0 0 0 transparent;
+  }
+}
+
+/* ---------- phone: controls on top, the sheet below ---------- */
+@media (max-width: 900px) {
+  .room {
+    grid-template-columns: 1fr;
+    padding-top: 88px;
+  }
+  .rail {
+    position: static;
+  }
+  .tracks {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fresh {
+    animation: none;
+  }
+}
