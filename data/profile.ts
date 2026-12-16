@@ -981,7 +981,7 @@ export const projects: Project[] = [
       b('Database Design', 'Structured a local-first MVVM-C architecture utilizing Hive CE boxes on-disk, caching chat sessions and product histories to minimize query latency.', ['swe']),
     ],
     stack: ['Flutter', 'Dart', 'Riverpod', 'Hive CE', 'WebSockets', 'Gemini Live'],
-    links: { site: 'https://giftspark.net/' }, // TODO: App Store / Play links if you want them
+    links: { site: 'https://giftspark.net/' },
   },
   {
     id: 'signalcore',
@@ -1182,7 +1182,7 @@ export const projects: Project[] = [
       b('Privacy Scoping', 'Secured user privacy by intercepting viewport data asynchronously using chrome.tabs.captureVisibleTab, enforcing least-privilege scoping to prevent background surveillance.', ['swe']),
     ],
     stack: ['Manifest V3', 'JavaScript', 'Gemini API', 'Chrome Sync Storage'],
-    links: { repo: `${GH}/GeoGuesser-Guesser` }, // TODO: Chrome Web Store link
+    links: { repo: `${GH}/GeoGuesser-Guesser`, store: 'https://chromewebstore.google.com/detail/ai-geoguesser-guesser/oglnjgfepgicfeammmgodabkgdffaogh' },
   },
   {
     id: 'copy-code-block',
