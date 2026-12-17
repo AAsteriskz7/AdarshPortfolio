@@ -4,10 +4,10 @@
    the entries and bullets tagged for it, the way Adarsh tailors his master resume for a role.
    Switching tracks animates the cut: lines that stay slide into place, lines that go fade out,
    lines that come in are marked. Every track has its own PDF in public/resume/.
-   Three ways to read closer, each switchable while we pick: zoom into a section, open an entry
-   to see what the track cut, and hover a line for a note on where it's used. */
+   Read it like a PDF you can touch: click any entry and the camera zooms onto it; scroll or the
+   arrow keys move through the entries, Esc steps back out. */
 
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import gsap from 'gsap';
 import { Flip } from 'gsap/Flip';
@@ -103,14 +103,13 @@ const SECTIONS: { id: SectionId; name: string }[] = [
   { id: 'skills', name: 'Skills' },
 ];
 
-type Opt = 'zoom' | 'expand' | 'notes';
-const OPTIONS: { id: Opt; name: string; how: string }[] = [
-  { id: 'zoom', name: 'Zoom into a section', how: 'Click a section title.' },
-  { id: 'expand', name: 'Open an entry', how: 'Click an entry to see the lines this track cut.' },
-  { id: 'notes', name: 'Line notes', how: 'Hover a line to see which tracks keep it.' },
-];
-
-type Note = { b: Bullet; id: string; links?: Links; x: number; y: number; side: 'right' | 'above' };
+/** everything on the page you can zoom into, by its data-zoom id */
+const ENTRIES: Record<string, { name: string; kind: string; links?: Links; study?: string }> = {
+  edu: { name: education.school, kind: 'Education' },
+  ...Object.fromEntries(ROLES.map((e) => [`role-${e.id}`, { name: e.org, kind: 'Experience', links: e.links, study: caseFor(e.id) }])),
+  ...Object.fromEntries(PROJECTS.map((p) => [`proj-${p.id}`, { name: p.title, kind: 'Projects', links: p.links, study: caseFor(p.id) }])),
+  skills: { name: 'Skills', kind: 'Skills' },
+};
 
 function readTrack(): Track {
   const q = new URLSearchParams(window.location.search);
@@ -121,18 +120,17 @@ function readTrack(): Track {
 export function Resume() {
   // the track shown, and the one before it (to mark what came in)
   const [{ track, from }, setView] = useState<{ track: Track; from: Track }>({ track: 'swe', from: 'swe' });
-  const [opts, setOpts] = useState<Record<Opt, boolean>>({ zoom: true, expand: true, notes: true });
-  const [open, setOpen] = useState<string[]>([]);
-  const [zoomed, setZoomed] = useState<SectionId | null>(null);
-  const [note, setNote] = useState<Note | null>(null);
   const [k, setK] = useState(1);
+  // the entry the camera is on; `lifted` stays true until the zoom out has finished
+  const [focus, setFocus] = useState<string | null>(null);
+  const [lifted, setLifted] = useState(false);
   const sheet = useRef<HTMLElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const desk = useRef<HTMLElement>(null);
   const flip = useRef<Flip.FlipState | null>(null);
   const busy = useRef(false);
-  const hideNote = useRef(0);
-  const panel = useRef<HTMLDivElement>(null);
+  const wasZoomed = useRef(false);
+  const wheelAt = useRef(0);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -161,11 +159,15 @@ export function Resume() {
     return () => ro.disconnect();
   }, [k]);
 
+  const zoomTo = (id: string | null) => {
+    if (id) setLifted(true);
+    setFocus(id);
+  };
+
   const pick = (t: Track) => {
     if (t === track || busy.current) return;
-    setNote(null);
+    zoomTo(null);
     const go = () => {
-      setOpen([]);
       setView({ track: t, from: track });
       const url = new URL(window.location.href);
       url.searchParams.delete('lens');
@@ -213,104 +215,135 @@ export function Resume() {
     });
   }, [track]);
 
-  // zoom: Esc closes, arrows step through the sections
+  // the camera: scale the sheet and move it so the entry sits in the middle of the screen
   useEffect(() => {
-    if (!zoomed) return;
-    const i = SECTIONS.findIndex((x) => x.id === zoomed);
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setZoomed(null);
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') setZoomed(SECTIONS[(i + 1) % SECTIONS.length].id);
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') setZoomed(SECTIONS[(i + SECTIONS.length - 1) % SECTIONS.length].id);
+    const page = sheet.current;
+    const box = frame.current;
+    if (!page || !box) return;
+    const dur = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.6;
+    const el = focus ? page.querySelector<HTMLElement>(`[data-zoom="${focus}"]`) : null;
+    if (!el) {
+      if (!wasZoomed.current) return;
+      wasZoomed.current = false;
+      gsap.to(page, {
+        x: 0,
+        y: 0,
+        scale: k,
+        duration: dur,
+        ease: 'power3.inOut',
+        overwrite: true,
+        onComplete: () => {
+          gsap.set(page, { clearProps: 'transform' });
+          setLifted(false);
+        },
+      });
+      return;
+    }
+    wasZoomed.current = true;
+    const place = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const bar = 96; // the bar along the bottom
+      // a margin of paper round the entry, more on the left for its hanging bullet
+      const left = el.offsetLeft - 30;
+      const top = el.offsetTop - 14;
+      const w = el.offsetWidth + 44;
+      const h = el.offsetHeight + 28;
+      const z = Math.max(k, Math.min(2.4, (vw * 0.94) / w, (vh - bar - 40) / h));
+      const f = box.getBoundingClientRect();
+      return { x: vw / 2 - f.left - z * (left + w / 2), y: (vh - bar) / 2 - f.top - z * (top + h / 2), scale: z };
     };
+    gsap.to(page, { ...place(), transformOrigin: '0 0', duration: dur, ease: 'power3.inOut', overwrite: true });
+    const resize = () => gsap.set(page, place());
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [focus, k]);
+
+  // while zoomed: scroll or the arrow keys step through the entries, Esc steps back out
+  useEffect(() => {
+    if (!focus) return;
+    const page = sheet.current!;
+    const step = (d: number) => {
+      const order = [...page.querySelectorAll<HTMLElement>('[data-zoom]')].filter((el) => el.offsetParent).map((el) => el.dataset.zoom!);
+      const next = order[order.indexOf(focus) + d];
+      zoomTo(next ?? null);
+    };
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') zoomTo(null);
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') step(1);
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') step(-1);
+      else return;
+      e.preventDefault();
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const now = performance.now();
+      if (Math.abs(e.deltaY) < 6 || now - wheelAt.current < 650) {
+        if (Math.abs(e.deltaY) >= 6) wheelAt.current = now; // one step per flick, not per wheel tick
+        return;
+      }
+      wheelAt.current = now;
+      step(e.deltaY > 0 ? 1 : -1);
+    };
+    const touch = (e: TouchEvent) => e.preventDefault();
     window.addEventListener('keydown', key);
-    if (panel.current) gsap.fromTo(panel.current, { opacity: 0, scale: 0.94, y: 12 }, { opacity: 1, scale: 1, y: 0, duration: 0.35, ease: 'power3.out' });
-    return () => window.removeEventListener('keydown', key);
-  }, [zoomed]);
+    window.addEventListener('wheel', wheel, { passive: false });
+    window.addEventListener('touchmove', touch, { passive: false });
+    return () => {
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('wheel', wheel);
+      window.removeEventListener('touchmove', touch);
+    };
+  }, [focus]);
+
+  const onPage = (e: MouseEvent<HTMLElement>) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('a')) return;
+    const id = t.closest<HTMLElement>('[data-zoom]')?.dataset.zoom ?? null;
+    zoomTo(focus && id === focus ? null : id);
+  };
+  const onPageKey = (e: KeyboardEvent<HTMLElement>) => {
+    const id = (e.target as HTMLElement).dataset.zoom;
+    if (id && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      zoomTo(id === focus ? null : id);
+    }
+  };
 
   const now = CUTS[track];
   const was = CUTS[from];
   const info = TRACKS.find((t) => t.id === track)!;
   const kept = now.bullets.size;
   const isNew = (has: boolean, had: boolean) => (has && !had && from !== track ? '' : undefined);
+  const zoomable = (id: string) => ({
+    'data-zoom': id,
+    'data-focus': focus === id ? '' : undefined,
+    tabIndex: 0,
+    'aria-label': `Zoom into ${ENTRIES[id].name}`,
+  });
 
-  const showNote = (e: MouseEvent<HTMLElement>, b: Bullet, id: string, links?: Links) => {
-    window.clearTimeout(hideNote.current);
-    const r = e.currentTarget.getBoundingClientRect();
-    const page = sheet.current!.getBoundingClientRect();
-    const room = window.innerWidth - page.right;
-    setNote(room > 250 ? { b, id, links, x: page.right + 16, y: r.top, side: 'right' } : { b, id, links, x: Math.max(12, Math.min(r.left, window.innerWidth - 292)), y: r.top - 8, side: 'above' });
-  };
-  const leaveNote = () => {
-    window.clearTimeout(hideNote.current);
-    hideNote.current = window.setTimeout(() => setNote(null), 220);
-  };
-  useEffect(() => {
-    if (!note) return;
-    const off = () => setNote(null);
-    window.addEventListener('scroll', off, { passive: true });
-    return () => window.removeEventListener('scroll', off);
-  }, [note]);
-
-  const toggle = (id: string) => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
-
-  /* ---------- the page's parts; `live` is the page itself, not the zoomed copy ---------- */
-
-  const line = (b: Bullet, owner: string, on: boolean, ownerKeeps: (t: Track) => boolean, live: boolean, links?: Links) => {
+  const line = (b: Bullet, owner: string, ownerKeeps: (t: Track) => boolean, on: boolean) => {
     const has = now.bullets.has(b);
-    const ghost = !has && on && opts.expand && open.includes(owner);
     return (
-      <li
-        key={b.label}
-        data-flip={live ? `b-${owner}-${b.label}` : undefined}
-        data-tracks={tracksAttr((t) => ownerKeeps(t) && CUTS[t].bullets.has(b))}
-        hidden={!has && !ghost}
-        data-ghost={ghost ? '' : undefined}
-        data-new={live && on ? isNew(has, was.bullets.has(b)) : undefined}
-        data-noted={note?.b === b ? '' : undefined}
-        onMouseEnter={live && opts.notes ? (e) => showNote(e, b, owner, links) : undefined}
-        onMouseLeave={live && opts.notes ? leaveNote : undefined}
-      >
+      <li key={b.label} data-flip={`b-${owner}-${b.label}`} data-tracks={tracksAttr((t) => ownerKeeps(t) && CUTS[t].bullets.has(b))} hidden={!has} data-new={on ? isNew(has, was.bullets.has(b)) : undefined}>
         <b>{b.label}</b>: {b.text}
-        {ghost && <span className={s.cutTag}> cut for {info.name}</span>}
       </li>
     );
   };
 
-  const entryProps = (id: string, on: boolean, cuts: number, live: boolean) => {
-    const canOpen = live && opts.expand && cuts > 0 && track !== 'all';
-    return {
-      'data-cut': canOpen ? `+${cuts}` : undefined,
-      'data-open': open.includes(id) ? '' : undefined,
-      onClick: canOpen
-        ? (e: MouseEvent) => {
-            if ((e.target as HTMLElement).closest('a')) return;
-            toggle(id);
-          }
-        : undefined,
-      title: canOpen ? (open.includes(id) ? 'Hide the cut lines' : `${cuts} line${cuts > 1 ? 's' : ''} cut for ${info.name}. Click to see them.`) : undefined,
-    };
-  };
+  const heading = (id: SectionId, name: string) => (
+    <h3 className={s.section} data-flip={`h-${id}`} data-tracks="all swe safety product">
+      {name}
+    </h3>
+  );
 
-  const sectionHead = (id: SectionId, name: string, live: boolean) =>
-    live && opts.zoom ? (
-      <h3 className={`${s.section} ${s.zoomable}`} data-flip={`h-${id}`} data-tracks="all swe safety product">
-        <button type="button" onClick={() => setZoomed(id)} aria-label={`Zoom into ${name}`}>
-          {name}
-        </button>
-      </h3>
-    ) : (
-      <h3 className={s.section} data-flip={live ? `h-${id}` : undefined} data-tracks="all swe safety product">
-        {name}
-      </h3>
-    );
-
-  const sections = (live: boolean): Record<SectionId, ReactNode> => ({
+  const body: Record<SectionId, ReactNode> = {
     education: (
       <>
-        {sectionHead('education', 'Education', live)}
+        {heading('education', 'Education')}
         <ul className={s.entries}>
-          <li className={s.entry}>
-            <div className={s.head2} data-flip={live ? 'edu' : undefined} data-tracks="all swe safety product">
+          <li className={s.entry} {...zoomable('edu')}>
+            <div className={s.head2} data-flip="edu" data-tracks="all swe safety product">
               <div className={s.row}>
                 <b>{education.school}</b>
                 <span>{education.location}</span>
@@ -321,7 +354,7 @@ export function Resume() {
               </div>
             </div>
             <ul className={s.items}>
-              <li data-flip={live ? 'edu-course' : undefined} data-tracks="all swe safety product">
+              <li data-flip="edu-course" data-tracks="all swe safety product">
                 <b>Relevant Coursework</b>: {education.coursework.join(', ')}
               </li>
             </ul>
@@ -331,15 +364,14 @@ export function Resume() {
     ),
     experience: (
       <>
-        {sectionHead('experience', 'Experience', live)}
+        {heading('experience', 'Experience')}
         <ul className={s.entries}>
           {ROLES.map((e) => {
             const on = now.roles.has(e.id);
             const keeps = (t: Track) => CUTS[t].roles.has(e.id);
-            const cuts = e.bullets.filter((b) => !now.bullets.has(b)).length;
             return (
-              <li key={e.id} className={s.entry} hidden={!on} {...entryProps(e.id, on, cuts, live)}>
-                <div className={s.head2} data-flip={live ? `role-${e.id}` : undefined} data-tracks={tracksAttr(keeps)} data-new={live ? isNew(on, was.roles.has(e.id)) : undefined}>
+              <li key={e.id} className={s.entry} hidden={!on} {...zoomable(`role-${e.id}`)}>
+                <div className={s.head2} data-flip={`role-${e.id}`} data-tracks={tracksAttr(keeps)} data-new={isNew(on, was.roles.has(e.id))}>
                   <div className={s.row}>
                     <b>{e.org}</b>
                     <span>{e.location}</span>
@@ -349,7 +381,7 @@ export function Resume() {
                     <i>{span(formatMonth(e.start), formatMonth(e.end))}</i>
                   </div>
                 </div>
-                <ul className={s.items}>{e.bullets.map((b) => line(b, e.id, on, keeps, live, e.links))}</ul>
+                <ul className={s.items}>{e.bullets.map((b) => line(b, e.id, keeps, on))}</ul>
               </li>
             );
           })}
@@ -358,15 +390,14 @@ export function Resume() {
     ),
     projects: (
       <>
-        {sectionHead('projects', 'Projects', live)}
+        {heading('projects', 'Projects')}
         <ul className={s.entries}>
           {PROJECTS.map((p) => {
             const on = now.projects.has(p.id);
             const keeps = (t: Track) => CUTS[t].projects.has(p.id);
-            const cuts = p.bullets.filter((b) => !now.bullets.has(b)).length;
             return (
-              <li key={p.id} className={`${s.entry} ${s.project}`} hidden={!on} {...entryProps(p.id, on, cuts, live)}>
-                <div className={s.head2} data-flip={live ? `proj-${p.id}` : undefined} data-tracks={tracksAttr(keeps)} data-new={live ? isNew(on, was.projects.has(p.id)) : undefined}>
+              <li key={p.id} className={`${s.entry} ${s.project}`} hidden={!on} {...zoomable(`proj-${p.id}`)}>
+                <div className={s.head2} data-flip={`proj-${p.id}`} data-tracks={tracksAttr(keeps)} data-new={isNew(on, was.projects.has(p.id))}>
                   <div className={s.row}>
                     <span>
                       <b>{p.title}</b> | <i className={s.small}>{p.stack.join(', ')}</i>
@@ -376,9 +407,9 @@ export function Resume() {
                 </div>
                 <ul className={s.items}>
                   {p.bullets.length ? (
-                    p.bullets.map((b) => line(b, p.id, on, keeps, live, p.links))
+                    p.bullets.map((b) => line(b, p.id, keeps, on))
                   ) : (
-                    <li data-flip={live ? `sum-${p.id}` : undefined} data-tracks={tracksAttr(keeps)}>
+                    <li data-flip={`sum-${p.id}`} data-tracks={tracksAttr(keeps)}>
                       {p.summary}
                     </li>
                   )}
@@ -391,13 +422,13 @@ export function Resume() {
     ),
     skills: (
       <>
-        {sectionHead('skills', 'Skills', live)}
-        <div className={s.skills}>
+        {heading('skills', 'Skills')}
+        <div className={s.skills} {...zoomable('skills')}>
           {SKILL_GROUPS.map((g) => {
             const list = skills.filter((x) => g.id.includes(x.group) && now.skills.has(x.name)).map((x) => x.name);
             const has = (t: Track) => skills.some((x) => g.id.includes(x.group) && CUTS[t].skills.has(x.name));
             return (
-              <p key={g.name} data-flip={live ? `sg-${g.name}` : undefined} data-tracks={tracksAttr(has)} hidden={!list.length}>
+              <p key={g.name} data-flip={`sg-${g.name}`} data-tracks={tracksAttr(has)} hidden={!list.length}>
                 <b>{g.name}</b>: {list.join(', ')}
               </p>
             );
@@ -405,11 +436,13 @@ export function Resume() {
         </div>
       </>
     ),
-  });
+  };
 
-  const live = sections(true);
-  const zi = zoomed ? SECTIONS.findIndex((x) => x.id === zoomed) : -1;
-  const noteCase = note ? caseFor(note.id) : undefined;
+  // the bar under a zoomed entry: where you are, its links, and the way on
+  const visible = (id: string) => (id.startsWith('role-') ? now.roles.has(id.slice(5)) : id.startsWith('proj-') ? now.projects.has(id.slice(5)) : true);
+  const order = Object.keys(ENTRIES).filter(visible);
+  const fi = focus ? order.indexOf(focus) : -1;
+  const entry = focus ? ENTRIES[focus] : null;
 
   return (
     <div className={`${s.room} ${cmu.variable}`} data-track={track}>
@@ -454,33 +487,23 @@ export function Resume() {
         <Link href="/#contact" className={s.ask}>
           Want one for a specific role? Send a note <span aria-hidden>→</span>
         </Link>
-
-        {/* while we choose: each way of reading closer can be switched on and off */}
-        <fieldset className={s.opts}>
-          <legend>Try these</legend>
-          {OPTIONS.map((o) => (
-            <label key={o.id} className={s.opt}>
-              <input
-                type="checkbox"
-                checked={opts[o.id]}
-                onChange={() => {
-                  setOpts((x) => ({ ...x, [o.id]: !x[o.id] }));
-                  setOpen([]);
-                  setNote(null);
-                }}
-              />
-              <span>
-                <b>{o.name}</b>
-                <small>{o.how}</small>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+        <p className={s.hint}>
+          <span aria-hidden>⌕</span> Click anything on the page to zoom in.
+        </p>
       </aside>
 
       <main ref={desk} className={s.desk}>
         <div ref={frame} className={s.frame}>
-          <article ref={sheet} className={s.page} style={{ width: PAGE_W, transform: `scale(${k})` }} aria-label={`${info.name} resume`} data-opts={Object.keys(opts).filter((x) => opts[x as Opt]).join(' ')}>
+          <article
+            ref={sheet}
+            className={s.page}
+            style={{ width: PAGE_W, '--k': k } as CSSProperties}
+            aria-label={`${info.name} resume`}
+            data-zoomed={focus ? '' : undefined}
+            data-lifted={lifted ? '' : undefined}
+            onClick={onPage}
+            onKeyDown={onPageKey}
+          >
             <header className={s.head}>
               <div className={s.row}>
                 <a href={profile.site} className={s.name}>
@@ -498,69 +521,42 @@ export function Resume() {
               </div>
             </header>
             {SECTIONS.map((x) => (
-              <section key={x.id}>{live[x.id]}</section>
+              <section key={x.id}>{body[x.id]}</section>
             ))}
           </article>
         </div>
       </main>
 
-      {note && (
-        <div
-          className={s.note}
-          data-side={note.side}
-          style={{ left: note.x, top: note.y }}
-          onMouseEnter={() => window.clearTimeout(hideNote.current)}
-          onMouseLeave={leaveNote}
-          role="tooltip"
-        >
-          <p className={s.noteHead}>Kept for</p>
-          <div className={s.chips}>
-            {TRACKS.filter((t) => t.id !== 'all').map((t) => {
-              const has = CUTS[t.id].bullets.has(note.b);
-              return (
-                <span key={t.id} className={s.chip} data-id={t.id} data-off={has ? undefined : ''}>
-                  {has ? '✓' : '✕'} {t.name}
-                </span>
-              );
-            })}
+      {lifted && <div className={s.backdrop} data-out={focus ? undefined : ''} onClick={() => zoomTo(null)} aria-hidden />}
+
+      {entry && (
+        <div className={s.bar} role="toolbar" aria-label={`${entry.name}, zoomed in`}>
+          <button type="button" onClick={() => zoomTo(order[fi - 1] ?? null)} disabled={fi <= 0} aria-label="Previous">
+            ←
+          </button>
+          <div className={s.barWhere}>
+            <small>
+              {entry.kind} · {fi + 1} of {order.length}
+            </small>
+            <b>{entry.name}</b>
           </div>
-          {(noteCase || note.links) && (
-            <div className={s.noteLinks}>
-              {noteCase && <Link href={`/work/${noteCase}`}>Case study →</Link>}
-              {note.links &&
-                LINK_NAMES.filter(([key]) => note.links![key]).map(([key, name]) => (
-                  <a key={key} href={note.links![key]} target="_blank" rel="noreferrer">
+          {(entry.study || entry.links) && (
+            <div className={s.barLinks}>
+              {entry.study && <Link href={`/work/${entry.study}`}>Case study →</Link>}
+              {entry.links &&
+                LINK_NAMES.filter(([key]) => entry.links![key]).map(([key, name]) => (
+                  <a key={key} href={entry.links![key]} target="_blank" rel="noreferrer">
                     {name} ↗
                   </a>
                 ))}
             </div>
           )}
-        </div>
-      )}
-
-      {zoomed && (
-        <div className={s.zoom} onClick={(e) => e.target === e.currentTarget && setZoomed(null)} role="dialog" aria-modal="true" aria-label={`${SECTIONS[zi].name}, zoomed in`}>
-          <div ref={panel} className={s.zoomPanel}>
-            <div className={s.zoomBar}>
-              <button type="button" onClick={() => setZoomed(SECTIONS[(zi + SECTIONS.length - 1) % SECTIONS.length].id)} aria-label="Previous section">
-                ←
-              </button>
-              <span>
-                {SECTIONS[zi].name} · {zi + 1} of {SECTIONS.length}
-              </span>
-              <button type="button" onClick={() => setZoomed(SECTIONS[(zi + 1) % SECTIONS.length].id)} aria-label="Next section">
-                →
-              </button>
-              <button type="button" className={s.zoomClose} onClick={() => setZoomed(null)}>
-                Close <kbd>Esc</kbd>
-              </button>
-            </div>
-            <div className={s.zoomBody}>
-              <div className={s.zoomPage} style={{ zoom: Math.min(1.7, (Math.min(1100, window.innerWidth * 0.94) - 76) / 760) }}>
-                {sections(false)[zoomed]}
-              </div>
-            </div>
-          </div>
+          <button type="button" onClick={() => zoomTo(order[fi + 1] ?? null)} disabled={fi >= order.length - 1} aria-label="Next">
+            →
+          </button>
+          <button type="button" className={s.barClose} onClick={() => zoomTo(null)}>
+            Zoom out <kbd>Esc</kbd>
+          </button>
         </div>
       )}
     </div>
