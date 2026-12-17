@@ -71,7 +71,7 @@
 }
 
 .bar[data-tone='sheet'] {
-  --bg: #d9d4c7;
+  --bg: #eef1f6;
   --ink: #1a1a1f;
   --soft: rgba(26, 26, 31, 0.08);
   --accent: #1a1a1f;

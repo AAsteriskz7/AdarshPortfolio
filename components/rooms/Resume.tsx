@@ -21,11 +21,11 @@ import s from './Resume.module.css';
 gsap.registerPlugin(Flip);
 
 type Track = 'swe' | 'safety' | 'product' | 'all';
-const TRACKS: { id: Track; name: string; short: string; pdf?: string; about: string }[] = [
+// 'all' is the master: never shown, only what the tracks are cut from
+const TRACKS: { id: Exclude<Track, 'all'>; name: string; short: string; pdf: string; about: string }[] = [
   { id: 'swe', name: 'Engineering', short: 'Engineering', pdf: '/resume/swe.pdf', about: 'Full-stack products, systems and applied ML.' },
   { id: 'safety', name: 'AI Safety', short: 'AI Safety', pdf: '/resume/safety.pdf', about: 'Red-teaming, evals, oversight and policy.' },
   { id: 'product', name: 'Product', short: 'Product', pdf: '/resume/pm.pdf', about: 'Founding, research and shipping to users.' },
-  { id: 'all', name: 'Master', short: 'Master', about: 'Everything, before any cutting. Too long to send, which is why it gets tailored.' },
 ];
 
 const MAX_ROLES = 4;
@@ -70,7 +70,7 @@ function cut(t: Track) {
   return { roles: new Set(roles.map((e) => e.id)), projects: new Set(projs.map((p) => p.id)), bullets, skills: skillSet };
 }
 
-const CUTS = Object.fromEntries(TRACKS.map((t) => [t.id, cut(t.id)])) as Record<Track, ReturnType<typeof cut>>;
+const CUTS = Object.fromEntries((['swe', 'safety', 'product', 'all'] as Track[]).map((t) => [t, cut(t)])) as Record<Track, ReturnType<typeof cut>>;
 const TOTAL = CUTS.all.bullets.size;
 
 const span = (a: string, b: string) => (a === b ? a : `${a} – ${b}`);
@@ -82,7 +82,7 @@ const DEGREE = `${education.degree.replace(/^B\.S\. /, 'Bachelor of Science in '
 }${education.gpa ? ` (GPA: ${education.gpa}/4.0)` : ''}`;
 
 /** the tracks that keep a line (or an entry) */
-const keptBy = (has: (t: Track) => boolean) => TRACKS.filter((t) => t.id !== 'all' && has(t.id));
+const keptBy = (has: (t: Track) => boolean) => TRACKS.filter((t) => has(t.id));
 const tracksAttr = (has: (t: Track) => boolean) => ['all', ...keptBy(has).map((t) => t.id)].join(' ');
 
 /** the case study for an entry, if there is one */
@@ -115,7 +115,7 @@ const ENTRIES: Record<string, { name: string; kind: string; links?: Links; study
 function readTrack(): Track {
   const q = new URLSearchParams(window.location.search);
   const v = q.get('track') ?? q.get('lens');
-  return v === 'swe' || v === 'safety' || v === 'product' || v === 'all' ? v : 'swe';
+  return v === 'swe' || v === 'safety' || v === 'product' ? v : 'swe';
 }
 
 export function Resume() {
@@ -477,12 +477,12 @@ export function Resume() {
         <h1 className={s.title}>Tailored live.</h1>
         <p className={s.lede}>One master list of everything I’ve done. Pick a track and watch it get cut down to one page, the way I tailor it for a role.</p>
 
-        <div className={s.tracks} role="radiogroup" aria-label="Track">
+        <div className={s.tracks} role="radiogroup" aria-label="Track" style={{ '--i': TRACKS.findIndex((t) => t.id === track) } as CSSProperties}>
+          <span className={s.slider} aria-hidden />
           {TRACKS.map((t) => (
             <button key={t.id} type="button" role="radio" aria-checked={t.id === track} className={s.track} data-id={t.id} onClick={() => pick(t.id)}>
-              <span className={s.dot} aria-hidden />
               <span className={s.trackName}>{t.name}</span>
-              <span className={s.trackCount}>{CUTS[t.id].bullets.size}</span>
+              <span className={s.trackCount}>{CUTS[t.id].bullets.size} lines</span>
             </button>
           ))}
         </div>
@@ -492,27 +492,13 @@ export function Resume() {
             <span style={{ width: `${(kept / TOTAL) * 100}%` }} />
           </div>
           <p>
-            {track === 'all' ? (
-              <>All {TOTAL} lines, nothing cut.</>
-            ) : (
-              <>
-                Kept <b>{kept}</b> of {TOTAL} lines for {info.name}.
-              </>
-            )}
+            Kept <b>{kept}</b> of {TOTAL} lines for {info.name}. {info.about}
           </p>
-          <p className={s.about}>{info.about}</p>
         </div>
 
-        {info.pdf ? (
-          <a className={s.download} href={info.pdf} download={`Adarsh_Setty_Resume_${info.short.replace(/\s/g, '_')}.pdf`}>
-            Download the {info.name} PDF <span aria-hidden>↓</span>
-          </a>
-        ) : (
-          <p className={s.noPdf}>The master isn’t sent anywhere, so it has no PDF. Pick a track to download one.</p>
-        )}
-        <Link href="/#contact" className={s.ask}>
-          Want one for a specific role? Send a note <span aria-hidden>→</span>
-        </Link>
+        <a className={s.download} href={info.pdf} download={`Adarsh_Setty_Resume_${info.short.replace(/\s/g, '_')}.pdf`}>
+          Download the {info.name} PDF <span aria-hidden>↓</span>
+        </a>
         <p className={s.hint}>
           <span aria-hidden>⌕</span> Click anything on the page to zoom in.
         </p>
