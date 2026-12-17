@@ -413,6 +413,9 @@
   text-transform: uppercase;
   opacity: 0.6;
 }
+.barWhere {
+  flex: 1;
+}
 .barWhere b {
   overflow: hidden;
   white-space: nowrap;
@@ -446,6 +449,87 @@
   margin-left: 6px;
   font: 500 11px var(--font-geist-mono), monospace;
   opacity: 0.55;
+}
+
+/* phones: the zoomed entry, copied into a sheet at reading size (hidden on wider screens) */
+.reader {
+  display: none;
+}
+@media (max-width: 699px) {
+  .reader {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 92px;
+    z-index: 315;
+    display: block;
+    max-height: calc(100dvh - 200px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 20px 18px 20px 30px;
+    border-radius: 14px;
+    background: #fff;
+    color: #000;
+    box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.6);
+    font-family: var(--font-cmu), 'Latin Modern Roman', 'CMU Serif', serif;
+    font-size: 17px;
+    line-height: 1.35;
+    animation: barIn 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .reader ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .reader [hidden] {
+    display: none !important;
+  }
+  .reader a {
+    color: inherit;
+  }
+  .reader .row {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    width: 100%;
+  }
+  .reader .row > :last-child {
+    text-align: left;
+  }
+  .reader .sub,
+  .reader .small {
+    font-size: 15px;
+    line-height: 1.35;
+  }
+  .reader .items {
+    margin-top: 10px !important;
+    padding-left: 18px !important;
+    font-size: 15.5px;
+    line-height: 1.45;
+  }
+  .reader .items li {
+    margin-bottom: 8px;
+  }
+  .reader .items li::before {
+    left: -15px;
+  }
+  .reader .entry::before {
+    left: -18px;
+    top: 2px;
+  }
+  .reader .skills {
+    padding: 0;
+    font-size: 15.5px;
+    line-height: 1.45;
+  }
+  .reader .skills p {
+    margin-bottom: 8px;
+  }
+  .reader .fresh {
+    animation: none;
+  }
+  .bar .barLinks {
+    display: none;
+  }
 }
 
 .hint {

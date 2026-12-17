@@ -49,6 +49,7 @@ const SKILL_GROUPS: { id: Skill['group'][]; name: string }[] = [
 // the header line, as printed
 const EMAIL = 'adarsh@gatech.edu';
 const PAGE_W = 816; // US Letter at 96 px per inch
+const PHONE = 700; // below this, a zoomed entry opens in the reader sheet
 
 const tagged = (b: Bullet, t: Track) => t === 'all' || !b.lenses || b.lenses.includes(t as Lens);
 /** the bullets a track keeps: tagged ones first, capped; never empty */
@@ -131,6 +132,7 @@ export function Resume() {
   const busy = useRef(false);
   const wasZoomed = useRef(false);
   const wheelAt = useRef(0);
+  const reader = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -240,8 +242,15 @@ export function Resume() {
       return;
     }
     wasZoomed.current = true;
+    // phones: the page is already as wide as the screen, so the entry opens in a sheet at reading size
+    const copy = el.cloneNode(true) as HTMLElement;
+    copy.removeAttribute('data-focus');
+    copy.removeAttribute('tabindex');
+    reader.current?.replaceChildren(copy);
+    reader.current?.scrollTo(0, 0);
     const place = () => {
       const vw = window.innerWidth;
+      if (vw < PHONE) return { x: 0, y: 0, scale: k };
       const vh = window.innerHeight;
       const bar = 96; // the bar along the bottom
       // a margin of paper round the entry, more on the left for its hanging bullet
@@ -285,7 +294,22 @@ export function Resume() {
       wheelAt.current = now;
       step(e.deltaY > 0 ? 1 : -1);
     };
-    const touch = (e: TouchEvent) => e.preventDefault();
+    // the sheet scrolls; elsewhere a sideways swipe steps through the entries
+    let sx = 0;
+    let sy = 0;
+    const touch = (e: TouchEvent) => {
+      if (!reader.current?.contains(e.target as Node)) e.preventDefault();
+    };
+    const start = (e: TouchEvent) => {
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+    };
+    const end = (e: TouchEvent) => {
+      const dx = e.changedTouches[0].clientX - sx;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(e.changedTouches[0].clientY - sy)) step(dx < 0 ? 1 : -1);
+    };
+    window.addEventListener('touchstart', start, { passive: true });
+    window.addEventListener('touchend', end);
     window.addEventListener('keydown', key);
     window.addEventListener('wheel', wheel, { passive: false });
     window.addEventListener('touchmove', touch, { passive: false });
@@ -293,6 +317,8 @@ export function Resume() {
       window.removeEventListener('keydown', key);
       window.removeEventListener('wheel', wheel);
       window.removeEventListener('touchmove', touch);
+      window.removeEventListener('touchstart', start);
+      window.removeEventListener('touchend', end);
     };
   }, [focus]);
 
@@ -528,6 +554,8 @@ export function Resume() {
       </main>
 
       {lifted && <div className={s.backdrop} data-out={focus ? undefined : ''} onClick={() => zoomTo(null)} aria-hidden />}
+
+      {entry && <div ref={reader} className={s.reader} />}
 
       {entry && (
         <div className={s.bar} role="toolbar" aria-label={`${entry.name}, zoomed in`}>
