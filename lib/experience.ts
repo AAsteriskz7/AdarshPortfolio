@@ -18,6 +18,7 @@ export interface ExperienceConfig {
 export const DEFAULT_CONFIG: ExperienceConfig = { mode: 'advanced', sound: true };
 
 const STORAGE_KEY = 'as.experience.v2';
+const STORAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const SIMPLE = ['simple', 'light', 'minimal', 'atelier', 'editorial', 'monograph'];
 const ADVANCED = ['advanced', 'dark', 'cinematic', 'overdrive', 'cyber'];
 
@@ -39,7 +40,14 @@ export function readUrlConfig(search: string): Partial<ExperienceConfig> | null 
 export function readStoredConfig(): Partial<ExperienceConfig> | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? sanitize(JSON.parse(raw)) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (typeof parsed.ts === 'number' && Date.now() - parsed.ts > STORAGE_TTL_MS) {
+      localStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
+    const out = sanitize(parsed);
+    return out.mode ? out : null;
   } catch {
     return null;
   }
@@ -47,7 +55,7 @@ export function readStoredConfig(): Partial<ExperienceConfig> | null {
 
 export function storeConfig(config: ExperienceConfig) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...config, ts: Date.now() }));
   } catch {
     /* private mode etc. */
   }

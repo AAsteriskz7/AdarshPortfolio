@@ -54,9 +54,23 @@ export function ExperienceProvider({ children }: { children: React.ReactNode }) 
     setRecommended(rec);
     setConfig(next);
     setResolved(true);
-    // The setup screen only greets visitors on the home page, and links with ?mode skip it.
-    if (fromUrl || window.location.pathname !== '/') setPhase('done');
+    // Skip the setup screen when: URL ?mode is set, a stored choice is still valid,
+    // visitor landed on a sub-route, or navigated directly to a hash anchor (e.g. /#contact).
+    if (fromUrl || stored || window.location.pathname !== '/' || window.location.hash) {
+      setPhase('done');
+    }
   }, []);
+
+  // If the visitor navigated to /#contact (or any hash) from another page, ensure we scroll to it once visible.
+  useEffect(() => {
+    if (!resolved || phase !== 'done' || !isHome) return;
+    const hash = window.location.hash;
+    if (!hash) return;
+    const target = document.getElementById(hash.slice(1));
+    if (target) {
+      requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth' }));
+    }
+  }, [resolved, phase, isHome]);
 
   useEffect(() => {
     document.documentElement.dataset.mode = config.mode;
