@@ -28,11 +28,17 @@ function Picker({ lens, setLens }: { lens: Lens; setLens: (l: Lens) => void }) {
       Object.fromEntries(
         PILLARS.map((p) => {
           const ps = projects.filter((x) => x.tier <= 2 && x.lenses.includes(p.id));
-          const top = [...ps].sort((a, b) => a.tier - b.tier || (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 3);
-          const roles = experience.filter((e) => e.tier <= 2 && e.lenses.includes(p.id)).length;
-          return [p.id, { n: ps.length, roles, top }];
+          const es = experience.filter((e) => e.tier <= 2 && e.lenses.includes(p.id));
+          const topProjects = [...ps]
+            .sort((a, b) => a.tier - b.tier || (b.date ?? '').localeCompare(a.date ?? ''))
+            .map((x) => ({ id: x.id, meta: `${x.kind} · ${x.date?.slice(0, 4) ?? ''}`, title: x.title, summary: x.summary }));
+          const topRoles = [...es]
+            .sort((a, b) => a.tier - b.tier || (b.start ?? '').localeCompare(a.start ?? ''))
+            .map((e) => ({ id: e.id, meta: `role · ${e.start.slice(0, 4)}`, title: e.org.replace(' at Georgia Tech', ''), summary: e.summary }));
+          const top = [...topProjects, ...topRoles].slice(0, 3);
+          return [p.id, { n: ps.length, roles: es.length, top }];
         }),
-      ) as Record<Lane, { n: number; roles: number; top: Project[] }>,
+      ) as Record<Lane, { n: number; roles: number; top: { id: string; meta: string; title: string; summary: string }[] }>,
     [],
   );
   return (
@@ -90,7 +96,7 @@ function Picker({ lens, setLens }: { lens: Lens; setLens: (l: Lens) => void }) {
                         {s.top.map((t) => (
                           <li key={t.id} className="rounded-[6px] bg-white/[0.13] p-5">
                             <p className="font-mono text-[11px] uppercase tracking-[0.16em] opacity-75">
-                              {t.kind} · {t.date?.slice(0, 4)}
+                              {t.meta}
                             </p>
                             <p className={`${SERIF} mt-3 text-[30px] leading-[0.95]`}>{t.title}</p>
                             <p className="mt-3 line-clamp-3 text-[15px] leading-snug opacity-90">{t.summary}</p>
