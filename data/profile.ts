@@ -614,7 +614,7 @@ export const experience: Experience[] = [
     kind: 'campus',
     location: 'Atlanta, GA',
     start: '2024-08',
-    end: 'present',
+    end: '2026-12',
     lenses: [],
     tier: 3,
     summary: 'Officer for Georgia Tech’s chess club, on engagement and finance.',
