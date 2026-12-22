@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { meta } from "@/lib/meta";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import { ExperienceProvider } from "@/components/experience/ExperienceProvider";
 import { caveat, fraunces, hanken, syne } from "./fonts";
 import "./globals.css";
@@ -42,6 +43,7 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} ${syne.variable} ${fraunces.variable} ${hanken.variable} ${caveat.variable} antialiased`}
       >
         <ExperienceProvider>{children}</ExperienceProvider>
+        <Analytics />
       </body>
     </html>
   );

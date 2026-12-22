@@ -86,6 +86,28 @@ export const ITEMS: NowItem[] = [
     blurb: 'Runs on its own with 9 risk gates and 1,400+ tests.',
     lenses: ['swe', 'product'],
   },
+  {
+    id: 'gcp-ace',
+    kind: 'Role',
+    name: 'Google Cloud ACE',
+    short: 'GCP Cert',
+    line: 'Studying for Associate Cloud Engineer',
+    since: 'In progress',
+    status: 'Now',
+    blurb: 'Preparing for the Google Associate Cloud Engineer certification alongside systems & infra work.',
+    lenses: ['swe'],
+  },
+  {
+    id: 'reading-now',
+    kind: 'Project',
+    name: 'Reading Shelf',
+    short: 'Reading',
+    line: 'The Precipice & The Alignment Problem',
+    since: 'Reading',
+    status: 'Now',
+    blurb: 'Currently reading Toby Ord’s The Precipice and Brian Christian’s The Alignment Problem.',
+    lenses: ['safety'],
+  },
 ];
 
 const sortFor = (lens: PillarLens) => (lens === 'all' ? ITEMS : [...ITEMS].sort((a, b) => Number(b.lenses.includes(lens)) - Number(a.lenses.includes(lens))));

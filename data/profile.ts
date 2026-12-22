@@ -43,8 +43,8 @@ export const profile: Profile = {
   status: 'Open to Fall 2027 internships',
   focus: {
     building: 'AutoTrade V4',
-    exploring: 'Leading the AISRL lab course', // TODO: swap for something you're exploring, if you'd rather
-    reading: undefined, // TODO
+    exploring: 'Google Associate Cloud Engineer cert & leading the AISRL lab course',
+    reading: 'The Precipice & The Alignment Problem (Brian Christian)',
   },
   pillars: ['Automation', 'Efficiency'], // TODO: third pillar
   socials: [
