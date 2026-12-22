@@ -36,6 +36,7 @@ const COMMANDS: [string, string][] = [
   ['grep <word>', 'projects that use something, e.g. grep python'],
   ['experience', 'roles, newest first'],
   ['awards', 'awards and honors'],
+  ['now', 'what I’m working on & reading'],
   ['certs', 'certificates'],
   ['posts', 'my latest writing'],
   ['photos', 'photographs in the Darkroom'],
@@ -63,7 +64,7 @@ const ASCII = String.raw`    _    ____
 /_/   \_\____/`;
 /** every command name the terminal knows, hidden ones included */
 const NAMES = new Set([
-  'help', 'ls', 'cd', 'open', 'projects', 'cat', 'grep', 'experience', 'awards', 'certs', 'posts', 'photos', 'skills', 'whoami', 'neofetch', 'time', 'date',
+  'help', 'ls', 'cd', 'open', 'projects', 'cat', 'grep', 'experience', 'awards', 'now', 'certs', 'posts', 'photos', 'skills', 'whoami', 'neofetch', 'time', 'date',
   'socials', 'games', 'arcade', 'gc', 'snake', 'contact', 'mode', 'sound', 'theme', 'sudo', 'clear', 'exit', 'quit',
   'rm', 'vim', 'vi', 'nvim', ':q', ':q!', ':wq', 'nano', 'emacs', 'hello', 'hi', 'hey', 'coffee', 'brew', 'make', 'ping', 'pwd', 'echo', 'history', 'git', 'man',
 ]);
@@ -363,6 +364,15 @@ drwxr-xr-x  photos/
           text,
           rows(awards.map((a) => ({ key: a.id, label: `${a.title}, ${a.event}`, hint: ym(a.date), run: () => (a.project ? openProject(a.project) : go(`/archive?q=${encodeURIComponent(a.event)}`)) }))),
         );
+      case 'now':
+        return print(
+          text,
+          rows([
+            { key: 'building', label: profile.focus.building, hint: 'building', run: () => go('/#now') },
+            { key: 'exploring', label: profile.focus.exploring, hint: 'exploring', run: () => go('/#now') },
+            ...(profile.focus.reading ? [{ key: 'reading', label: profile.focus.reading, hint: 'reading', run: () => go('/#now') }] : []),
+          ]),
+        );
       case 'certs':
         return print(text, rows([...certifications].sort((a, b) => b.date.localeCompare(a.date)).map((c) => ({ key: c.id, label: c.title, hint: c.issuer, run: () => go(c.url) }))));
       case 'photos':
@@ -629,7 +639,43 @@ SEE ALSO
       return;
     }
     returnFocus.current = document.activeElement as HTMLElement | null;
-    setLines((ls) => (ls.length ? ls : [{ id: nextId.current++, out: <p className={s.welcome}>Welcome. Type <code>help</code> for commands, or start typing to search pages and projects.</p> }]));
+    setLines((ls) =>
+      ls.length
+        ? ls
+        : [
+            {
+              id: nextId.current++,
+              out: (
+                <div>
+                  <p className={s.welcome}>
+                    Welcome. Type <code>help</code> for commands, or start typing to search pages and projects.
+                  </p>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                    {(['now', 'projects', 'awards', 'neofetch', 'games', 'contact'] as const).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => run(c)}
+                        style={{
+                          padding: '3px 9px',
+                          borderRadius: 999,
+                          border: '1px solid rgba(255,255,255,.16)',
+                          background: 'rgba(255,255,255,.05)',
+                          color: 'inherit',
+                          font: 'inherit',
+                          fontSize: 12,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ),
+            },
+          ],
+    );
     const t = setTimeout(() => inputRef.current?.focus(), 30);
     const html = document.documentElement;
     const prev = html.style.overflow;

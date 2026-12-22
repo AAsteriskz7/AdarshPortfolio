@@ -51,6 +51,7 @@ export const profile: Profile = {
     { label: 'LinkedIn', url: 'https://www.linkedin.com/in/adarshsetty/' },
     { label: 'GitHub', url: 'https://github.com/AAsteriskz7' },
     { label: 'X', url: 'https://x.com/aasteriskz' },
+    { label: 'Google Cloud Skills', url: 'https://www.skills.google/public_profiles/9d7963bf-d0c5-47a0-a1a5-87e36a24a69e' },
   ],
   resume: '/resume.pdf', // TODO: file isn't in /public yet
 };

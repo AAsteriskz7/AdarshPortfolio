@@ -17,6 +17,7 @@ const ROOMS = [
   { href: '/work', label: 'Work', match: (p: string) => p.startsWith('/work') },
   { href: '/writing', label: 'Writing', match: (p: string) => p.startsWith('/writing') },
   { href: '/photography', label: 'Photography', match: (p: string) => p.startsWith('/photography') },
+  { href: '/resume', label: 'Resume', match: (p: string) => p.startsWith('/resume') },
 ];
 
 function toneFor(path: string, mode: string) {
