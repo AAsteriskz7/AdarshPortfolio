@@ -1449,6 +1449,7 @@ const bd = (id: string) => `https://bluedot.org/certification?id=${id}`;
 const LI_CERTS = 'https://www.linkedin.com/in/adarshsetty/details/certifications/';
 
 export const certifications: Certification[] = [
+  { id: 'pearson-ai-cloud-skills', title: 'AI & Cloud Skills Training', issuer: 'Pearson', date: '2026-12', url: 'https://www.credly.com/badges/971245fc-761e-476a-b43d-c8f33fb92a3f' },
   { id: 'bluedot-technical-ai-safety', title: 'Technical AI Safety', issuer: 'BlueDot Impact', date: '2026-09', url: bd('recjKEV7SMkldnrWG') },
   { id: 'bluedot-frontier-ai-governance', title: 'Frontier AI Governance', issuer: 'BlueDot Impact', date: '2026-08', url: bd('recj9sQKDIHxAoiWO') },
   { id: 'bluedot-future-of-ai', title: 'Future of AI', issuer: 'BlueDot Impact', date: '2026-08', url: bd('recd0ltN4jrOtrDHx') },
