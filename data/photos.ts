@@ -49,5 +49,5 @@ export const photos: Photo[] = [
   { slug: 'pxl-20261229-0036-longexp', title: 'Embers on the ridge', w: 1800, h: 2400, place: 'Arizona', date: '2026-12', exif: `${px('1/851', 443)} · Long Exposure`, pick: true },
   { slug: 'pxl-20261229-2101-frame', title: 'Sun over the crater', w: 2400, h: 2400, place: 'Meteor Crater, AZ', date: '2026-12', exif: 'Pixel 10 · f/2.2 · 1/4367 · ISO 48' },
   { slug: 'pxl-20261229-2101-pano', title: 'Across the impact rim', w: 3600, h: 1179, place: 'Meteor Crater, AZ', date: '2026-12', exif: `${px('1/4132', 29)} · Panorama` },
-  { slug: 'pxl-20261230-0004-frame', title: 'Red brick square', w: 1800, h: 2400, place: 'Arizona', date: '2026-12', exif: 'Pixel 10 · f/2.2 · 1/289 · ISO 63', pick: true },
+  { slug: 'pxl-20261230-0004-frame', title: 'Blue hour in Flagstaff', w: 1800, h: 2400, place: 'Flagstaff, AZ', date: '2026-12', exif: 'Pixel 10 · f/2.2 · 1/289 · ISO 63', pick: true },
 ];
