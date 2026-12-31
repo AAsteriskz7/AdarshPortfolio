@@ -130,8 +130,9 @@
 }
 .heroFrame {
   position: relative;
-  width: clamp(220px, 26vw, 420px);
-  aspect-ratio: 3 / 2;
+  height: clamp(160px, 22vw, 280px);
+  width: auto;
+  flex: none;
   overflow: hidden;
   border-radius: 3px;
 }

@@ -21,7 +21,7 @@ export interface Photo {
 const px = (shutter: string, iso: number) => `Pixel 10 · f/1.7 · ${shutter} · ISO ${iso}`;
 
 export const photos: Photo[] = [
-  { slug: 'tallulah-gorge', title: 'Down the gorge', w: 1800, h: 2400, place: 'Tallulah Gorge, GA', date: '2026-10', exif: px('1/538', 24), pick: true },
+  { slug: 'tallulah-gorge', title: 'Down the gorge', w: 1800, h: 2400, place: 'Tallulah Gorge, GA', date: '2026-10', exif: px('1/538', 24) },
   { slug: 'smokies-panorama', title: 'Every colour on the ridge', w: 3600, h: 1440, place: 'Great Smoky Mountains', date: '2026-10', exif: px('1/1825', 32) },
   { slug: 'smokies-last-light', title: 'Last light over the valley', w: 1800, h: 2400, place: 'Great Smoky Mountains', date: '2026-10', exif: px('1/851', 28), pick: true },
   { slug: 'moon-through-canopy', title: 'Moon through the canopy', w: 1800, h: 2400, place: 'Smoky Mountains, TN', date: '2026-10', exif: `${px('16s', 391)} · Night Sight`, pick: true },
@@ -34,10 +34,10 @@ export const photos: Photo[] = [
   { slug: 'atlanta-sunrise', title: 'Atlanta, 6:43 am', w: 1800, h: 2400, place: 'Atlanta, GA', date: '2026-11', exif: px('1/46', 388), pick: true, focus: 'top' },
   { slug: 'neighbourhood-cat', title: 'Neighbourhood cat', w: 1500, h: 2000 },
   { slug: 'golden-hour-walk', title: 'Golden hour walk', w: 1536, h: 2040 },
-  // --- Added from Photography-1-001 (titles drafted from the photos — rename freely) ---
+  // --- Added from Photography-1-001 (rename freely) ---
   { slug: 'pxl-20260403-1211-frame', title: 'Tuxedo cat in the shade', w: 1800, h: 2400, date: '2026-04', exif: 'Pixel 10 · f/3 · 1/490 · ISO 849' },
   { slug: 'pxl-20261024-2229-frame', title: 'Valley hush at dusk', w: 1800, h: 2400, place: 'Great Smoky Mountains', date: '2026-10', exif: px('1/1151', 30) },
-  { slug: 'pxl-20261029-1135-frame', title: 'Bank of America Plaza at dusk', w: 1800, h: 2400, place: 'Atlanta, GA', date: '2026-10', exif: px('1/51', 159), focus: 'top' },
+  { slug: 'pxl-20261029-1135-frame', title: 'Bank of America Plaza, last light', w: 1800, h: 2400, place: 'Atlanta, GA', date: '2026-10', exif: px('1/51', 159), focus: 'top' },
   { slug: 'pxl-20261205-2135-frame', title: 'Tabby in the red leaves', w: 1800, h: 2400, date: '2026-12', exif: 'Pixel 10 · f/3 · 1/28 · ISO 108' },
   { slug: 'pxl-20261215-2247-frame', title: 'Amber horizon', w: 1800, h: 2400, place: 'Atlanta, GA', date: '2026-12', exif: px('1/125', 145), pick: true },
   { slug: 'pxl-20261228-0022-longexp', title: 'Canyon rim sunrise', w: 1800, h: 2400, place: 'Grand Canyon, AZ', date: '2026-12', exif: `${px('1/1325', 30)} · Long Exposure` },

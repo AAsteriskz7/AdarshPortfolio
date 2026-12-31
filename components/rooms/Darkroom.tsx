@@ -121,9 +121,9 @@ export function Darkroom() {
 
         <div className={s.heroStripWrap} aria-hidden>
           <div data-hero-strip className={s.filmStrip}>
-            {[...frames, ...frames].slice(0, 14).map((f, i) => (
-              <div key={i} className={s.heroFrame}>
-                <Image src={thumb(f)} alt="" fill unoptimized loading="eager" className="object-cover" />
+            {[...prints, ...prints].map((f, i) => (
+              <div key={i} className={s.heroFrame} style={{ aspectRatio: `${f.w / f.h}` }}>
+                <Image src={thumb(f)} alt="" fill unoptimized loading="eager" className="object-cover" style={{ objectPosition: f.focus }} />
               </div>
             ))}
           </div>
