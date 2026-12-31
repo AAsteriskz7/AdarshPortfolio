@@ -19,16 +19,19 @@ gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 type Frame = Shot & { id: string };
 const frames: Frame[] = photos.map((p) => ({ ...p, id: p.slug }));
-const ROWS = 3; // strips of film, as even in length as the photos allow
+const ROWS = Math.max(3, Math.ceil(frames.length / 5)); // ~4–5 photos per film strip so none clip off-screen
 // every frame is the same height and as wide as its photo, so a frame's length on the strip is its shape
 const span = (f: Shot) => f.w / f.h;
 const total = frames.reduce((n, f) => n + span(f), 0);
-const strips: Frame[][] = Array.from({ length: ROWS }, () => []);
-frames.reduce((run, f) => {
-  const mid = run + span(f) / 2; // a frame goes on the strip its middle falls on
-  strips[Math.min(ROWS - 1, Math.floor((mid / total) * ROWS))].push(f);
-  return run + span(f);
-}, 0);
+const strips: Frame[][] = (() => {
+  const buckets: Frame[][] = Array.from({ length: ROWS }, () => []);
+  frames.reduce((run, f) => {
+    const mid = run + span(f) / 2; // a frame goes on the strip its middle falls on
+    buckets[Math.min(ROWS - 1, Math.floor((mid / total) * ROWS))].push(f);
+    return run + span(f);
+  }, 0);
+  return buckets.filter((b) => b.length > 0);
+})();
 const prints = frames.filter((f) => f.pick);
 const no = (f: Frame) => frames.indexOf(f) + 1; // a frame's number on the roll
 const src = (f: Frame) => `/photos/${f.slug}.jpg`; // full web copy, for the lightbox
@@ -53,9 +56,9 @@ export function Darkroom() {
         // Hero filmstrip drifts with scroll
         gsap.to('[data-hero-strip]', { xPercent: -30, ease: 'none', scrollTrigger: { trigger: '[data-hero]', start: 'top top', end: 'bottom top', scrub: true } });
 
-        // Contact-sheet strips slide in alternating directions
+        // Contact-sheet strips slide in alternating directions (consistent distance on every strip)
         gsap.utils.toArray<HTMLElement>('[data-strip]').forEach((el, i) => {
-          gsap.fromTo(el, { xPercent: i % 2 ? -3 : 3 }, { xPercent: i % 2 ? 3 : -3, ease: 'none', scrollTrigger: { trigger: el, start: 'top bottom', end: 'bottom top', scrub: true } });
+          gsap.fromTo(el, { x: i % 2 ? -64 : 64 }, { x: i % 2 ? 64 : -64, ease: 'none', scrollTrigger: { trigger: el, start: 'top bottom', end: 'bottom top', scrub: true } });
         });
 
         // Frames develop: blank paper → image as they come into the light
@@ -76,7 +79,7 @@ export function Darkroom() {
         // Prints on the drying line: drop in, then sway gently
         gsap.from('[data-print]', { y: -120, rotate: (i) => (i % 2 ? 8 : -8), opacity: 0, duration: 1.4, ease: 'elastic.out(1, 0.6)', stagger: 0.12, scrollTrigger: { trigger: '[data-line]', start: 'top 70%' } });
         gsap.utils.toArray<HTMLElement>('[data-print]').forEach((el, i) => {
-          gsap.to(el, { rotate: i % 2 ? 1.6 : -1.6, duration: 2.6 + i * 0.4, ease: 'sine.inOut', yoyo: true, repeat: -1, delay: 1.5 });
+          gsap.to(el, { rotate: i % 2 ? 1.8 : -1.8, duration: 2.4 + (i % 3) * 0.45, ease: 'sine.inOut', yoyo: true, repeat: -1, delay: 1.2 + (i % 3) * 0.2 });
         });
 
         // Safelight breathes
